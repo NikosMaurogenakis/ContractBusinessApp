@@ -20,7 +20,7 @@
         <h1 class="text-2xl font-bold mb-2 text-center text-[#1A1A1A]">Create your account</h1>
         <p class="text-[#5C5952] text-sm text-center mb-8">Start getting PDF agreements signed in seconds.</p>
 
-        <form onsubmit="event.preventDefault(); window.location.href='dashboard.html';" class="space-y-5">
+        <form id="registerForm" class="space-y-5">
             <div>
                 <label for="name" class="block text-sm font-semibold text-[#1A1A1A] mb-2">Full Name</label>
                 <input type="text" id="name" name="name" placeholder="John Doe" required
@@ -35,18 +35,49 @@
 
             <div>
                 <label for="password" class="block text-sm font-semibold text-[#1A1A1A] mb-2">Password</label>
-                <input type="password" id="password" name="password" placeholder="••••••••" required
-                    class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm">
+                <div class="relative">
+                    <input type="password" id="password" name="password" placeholder="••••••••" required
+                        class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm pr-12">
+                    
+                    <!-- Toggle Password Visibility Button -->
+                    <button type="button" id="togglePassword" class="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-black transition focus:outline-none" aria-label="Toggle password visibility">
+                        <svg id="eyeIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <!-- Default: Eye -->
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                        </svg>
+                    </button>
+                </div>
+                
+                <!-- Password Rules -->
+                <div class="mt-4 space-y-2 text-xs font-medium">
+                    <p id="rule-length" class="flex items-center text-gray-400 transition-colors duration-200">
+                        <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle></svg>
+                        At least 8 characters
+                    </p>
+                    <p id="rule-upper" class="flex items-center text-gray-400 transition-colors duration-200">
+                        <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle></svg>
+                        One uppercase letter
+                    </p>
+                    <p id="rule-number" class="flex items-center text-gray-400 transition-colors duration-200">
+                        <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle></svg>
+                        One number
+                    </p>
+                    <p id="rule-special" class="flex items-center text-gray-400 transition-colors duration-200">
+                        <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle></svg>
+                        One special character (!@#...)
+                    </p>
+                </div>
             </div>
 
-            <button type="submit" class="w-full bg-black text-[#F5F2EB] py-3.5 rounded-xl font-bold text-base hover:bg-gray-800 transition shadow-md mt-2">
+            <button type="submit" class="w-full bg-black text-[#F5F2EB] py-3.5 rounded-xl font-bold text-base hover:bg-gray-800 transition shadow-md mt-4">
                 Create Account
             </button>
             
             <p class="text-center text-xs text-[#8A857A] mt-4">
                 By creating an account, you agree to our 
-                <a href="#" class="underline hover:text-black transition">Terms of Service</a> & 
-                <a href="#" class="underline hover:text-black transition">Privacy Policy</a>.
+                <a href="terms.html" class="underline hover:text-black transition">Terms of Service</a> & 
+                <a href="privacy.html" class="underline hover:text-black transition">Privacy Policy</a>.
             </p>
         </form>
     </div>
@@ -56,5 +87,79 @@
         <a href="login.html" class="text-black font-bold hover:underline transition">Log in</a>
     </p>
 
+    <!-- Interactive Logic -->
+    <script>
+        const passwordInput = document.getElementById('password');
+        const togglePasswordBtn = document.getElementById('togglePassword');
+        const eyeIcon = document.getElementById('eyeIcon');
+        const form = document.getElementById('registerForm');
+
+        // Toggle Password Visibility
+        togglePasswordBtn.addEventListener('click', () => {
+            if (passwordInput.type === 'password') {
+                passwordInput.type = 'text';
+                // Eye-slash icon
+                eyeIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path>`;
+            } else {
+                passwordInput.type = 'password';
+                // Eye icon
+                eyeIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>`;
+            }
+        });
+
+        // Validation Rules
+        const rules = {
+            length: { regex: /.{8,}/, element: document.getElementById('rule-length') },
+            upper: { regex: /[A-Z]/, element: document.getElementById('rule-upper') },
+            number: { regex: /[0-9]/, element: document.getElementById('rule-number') },
+            special: { regex: /[^A-Za-z0-9]/, element: document.getElementById('rule-special') }
+        };
+
+        function updateRuleUI(element, isValid) {
+            const svg = element.querySelector('svg');
+            if (isValid) {
+                element.classList.remove('text-gray-400');
+                element.classList.add('text-green-600');
+                svg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>`;
+                svg.setAttribute('fill', 'none');
+                svg.setAttribute('stroke', 'currentColor');
+            } else {
+                element.classList.remove('text-green-600');
+                element.classList.add('text-gray-400');
+                svg.innerHTML = `<circle cx="12" cy="12" r="4"></circle>`;
+                svg.setAttribute('fill', 'currentColor');
+                svg.removeAttribute('stroke');
+            }
+        }
+
+        // Live validation while typing
+        passwordInput.addEventListener('input', (e) => {
+            const val = e.target.value;
+            Object.keys(rules).forEach(key => {
+                const isValid = rules[key].regex.test(val);
+                updateRuleUI(rules[key].element, isValid);
+            });
+        });
+
+        // Prevent submission if invalid
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const val = passwordInput.value;
+            const allValid = Object.values(rules).every(rule => rule.regex.test(val));
+
+            if (!allValid) {
+                // Show error state briefly
+                passwordInput.classList.remove('focus:ring-black', 'border-gray-300');
+                passwordInput.classList.add('ring-2', 'ring-red-500', 'border-red-500');
+                setTimeout(() => {
+                    passwordInput.classList.add('focus:ring-black', 'border-gray-300');
+                    passwordInput.classList.remove('ring-2', 'ring-red-500', 'border-red-500');
+                }, 1000);
+            } else {
+                // Success - Redirect to dashboard
+                window.location.href = 'dashboard.html';
+            }
+        });
+    </script>
 </body>
 </html>
