@@ -20,7 +20,7 @@
         <h1 class="text-2xl font-bold mb-2 text-center text-[#1A1A1A]">Create your account</h1>
         <p class="text-[#5C5952] text-sm text-center mb-8">Start getting PDF agreements signed in seconds.</p>
 
-        <form action="#" method="POST" class="space-y-5">
+        <form onsubmit="event.preventDefault(); window.location.href='dashboard.html';" class="space-y-5">
             <div>
                 <label for="name" class="block text-sm font-semibold text-[#1A1A1A] mb-2">Full Name</label>
                 <input type="text" id="name" name="name" placeholder="John Doe" required

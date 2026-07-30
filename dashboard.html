@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | FastSign.</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        
+        /* Το μαγικό εφέ της αντανάκλασης */
+        @keyframes shine {
+            0% { left: -100%; }
+            20% { left: 125%; }
+            100% { left: 125%; }
+        }
+        .btn-shine {
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-shine::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 50%;
+            height: 100%;
+            background: linear-gradient(to right, rgba(255,255,255,0) 0%, rgba(255,255,255,0.4) 50%, rgba(255,255,255,0) 100%);
+            transform: skewX(-20deg);
+            animation: shine 3s infinite;
+        }
+    </style>
+</head>
+<body class="bg-[#F5F2EB] text-gray-900 antialiased selection:bg-black selection:text-white min-h-screen flex flex-col">
+
+    <header class="bg-white border-b border-[#E8E4D9] sticky top-0 z-10">
+        <div class="max-w-5xl mx-auto px-6 py-4 flex justify-between items-center">
+            <a href="index.html" class="font-extrabold text-xl tracking-tight text-[#1A1A1A]">FastSign.</a>
+            
+            <div class="flex items-center space-x-6">
+                <a href="support.html" class="text-sm font-semibold text-[#8A857A] hover:text-black transition">Support</a>
+                <button class="w-9 h-9 bg-black text-[#F5F2EB] rounded-full flex items-center justify-center text-sm font-bold hover:bg-gray-800 transition shadow-sm">
+                    JD
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow max-w-5xl mx-auto px-6 py-12 w-full">
+        
+        <div class="mb-10">
+            <h1 class="text-3xl font-extrabold text-[#1A1A1A] mb-1">Welcome back, John</h1>
+            <p class="text-[#5C5952] text-sm">Upload a new agreement or track your pending signatures.</p>
+        </div>
+
+        <div class="mb-12">
+            <label id="dropzone" for="file-upload" class="block bg-white border-2 border-dashed border-gray-300 rounded-3xl p-12 text-center hover:border-black transition-all duration-300 cursor-pointer shadow-sm group">
+                <div id="icon-box" class="w-16 h-16 bg-[#F5F2EB] rounded-full flex items-center justify-center mx-auto mb-5 group-hover:bg-gray-100 transition-colors duration-300">
+                    <svg id="upload-icon" class="w-7 h-7 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                    </svg>
+                </div>
+                <h3 id="upload-title" class="text-xl font-bold text-[#1A1A1A] mb-2">Upload new agreement</h3>
+                <p id="upload-desc" class="text-[#8A857A] text-sm font-medium">Drag and drop your PDF here, or click to browse (Max 5MB)</p>
+                <input id="file-upload" type="file" accept="application/pdf" class="hidden" />
+            </label>
+
+            <div id="action-container" class="max-h-0 opacity-0 overflow-hidden transition-all duration-700 ease-out flex justify-center mt-0 pt-3 pb-3">
+                <button class="btn-shine bg-black text-[#F5F2EB] px-10 py-4 rounded-xl text-lg font-bold shadow-xl hover:bg-gray-800 transition transform hover:-translate-y-1">
+                    Generate Secure Link
+                </button>
+            </div>
+        </div>
+
+        <div>
+            <h2 class="text-xl font-bold text-[#1A1A1A] mb-5">Recent Agreements</h2>
+            
+            <div class="bg-white rounded-2xl border border-[#E8E4D9] overflow-hidden shadow-sm">
+                
+                <div class="flex flex-col md:flex-row md:items-center justify-between p-5 border-b border-[#E8E4D9] hover:bg-gray-50 transition">
+                    <div class="mb-4 md:mb-0">
+                        <div class="flex items-center mb-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-orange-400 mr-2 animate-pulse"></span>
+                            <span class="text-xs font-bold uppercase tracking-wider text-orange-600">Pending</span>
+                        </div>
+                        <h4 class="font-semibold text-[#1A1A1A] text-lg">E-shop_Development_Quote.pdf</h4>
+                        <p class="text-xs text-[#8A857A] font-medium mt-1">Uploaded 10 minutes ago</p>
+                    </div>
+                    <div class="flex items-center space-x-3">
+                        <button class="px-5 py-2.5 text-sm font-bold bg-white border-2 border-gray-200 text-black rounded-xl hover:border-black transition">
+                            Preview
+                        </button>
+                        <button class="px-5 py-2.5 text-sm font-bold bg-black text-[#F5F2EB] rounded-xl hover:bg-gray-800 transition shadow-md flex items-center">
+                            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+                            Copy Link
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex flex-col md:flex-row md:items-center justify-between p-5 hover:bg-gray-50 transition">
+                    <div class="mb-4 md:mb-0">
+                        <div class="flex items-center mb-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-green-500 mr-2"></span>
+                            <span class="text-xs font-bold uppercase tracking-wider text-green-600">Signed</span>
+                        </div>
+                        <h4 class="font-semibold text-[#1A1A1A] text-lg">Social_Media_Contract.pdf</h4>
+                        <p class="text-xs text-[#8A857A] font-medium mt-1">Signed by client@store.gr • 2 days ago</p>
+                    </div>
+                    <div class="flex items-center space-x-3">
+                        <button class="px-5 py-2.5 text-sm font-bold bg-white border-2 border-gray-200 text-black rounded-xl hover:border-black transition flex items-center">
+                            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            Download PDF
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const fileInput = document.getElementById('file-upload');
+        const dropzone = document.getElementById('dropzone');
+        const iconBox = document.getElementById('icon-box');
+        const uploadIcon = document.getElementById('upload-icon');
+        const uploadTitle = document.getElementById('upload-title');
+        const uploadDesc = document.getElementById('upload-desc');
+        const actionContainer = document.getElementById('action-container');
+
+        fileInput.addEventListener('change', function(event) {
+            if (this.files && this.files.length > 0) {
+                const fileName = this.files[0].name;
+
+                // 1. Γίνεται πράσινο το κουτί
+                dropzone.classList.remove('border-dashed', 'border-gray-300');
+                dropzone.classList.add('border-solid', 'border-green-500', 'bg-green-50');
+
+                iconBox.classList.remove('bg-[#F5F2EB]', 'group-hover:bg-gray-100');
+                iconBox.classList.add('bg-green-500');
+                
+                uploadIcon.classList.remove('text-black');
+                uploadIcon.classList.add('text-white');
+                uploadIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>';
+
+                uploadTitle.textContent = "File Ready!";
+                uploadTitle.classList.add('text-green-700');
+                uploadDesc.innerHTML = `<span class="text-black font-bold text-base">${fileName}</span> <br> <span class="text-xs text-gray-500 mt-2 inline-block">(Click to change file)</span>`;
+
+                // 2. Εμφανίζεται μαγικά το κουμπί (Smooth reveal)
+                actionContainer.classList.remove('max-h-0', 'opacity-0', 'mt-0');
+                actionContainer.classList.add('max-h-24', 'opacity-100', 'mt-6');
+            }
+        });
+    </script>
+
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Document Signing | FastSign.</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        canvas { touch-action: none; }
+    </style>
+</head>
+<body class="bg-[#F5F2EB] text-gray-900 antialiased selection:bg-black selection:text-white min-h-screen flex flex-col">
+
+    <!-- 1. Header με Security Badge -->
+    <header class="bg-white border-b border-[#E8E4D9]">
+        <div class="max-w-3xl mx-auto px-6 py-4 flex justify-between items-center">
+            <div class="font-extrabold text-xl tracking-tight text-[#1A1A1A]">FastSign.</div>
+            <div class="flex items-center text-xs font-semibold text-green-700 bg-green-50 px-3 py-1.5 rounded-full border border-green-200">
+                <svg class="w-3.5 h-3.5 mr-1.5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                Secure & Encrypted Link
+            </div>
+        </div>
+    </header>
+
+    <!-- 2. Main Content -->
+    <main class="flex-grow max-w-3xl mx-auto px-4 py-10 w-full">
+        
+        <div class="bg-white p-6 md:p-12 rounded-3xl border border-[#E8E4D9] shadow-lg">
+            
+            <!-- Contextual Trust: Ποιος το έστειλε -->
+            <div class="text-center mb-8 pb-8 border-b border-[#E8E4D9]">
+                <div class="w-14 h-14 bg-gray-50 border border-gray-200 rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm">
+                    <svg class="w-7 h-7 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                </div>
+                <h1 class="text-2xl md:text-3xl font-extrabold text-[#1A1A1A] mb-2">E-shop_Development_Quote.pdf</h1>
+                <p class="text-[#5C5952] text-sm">
+                    This document was sent to you securely by <br/>
+                    <span class="font-bold text-black text-base">John Doe</span> <span class="text-gray-400">(johndoe@company.com)</span>
+                </p>
+            </div>
+
+            <!-- PDF Preview Box -->
+            <div class="bg-[#F9F8F6] border border-gray-200 rounded-2xl h-48 md:h-64 mb-8 flex flex-col items-center justify-center relative overflow-hidden group">
+                <div class="absolute inset-0 flex items-center justify-center opacity-40">
+                    <p class="text-gray-400 font-medium text-sm">📄 Document Preview Area</p>
+                </div>
+                <button class="relative z-10 bg-white border border-gray-300 text-black px-6 py-3 rounded-xl text-sm font-bold shadow-sm hover:border-black transition flex items-center">
+                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                    View Full Agreement
+                </button>
+            </div>
+
+            <!-- Signature Pad -->
+            <div class="mb-8">
+                <div class="flex justify-between items-end mb-2">
+                    <label class="block text-sm font-bold text-[#1A1A1A]">Draw Your Signature <span class="text-red-500">*</span></label>
+                    <button id="clear-btn" class="text-xs font-semibold text-gray-500 hover:text-black transition">Clear Signature</button>
+                </div>
+                <div class="border-2 border-dashed border-gray-300 rounded-2xl bg-gray-50 overflow-hidden cursor-crosshair relative">
+                    <div class="absolute bottom-3 right-4 text-[10px] text-gray-300 font-semibold uppercase tracking-widest pointer-events-none">
+                        FastSign Verified
+                    </div>
+                    <canvas id="signature-pad" class="w-full h-44"></canvas>
+                </div>
+                <p class="text-xs text-[#8A857A] mt-2 text-center">Use your finger, stylus, or mouse to sign above.</p>
+            </div>
+
+            <!-- Legal Agreement & Submit -->
+            <div class="border-t border-[#E8E4D9] pt-6">
+                <div class="flex items-start mb-6">
+                    <input type="checkbox" id="agree" class="mt-1 mr-3 rounded border-gray-300 text-black focus:ring-black w-4 h-4">
+                    <label for="agree" class="text-sm text-[#5C5952] leading-relaxed">
+                        I legally agree that my electronic signature on this document is as valid as a handwritten signature pursuant to eIDAS and global e-signature regulations. Read our <a href="terms.html" target="_blank" class="underline hover:text-black font-medium">Terms of Service</a> & <a href="privacy.html" target="_blank" class="underline hover:text-black font-medium">Privacy Policy</a>.
+                    </label>
+                </div>
+                <button id="submit-btn" class="w-full bg-black text-[#F5F2EB] py-4 rounded-xl font-bold text-lg hover:bg-gray-800 transition shadow-xl hover:shadow-2xl hover:-translate-y-0.5 transform duration-200">
+                    Agree & Sign Document
+                </button>
+                
+                <p class="text-center text-xs text-[#8A857A] mt-4 flex items-center justify-center">
+                    <svg class="w-3.5 h-3.5 mr-1 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                    Protected by 256-bit SSL encryption & audit logging
+                </p>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="mt-auto py-6 text-center">
+        <p class="text-xs text-gray-400 font-medium">
+            Secure electronic signatures powered by <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>
+        </p>
+    </footer>
+
+    <!-- Signature Script με Boundary Clamping -->
+    <script>
+        const canvas = document.getElementById('signature-pad');
+        const ctx = canvas.getContext('2d');
+        const clearBtn = document.getElementById('clear-btn');
+        let isDrawing = false;
+
+        function resizeCanvas() {
+            const ratio = Math.max(window.devicePixelRatio || 1, 1);
+            canvas.width = canvas.offsetWidth * ratio;
+            canvas.height = canvas.offsetHeight * ratio;
+            ctx.scale(ratio, ratio);
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2.5;
+            ctx.lineCap = 'round';
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        canvas.addEventListener('mousedown', startDrawing);
+        canvas.addEventListener('touchstart', startDrawing);
+
+        function startDrawing(e) {
+            isDrawing = true;
+            draw(e);
+            
+            window.addEventListener('mousemove', draw);
+            window.addEventListener('mouseup', stopDrawing);
+            window.addEventListener('touchmove', draw);
+            window.addEventListener('touchend', stopDrawing);
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            let clientX, clientY;
+
+            if (e.type.includes('touch')) {
+                clientX = e.touches[0].clientX;
+                clientY = e.touches[0].clientY;
+            } else {
+                clientX = e.clientX;
+                clientY = e.clientY;
+            }
+
+            // Περιορισμός (clamping) εντός των ορίων του καμβά για να μην κόβεται η γραμμή
+            const x = Math.max(0, Math.min(clientX - rect.left, rect.width));
+            const y = Math.max(0, Math.min(clientY - rect.top, rect.height));
+
+            ctx.lineTo(x, y);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+        }
+
+        function stopDrawing() {
+            if (!isDrawing) return;
+            isDrawing = false;
+            ctx.beginPath();
+
+            window.removeEventListener('mousemove', draw);
+            window.removeEventListener('mouseup', stopDrawing);
+            window.removeEventListener('touchmove', draw);
+            window.removeEventListener('touchend', stopDrawing);
+        }
+
+        clearBtn.addEventListener('click', () => {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        });
+    </script>
+</body>
+</html>
