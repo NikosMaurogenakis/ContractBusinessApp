@@ -31,6 +31,14 @@
                 <label for="email" class="block text-sm font-semibold text-[#1A1A1A] mb-2">Work Email</label>
                 <input type="email" id="email" name="email" placeholder="you@company.com" required
                     class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm">
+                
+                <!-- Inline Error Message (Κρυμμένο από προεπιλογή) -->
+                <p id="email-error" class="hidden mt-2 text-sm text-red-600 font-medium flex items-center">
+                    <svg class="w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path>
+                    </svg>
+                    <span id="email-error-text">Email already registered</span>
+                </p>
             </div>
 
             <div>
@@ -141,11 +149,37 @@
             });
         });
 
+        const emailInput = document.getElementById('email');
+        const emailError = document.getElementById('email-error');
+        const emailErrorText = document.getElementById('email-error-text');
+
+        // Εμφανίζει το σφάλμα κάτω από το email
+        function showEmailError(message) {
+            emailErrorText.textContent = message;
+            emailError.classList.remove('hidden');
+            
+            // Κάνει το input κόκκινο
+            emailInput.classList.remove('border-gray-300', 'focus:ring-black');
+            emailInput.classList.add('border-red-500', 'ring-2', 'ring-red-500', 'bg-red-50');
+        }
+
+        // Καθαρίζει το σφάλμα μόλις ο χρήστης αρχίσει να πληκτρολογεί νέο email
+        emailInput.addEventListener('input', () => {
+            emailError.classList.add('hidden');
+            emailInput.classList.remove('border-red-500', 'ring-2', 'ring-red-500', 'bg-red-50');
+            emailInput.classList.add('border-gray-300', 'focus:ring-black');
+        });
+
         // Prevent submission if invalid
-        form.addEventListener('submit', (e) => {
+        form.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const val = passwordInput.value;
-            const allValid = Object.values(rules).every(rule => rule.regex.test(val));
+            
+            const nameVal = document.getElementById('name').value;
+            const emailVal = document.getElementById('email').value;
+            const passwordVal = passwordInput.value;
+            
+            // Έλεγχος των κανόνων ασφαλείας
+            const allValid = Object.values(rules).every(rule => rule.regex.test(passwordVal));
 
             if (!allValid) {
                 // Show error state briefly
@@ -155,9 +189,49 @@
                     passwordInput.classList.add('focus:ring-black', 'border-gray-300');
                     passwordInput.classList.remove('ring-2', 'ring-red-500', 'border-red-500');
                 }, 1000);
-            } else {
-                // Success - Redirect to dashboard
-                window.location.href = 'dashboard.html';
+                return; // Σταματάμε εδώ αν ο κωδικός δεν είναι σωστός
+            } 
+            
+            // Αν όλα είναι σωστά, κάνουμε το API Request
+            try {
+                // Αλλάζουμε το κείμενο του κουμπιού για να δείξουμε ότι φορτώνει
+                const submitBtn = form.querySelector('button[type="submit"]');
+                const originalText = submitBtn.textContent;
+                submitBtn.textContent = 'Creating account...';
+                submitBtn.disabled = true;
+
+                const response = await fetch('/api/auth/register', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        full_name: nameVal,
+                        email: emailVal,
+                        password: passwordVal
+                    })
+                });
+
+                if (response.ok) {
+                    window.location.href = 'dashboard.html';
+                } else {
+                    const errorData = await response.json();
+                    
+                    // Καλούμε την inline συνάρτηση!
+                    showEmailError(errorData.detail || "Registration failed.");
+                    
+                    submitBtn.textContent = originalText;
+                    submitBtn.disabled = false;
+                }
+            } catch (error) {
+                console.error("Error during registration:", error);
+                
+                // Για γενικά errors (π.χ. έπεσε ο server), ένα απλό alert αρκεί εδώ
+                alert("Network error. Please make sure the backend is running.");
+                
+                const submitBtn = form.querySelector('button[type="submit"]');
+                submitBtn.textContent = 'Create account';
+                submitBtn.disabled = false;
             }
         });
     </script>
