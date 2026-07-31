@@ -40,9 +40,9 @@
             
             <div class="flex items-center space-x-6">
                 <a href="support.html" class="text-sm font-semibold text-[#8A857A] hover:text-black transition">Support</a>
-                <button class="w-9 h-9 bg-black text-[#F5F2EB] rounded-full flex items-center justify-center text-sm font-bold hover:bg-gray-800 transition shadow-sm">
-                    JD
-                </button>
+                <div id="profile-initials" class="w-10 h-10 rounded-full bg-[#1A1A1A] text-white flex items-center justify-center font-bold text-sm">
+                    --
+                </div>
             </div>
         </div>
     </header>
@@ -50,7 +50,9 @@
     <main class="flex-grow max-w-5xl mx-auto px-6 py-12 w-full">
         
         <div class="mb-10">
-            <h1 class="text-3xl font-extrabold text-[#1A1A1A] mb-1">Welcome John !</h1>
+            <h1 id="welcome-message" class="text-3xl font-extrabold text-[#1A1A1A] tracking-tight truncate max-w-[250px] sm:max-w-md">
+                Welcome!
+            </h1>
             <p class="text-[#5C5952] text-sm">Upload a new agreement or track your pending signatures.</p>
         </div>
 
@@ -154,5 +156,63 @@
         });
     </script>
 
+    <script>
+    // 1. Συνάρτηση που φτιάχνει τα 2 αρχικά
+    function getInitials(fullName) {
+        const parts = fullName.trim().split(' ');
+        if (parts.length >= 2) {
+            return (parts[0][0] + parts[1][0]).toUpperCase();
+        } else if (parts.length === 1 && parts[0].length >= 2) {
+            return parts[0].substring(0, 2).toUpperCase();
+        }
+        return 'U';
+    }
+
+    // 2. Συνάρτηση που ενημερώνει το UI
+    function updateDashboardUI(userFullName) {
+        document.getElementById('welcome-message').textContent = `Welcome, ${userFullName}!`;
+        document.getElementById('profile-initials').textContent = getInitials(userFullName);
+    }
+
+    // 3. Η κύρια συνάρτηση που μιλάει με το Backend
+    async function loadUserData() {
+        // Ψάχνουμε το εισιτήριο στο localStorage του browser
+        const token = localStorage.getItem('fastsign_token');
+
+        // ΑΣΦΑΛΕΙΑ: Αν δεν έχει token, τον διώχνουμε στο login!
+        if (!token) {
+            window.location.href = 'login.html'; // Ή 'index.html' αν προτιμάς
+            return;
+        }
+
+        try {
+            // Στέλνουμε το token στο backend για να μάθουμε ποιοι είμαστε
+            const response = await fetch('/api/auth/me', {
+                method: 'GET',
+                headers: {
+                    'Authorization': `Bearer ${token}` // Έτσι στέλνουμε το εισιτήριο!
+                }
+            });
+
+            if (response.ok) {
+                // Επιτυχία! Το backend μας αναγνώρισε.
+                const userData = await response.json();
+                
+                // Βάζουμε το πραγματικό όνομα στο UI
+                updateDashboardUI(userData.full_name);
+            } else {
+                // Αν το token έληξε ή είναι άκυρο, το σβήνουμε και τον διώχνουμε
+                localStorage.removeItem('fastsign_token');
+                window.location.href = 'login.html';
+            }
+        } catch (error) {
+            console.error("Network error while fetching user data:", error);
+            document.getElementById('welcome-message').textContent = "Welcome!";
+        }
+    }
+
+    // Εκτελούμε τη συνάρτηση loadUserData() με το που φορτώσει η σελίδα
+    document.addEventListener('DOMContentLoaded', loadUserData);
+    </script>
 </body>
 </html>
