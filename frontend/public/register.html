@@ -23,7 +23,7 @@
         <form id="registerForm" class="space-y-5">
             <div>
                 <label for="name" class="block text-sm font-semibold text-[#1A1A1A] mb-2">Full Name</label>
-                <input type="text" id="name" name="name" placeholder="John Doe" required maxlength="50" class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm">
+                <input type="text" id="name" name="name" placeholder="John Doe" required maxlength="20" class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm">
             </div>
 
             <div>
@@ -89,6 +89,17 @@
         </form>
     </div>
 
+    <!-- Success State (Hidden by default) -->
+    <div id="successState" class="hidden text-center py-6">
+        <div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-5">
+            <svg class="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+            </svg>
+        </div>
+        <h2 class="text-xl font-bold text-[#1A1A1A] mb-2">Check your inbox!</h2>
+        <p class="text-[#5C5952] text-sm mb-6">We've sent a verification link to your email address. Please verify to continue.</p>
+    </div>
+
     <p class="mt-8 text-sm text-[#5C5952] font-medium">
         Already have an account? 
         <a href="login.html" class="text-black font-bold hover:underline transition">Log in</a>
@@ -100,16 +111,18 @@
         const togglePasswordBtn = document.getElementById('togglePassword');
         const eyeIcon = document.getElementById('eyeIcon');
         const form = document.getElementById('registerForm');
+        
+        // Ορίζουμε τα containers για να τα κρύβουμε/εμφανίζουμε
+        const formContainer = form.parentElement; // Το λευκό κουτί που περιέχει τη φόρμα
+        const successState = document.getElementById('successState');
 
         // Toggle Password Visibility
         togglePasswordBtn.addEventListener('click', () => {
             if (passwordInput.type === 'password') {
                 passwordInput.type = 'text';
-                // Eye-slash icon
                 eyeIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path>`;
             } else {
                 passwordInput.type = 'password';
-                // Eye icon
                 eyeIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>`;
             }
         });
@@ -157,12 +170,10 @@
             emailErrorText.textContent = message;
             emailError.classList.remove('hidden');
             
-            // Κάνει το input κόκκινο
             emailInput.classList.remove('border-gray-300', 'focus:ring-black');
             emailInput.classList.add('border-red-500', 'ring-2', 'ring-red-500', 'bg-red-50');
         }
 
-        // Καθαρίζει το σφάλμα μόλις ο χρήστης αρχίσει να πληκτρολογεί νέο email
         emailInput.addEventListener('input', () => {
             emailError.classList.add('hidden');
             emailInput.classList.remove('border-red-500', 'ring-2', 'ring-red-500', 'bg-red-50');
@@ -177,33 +188,27 @@
             const emailVal = document.getElementById('email').value;
             const passwordVal = passwordInput.value;
             
-            // Έλεγχος των κανόνων ασφαλείας
             const allValid = Object.values(rules).every(rule => rule.regex.test(passwordVal));
 
             if (!allValid) {
-                // Show error state briefly
                 passwordInput.classList.remove('focus:ring-black', 'border-gray-300');
                 passwordInput.classList.add('ring-2', 'ring-red-500', 'border-red-500');
                 setTimeout(() => {
                     passwordInput.classList.add('focus:ring-black', 'border-gray-300');
                     passwordInput.classList.remove('ring-2', 'ring-red-500', 'border-red-500');
                 }, 1000);
-                return; // Σταματάμε εδώ αν ο κωδικός δεν είναι σωστός
+                return;
             } 
             
-            // Αν όλα είναι σωστά, κάνουμε το API Request
-            try {
-                // Αλλάζουμε το κείμενο του κουμπιού για να δείξουμε ότι φορτώνει
-                const submitBtn = form.querySelector('button[type="submit"]');
-                const originalText = submitBtn.textContent;
-                submitBtn.textContent = 'Creating account...';
-                submitBtn.disabled = true;
+            const submitBtn = form.querySelector('button[type="submit"]');
+            const originalText = submitBtn.textContent;
+            submitBtn.textContent = 'Creating account...';
+            submitBtn.disabled = true;
 
+            try {
                 const response = await fetch('/api/auth/register', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         full_name: nameVal,
                         email: emailVal,
@@ -213,26 +218,25 @@
 
                 if (response.ok) {
                     const data = await response.json();
-                    // Αποθηκεύουμε το email προσωρινά για το polling
-                    sessionStorage.setItem('pending_email', data.pending_email);
-                    window.location.href = 'verify.html';
+                    
+                    // Κρύβουμε τη φόρμα και εμφανίζουμε το μήνυμα επιτυχίας
+                    formContainer.classList.add('hidden');
+                    successState.classList.remove('hidden');
+                    
                 } else {
                     const errorData = await response.json();
                     
-                    // Καλούμε την inline συνάρτηση!
-                    showEmailError(errorData.detail || "Registration failed.");
+                    // Αν υπάρχει error (π.χ. email already exists)
+                    showEmailError(errorData.detail || "Registration failed. Please try again.");
                     
                     submitBtn.textContent = originalText;
                     submitBtn.disabled = false;
                 }
             } catch (error) {
                 console.error("Error during registration:", error);
-                
-                // Για γενικά errors (π.χ. έπεσε ο server), ένα απλό alert αρκεί εδώ
                 alert("Network error. Please make sure the backend is running.");
                 
-                const submitBtn = form.querySelector('button[type="submit"]');
-                submitBtn.textContent = 'Create account';
+                submitBtn.textContent = originalText;
                 submitBtn.disabled = false;
             }
         });

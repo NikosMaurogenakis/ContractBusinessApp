@@ -1,5 +1,5 @@
 import jwt
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
@@ -10,6 +10,8 @@ import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from fastapi.responses import RedirectResponse
+from passlib.context import CryptContext
+from jose import jwt, JWTError
 
 # Δημιουργία των tables
 models.Base.metadata.create_all(bind=engine)
@@ -24,9 +26,21 @@ SECRET_KEY = "fastsign_super_secret_key_123" # Σε παραγωγή αυτό τ
 ALGORITHM = "HS256"
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
-def create_access_token(data: dict):
+def hash_password(password: str) -> str:
+    return pwd_context.hash(password)
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    return pwd_context.verify(plain_password, hashed_password)
+
+def create_access_token(data: dict, expires_delta: timedelta | None = None):
     to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(days=7) # Το session λήγει σε 7 μέρες
+    
+    if expires_delta:
+        expire = datetime.now(timezone.utc) + expires_delta
+    else:
+        # Το default για το Dashboard (7 ημέρες)
+        expire = datetime.now(timezone.utc) + timedelta(days=7)
+        
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
@@ -89,16 +103,49 @@ def register_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(new_user)
 
-    verification_token = create_access_token(data={"sub": new_user.email})
-    
-    # Προσοχή: Εδώ βάζουμε το URL του API που θα δεχτεί το κλικ!
-    verify_url = f"http://localhost:8080/api/auth/verify?token={verification_token}"
-    
-    # Στέλνουμε το πραγματικό email!
-    send_real_email(new_user.email, verify_url)
+    # Φτιάχνουμε το ειδικό Token επαλήθευσης (Λήγει αυστηρά σε 30 λεπτά!)
+    verification_token = create_access_token(
+        data={"sub": new_user.email},
+        expires_delta=timedelta(minutes=30)
+    )
 
-    # Επιστρέφουμε το email στο frontend για να ξέρει ποιον να κάνει polling
-    return {"message": "Email sent", "pending_email": new_user.email}
+    # Φτιάχνουμε το Link ενεργοποίησης (Αυτό το endpoint θα το φτιάξουμε σε λίγο αν δεν το έχουμε)
+    verify_url = f"http://localhost:8000/api/auth/verify?token={verification_token}"
+
+    # --- MOCK EMAIL (VERIFICATION) ---
+    print(f"\n--- MOCK EMAIL (REGISTER) ---")
+    print(f"To: {new_user.email}")
+    print(f"Subject: Verify your FastSign account")
+    print(f"Link: {verify_url}")
+    print(f"-----------------------------\n")
+
+    return {
+        "message": "User created successfully. Please check your email to verify.",
+        "pending_email": new_user.email
+    }
+
+# Κάνε import το UserLogin από τα schemas (αν δεν το έχεις ήδη κάνει)
+# π.χ. από την αρχή του αρχείου: from .schemas import UserCreate, UserLogin
+
+@app.post("/api/auth/login")
+def login(user_credentials: schemas.UserLogin, db: Session = Depends(get_db)):
+    # 1. Ψάχνουμε τον χρήστη με βάση το email
+    user = db.query(models.User).filter(models.User.email == user_credentials.email).first()
+    
+    # 2. Ελέγχουμε αν υπάρχει και αν ο κωδικός είναι σωστός
+    # (Προσοχή: Υποθέτω ότι έχεις μια συνάρτηση verify_password(plain, hashed) στο utils σου)
+    if not user or not verify_password(user_credentials.password, user.hashed_password):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+        
+    # 3. Δημιουργούμε το Token (ΧΩΡΙΣ expires_delta, άρα θα πάρει τις 7 ημέρες από default!)
+    access_token = create_access_token(data={"sub": user.email})
+    
+    # 4. Επιστρέφουμε το Token ΚΑΙ το full_name (για το Optimistic UI του Dashboard)
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "full_name": user.full_name
+    }
 
 # --- ENDPOINT: ΠΟΙΟΣ ΕΙΜΑΙ; ---
 @app.get("/api/auth/me")
@@ -124,21 +171,33 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     return {"full_name": user.full_name, "email": user.email}
 
 # --- ENDPOINT: ΕΠΑΛΗΘΕΥΣΗ EMAIL ---
+
 @app.get("/api/auth/verify")
 def verify_email(token: str, db: Session = Depends(get_db)):
     try:
+        # 1. Αποκωδικοποίηση του Token
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
-    except jwt.PyJWTError:
-        raise HTTPException(status_code=400, detail="Invalid link")
+        if email is None:
+            raise HTTPException(status_code=400, detail="Invalid token payload")
+    except JWTError:
+        # Αν το token έληξε (30 λεπτά) ή είναι πειραγμένο
+        raise HTTPException(status_code=400, detail="Invalid or expired link")
     
+    # 2. Αναζήτηση του χρήστη στη βάση
     user = db.query(models.User).filter(models.User.email == email).first()
-    if user:
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # 3. Ενημέρωση του πεδίου is_verified
+    if not user.is_verified:
         user.is_verified = True
         db.commit()
     
-    # Αντί να επιστρέψει JSON, κάνει ΑΝΑΚΑΤΕΥΘΥΝΣΗ στη σελίδα επιτυχίας!
-    return RedirectResponse(url="/email_success.html")
+    # 4. Ανακατεύθυνση στη σελίδα επιτυχίας
+    # Βάλε το ακριβές URL όπου τρέχει το Frontend σου (π.χ., port 8080)
+    FRONTEND_URL = "http://localhost:8080" 
+    return RedirectResponse(url=f"{FRONTEND_URL}/email_success.html")
 
 # ΝΕΟ ENDPOINT: Εδώ θα ρωτάει η σελίδα αναμονής κάθε 3 δευτερόλεπτα
 @app.get("/api/auth/check-status")
@@ -150,3 +209,56 @@ def check_status(email: str, db: Session = Depends(get_db)):
         return {"verified": True, "access_token": token}
     
     return {"verified": False}
+
+# (Σιγουρέψου ότι έχεις κάνει import το ForgotPasswordRequest: from .schemas import UserCreate, UserLogin, ForgotPasswordRequest)
+
+@app.post("/api/auth/forgot-password")
+def forgot_password(request: schemas.ForgotPasswordRequest, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.email == request.email).first()
+    
+    # ΠΑΝΤΑ επιστρέφουμε 200 OK, ακόμα κι αν δεν βρεθεί ο χρήστης
+    if not user:
+        return {"message": "If an account exists, a reset link has been sent."}
+    
+    # Δημιουργούμε Token 15 λεπτών (Security Standard)
+    reset_token = create_access_token(
+        data={"sub": user.email},
+        expires_delta=timedelta(minutes=15)
+    )
+    
+    # Φτιάχνουμε το Link (αργότερα θα βάλουμε το κανονικό domain σου)
+    reset_url = f"http://localhost:8080/reset_password.html?token={reset_token}"
+    
+    # Στέλνουμε το Email (Τώρα το τυπώνουμε στο τερματικό για ευκολία στο Development)
+    print(f"\n--- MOCK EMAIL ---")
+    print(f"To: {user.email}")
+    print(f"Subject: Reset your FastSign password")
+    print(f"Link: {reset_url}")
+    print(f"------------------\n")
+    
+    return {"message": "If an account exists, a reset link has been sent."}
+
+@app.post("/api/auth/reset-password")
+def reset_password(request: schemas.ResetPasswordRequest, db: Session = Depends(get_db)):
+    try:
+        # 1. Αποκωδικοποιούμε το Token για να δούμε σε ποιο email ανήκει
+        payload = jwt.decode(request.token, SECRET_KEY, algorithms=[ALGORITHM])
+        email: str = payload.get("sub")
+        
+        if email is None:
+            raise HTTPException(status_code=400, detail="Invalid token.")
+            
+    except JWTError:
+        # Αν το token έληξε (πέρασαν τα 15 λεπτά) ή είναι παραποιημένο
+        raise HTTPException(status_code=400, detail="The reset link has expired or is invalid.")
+
+    # 2. Βρίσκουμε τον χρήστη
+    user = db.query(models.User).filter(models.User.email == email).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    # 3. Κρυπτογραφούμε τον ΝΕΟ κωδικό και τον αποθηκεύουμε
+    user.hashed_password = hash_password(request.new_password)
+    db.commit()
+
+    return {"message": "Password has been reset successfully."}

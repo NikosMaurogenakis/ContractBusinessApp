@@ -23,7 +23,16 @@
         <!-- Message State (Success / Error / Awaiting) -->
         <div id="messageState" class="hidden">
             <h1 id="statusTitle" class="text-2xl font-bold text-[#1A1A1A] mb-2">Check your email</h1>
-            <p id="statusDesc" class="text-[#5C5952] text-sm">We've sent a verification link. Please click it to activate your account.</p>
+            
+            <p id="statusDesc" class="text-[#5C5952] text-sm mb-6">
+                We've sent a verification link to <br>
+                <span id="user-email-display" class="font-bold text-black text-base"></span>
+            </p>
+
+            <p id="typo-text" class="text-xs text-[#8A857A]">
+                Typo in your email? 
+                <a href="register.html" class="font-semibold text-black hover:underline">Register again</a>
+            </p>
         </div>
 
     </div>
@@ -33,6 +42,12 @@
 
         if (!pendingEmail) {
             window.location.href = 'register.html';
+        } else {
+            // ΝΕΟ: Εμφανίζουμε το email στην οθόνη του χρήστη
+            const emailDisplay = document.getElementById('user-email-display');
+            if (emailDisplay) {
+                emailDisplay.textContent = pendingEmail;
+            }
         }
 
         // Συνάρτηση που ρωτάει το Backend

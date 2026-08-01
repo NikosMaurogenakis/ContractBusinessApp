@@ -4,9 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Log in | FastSign.</title>
-    <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Inter -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -14,25 +12,23 @@
 </head>
 <body class="bg-[#F5F2EB] text-gray-900 antialiased selection:bg-black selection:text-white min-h-screen flex flex-col items-center justify-center py-12 px-6">
 
-    <!-- Logo -->
     <div class="mb-8">
-        <a href="index.html" class="font-extrabold text-3xl tracking-tight text-[#1A1A1A] hover:opacity-70 transition">FastSign<span class="text-blue-600">.</a>
+        <a href="index.html" class="font-extrabold text-3xl tracking-tight text-[#1A1A1A] hover:opacity-70 transition">FastSign<span class="text-blue-600">.</span></a>
     </div>
 
-    <!-- Login Box -->
     <div class="bg-white max-w-md w-full rounded-3xl border border-[#E8E4D9] p-10 shadow-lg">
         <h1 class="text-2xl font-bold mb-2 text-center text-[#1A1A1A]">Welcome back</h1>
         <p class="text-[#5C5952] text-sm text-center mb-8">Enter your details to access your dashboard.</p>
 
-        <form onsubmit="event.preventDefault(); window.location.href='dashboard.html';" class="space-y-5">
-            <!-- Email -->
+        <!-- Προστέθηκε id="loginForm" και αφαιρέθηκε το onsubmit -->
+        <form id="loginForm" class="space-y-5">
+            
             <div>
                 <label for="email" class="block text-sm font-semibold text-[#1A1A1A] mb-2">Work Email</label>
                 <input type="email" id="email" name="email" placeholder="you@company.com" required
                     class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm">
             </div>
 
-            <!-- Password -->
             <div>
                 <div class="flex justify-between items-center mb-2">
                     <label for="password" class="block text-sm font-semibold text-[#1A1A1A]">Password</label>
@@ -42,18 +38,80 @@
                     class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm">
             </div>
 
-            <!-- Submit Button -->
+            <!-- Κουτί Εμφάνισης Σφαλμάτων (Κρυμμένο από προεπιλογή) -->
+            <div id="error-container" class="hidden bg-red-50 border border-red-200 rounded-xl p-3 flex items-start mt-2">
+                <svg class="w-5 h-5 text-red-500 mr-2 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                    <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path>
+                </svg>
+                <p id="error-text" class="text-sm font-medium text-red-700">Invalid email or password.</p>
+            </div>
+
             <button type="submit" class="w-full bg-black text-[#F5F2EB] py-3.5 rounded-xl font-bold text-base hover:bg-gray-800 transition shadow-md mt-4">
                 Log in
             </button>
         </form>
     </div>
 
-    <!-- Register Link -->
     <p class="mt-8 text-sm text-[#5C5952] font-medium">
         Don't have an account? 
         <a href="register.html" class="text-black font-bold hover:underline transition">Create one</a>
     </p>
 
+    <!-- Η λογική της σύνδεσης -->
+    <script>
+        const form = document.getElementById('loginForm');
+        const errorContainer = document.getElementById('error-container');
+        const errorText = document.getElementById('error-text');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const submitBtn = form.querySelector('button[type="submit"]');
+            
+            // UI Update: Φόρτωση
+            const originalBtnText = submitBtn.textContent;
+            submitBtn.textContent = 'Logging in...';
+            submitBtn.disabled = true;
+            errorContainer.classList.add('hidden'); // Κρύβουμε παλιά σφάλματα
+
+            try {
+                const response = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    
+                    // Αποθήκευση Token (7 ημερών) & Ονόματος για μηδενικό flash
+                    localStorage.setItem('fastsign_token', data.access_token);
+                    localStorage.setItem('fastsign_user_name', data.full_name);
+                    
+                    // Καθαρίζουμε το email της προσωρινής εγγραφής (αν υπήρχε)
+                    sessionStorage.removeItem('pending_email');
+                    
+                    // Μαγική μεταφορά στο Dashboard
+                    window.location.href = 'dashboard.html';
+                } else {
+                    const errorData = await response.json();
+                    errorText.textContent = errorData.detail || "Login failed. Please try again.";
+                    errorContainer.classList.remove('hidden');
+                    
+                    submitBtn.textContent = originalBtnText;
+                    submitBtn.disabled = false;
+                }
+            } catch (error) {
+                console.error("Network error:", error);
+                errorText.textContent = "Network error. Make sure the backend is running.";
+                errorContainer.classList.remove('hidden');
+                
+                submitBtn.textContent = originalBtnText;
+                submitBtn.disabled = false;
+            }
+        });
+    </script>
 </body>
 </html>

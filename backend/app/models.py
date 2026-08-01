@@ -1,6 +1,6 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Boolean
 from sqlalchemy.orm import relationship
-from datetime import datetime
+from datetime import datetime, timezone
 from app.database import Base
 
 class User(Base):
@@ -11,7 +11,7 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
     is_verified = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.now(timezone.utc))
 
     documents = relationship("Document", back_populates="owner")
 
@@ -29,7 +29,7 @@ class Document(Base):
     status = Column(String, default="pending")          # 'pending' ή 'signed'
     secure_token = Column(String, unique=True, index=True, nullable=False) # Μοναδικό token στο URL
     
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.now(timezone.utc))
     signed_at = Column(DateTime, nullable=True)         # Ημερομηνία & ώρα υπογραφής
 
     owner = relationship("User", back_populates="documents")
