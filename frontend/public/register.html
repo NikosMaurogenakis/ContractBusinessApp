@@ -97,7 +97,19 @@
             </svg>
         </div>
         <h2 class="text-xl font-bold text-[#1A1A1A] mb-2">Check your inbox!</h2>
-        <p class="text-[#5C5952] text-sm mb-6">We've sent a verification link to your email address. Please verify to continue.</p>
+        
+        <p class="text-[#5C5952] text-sm mb-6 leading-relaxed">
+            We've sent a verification link to <br>
+            <span id="displaySentEmail" class="font-bold text-black text-base"></span><br>
+            Please verify to continue.
+        </p>
+
+        <div class="border-t border-gray-100 pt-5 mt-2">
+            <p class="text-xs text-gray-500 font-medium">
+                Typo in your email? 
+                <a href="javascript:void(0)" onclick="location.reload()" class="text-black font-bold hover:underline transition">Register again</a>
+            </p>
+        </div>
     </div>
 
     <p class="mt-8 text-sm text-[#5C5952] font-medium">
@@ -218,6 +230,10 @@
 
                 if (response.ok) {
                     const data = await response.json();
+                    sessionStorage.setItem('pending_email', data.pending_email);
+                    
+                    // ΝΕΟ: Εμφανίζουμε το email που μόλις έγραψε
+                    document.getElementById('displaySentEmail').textContent = emailVal;
                     
                     // Κρύβουμε τη φόρμα και εμφανίζουμε το μήνυμα επιτυχίας
                     formContainer.classList.add('hidden');

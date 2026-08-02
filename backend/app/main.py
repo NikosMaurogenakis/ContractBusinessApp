@@ -1,6 +1,6 @@
 import jwt
 from datetime import datetime, timedelta, timezone
-from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi import FastAPI, Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
@@ -12,6 +12,15 @@ from email.mime.multipart import MIMEMultipart
 from fastapi.responses import RedirectResponse
 from passlib.context import CryptContext
 from jose import jwt, JWTError
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
+
+
+limiter = Limiter(key_func=get_remote_address)
+app = FastAPI(title="FastSign API")
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 # Δημιουργία των tables
 models.Base.metadata.create_all(bind=engine)
@@ -81,7 +90,7 @@ def send_real_email(receiver_email: str, verify_url: str):
         server.sendmail(sender_email, receiver_email, msg.as_string())
         server.quit()
     except Exception as e:
-        print(f"Failed to send email: {e}")
+        print(f"Failed to send email: {e}", flush=True)
 
 # --- ΤΟ ENDPOINT ΤΟΥ REGISTER ---
 @app.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
@@ -106,18 +115,18 @@ def register_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
     # Φτιάχνουμε το ειδικό Token επαλήθευσης (Λήγει αυστηρά σε 30 λεπτά!)
     verification_token = create_access_token(
         data={"sub": new_user.email},
-        expires_delta=timedelta(minutes=30)
+        expires_delta=timedelta(minutes=1) # ΕΔΩ ΘΑ ΓΙΝΕΙ 30
     )
 
     # Φτιάχνουμε το Link ενεργοποίησης (Αυτό το endpoint θα το φτιάξουμε σε λίγο αν δεν το έχουμε)
     verify_url = f"http://localhost:8000/api/auth/verify?token={verification_token}"
 
     # --- MOCK EMAIL (VERIFICATION) ---
-    print(f"\n--- MOCK EMAIL (REGISTER) ---")
-    print(f"To: {new_user.email}")
-    print(f"Subject: Verify your FastSign account")
-    print(f"Link: {verify_url}")
-    print(f"-----------------------------\n")
+    print(f"\n--- MOCK EMAIL (REGISTER) ---", flush=True)
+    print(f"To: {new_user.email}", flush=True)
+    print(f"Subject: Verify your FastSign account", flush=True)
+    print(f"Link: {verify_url}", flush=True)
+    print(f"-----------------------------\n", flush=True)
 
     return {
         "message": "User created successfully. Please check your email to verify.",
@@ -174,29 +183,25 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
 
 @app.get("/api/auth/verify")
 def verify_email(token: str, db: Session = Depends(get_db)):
+    FRONTEND_URL = "http://localhost:8080"
+    
     try:
-        # 1. Αποκωδικοποίηση του Token
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
         if email is None:
-            raise HTTPException(status_code=400, detail="Invalid token payload")
+            return RedirectResponse(url=f"{FRONTEND_URL}/email_error.html")
     except JWTError:
-        # Αν το token έληξε (30 λεπτά) ή είναι πειραγμένο
-        raise HTTPException(status_code=400, detail="Invalid or expired link")
+        # Αν το token έληξε, τον στέλνουμε στη σελίδα σφάλματος HTML!
+        return RedirectResponse(url=f"{FRONTEND_URL}/email_error.html")
     
-    # 2. Αναζήτηση του χρήστη στη βάση
     user = db.query(models.User).filter(models.User.email == email).first()
     if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+        return RedirectResponse(url=f"{FRONTEND_URL}/email_error.html")
     
-    # 3. Ενημέρωση του πεδίου is_verified
     if not user.is_verified:
         user.is_verified = True
         db.commit()
     
-    # 4. Ανακατεύθυνση στη σελίδα επιτυχίας
-    # Βάλε το ακριβές URL όπου τρέχει το Frontend σου (π.χ., port 8080)
-    FRONTEND_URL = "http://localhost:8080" 
     return RedirectResponse(url=f"{FRONTEND_URL}/email_success.html")
 
 # ΝΕΟ ENDPOINT: Εδώ θα ρωτάει η σελίδα αναμονής κάθε 3 δευτερόλεπτα
@@ -213,8 +218,9 @@ def check_status(email: str, db: Session = Depends(get_db)):
 # (Σιγουρέψου ότι έχεις κάνει import το ForgotPasswordRequest: from .schemas import UserCreate, UserLogin, ForgotPasswordRequest)
 
 @app.post("/api/auth/forgot-password")
-def forgot_password(request: schemas.ForgotPasswordRequest, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.email == request.email).first()
+@limiter.limit("3/15minutes")
+def forgot_password(request: Request, body: schemas.ForgotPasswordRequest, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.email == body.email).first()
     
     # ΠΑΝΤΑ επιστρέφουμε 200 OK, ακόμα κι αν δεν βρεθεί ο χρήστης
     if not user:
@@ -223,18 +229,18 @@ def forgot_password(request: schemas.ForgotPasswordRequest, db: Session = Depend
     # Δημιουργούμε Token 15 λεπτών (Security Standard)
     reset_token = create_access_token(
         data={"sub": user.email},
-        expires_delta=timedelta(minutes=15)
+        expires_delta=timedelta(minutes=1) # ΕΔΩ ΘΑ ΓΙΝΕΙ 15
     )
     
     # Φτιάχνουμε το Link (αργότερα θα βάλουμε το κανονικό domain σου)
-    reset_url = f"http://localhost:8080/reset_password.html?token={reset_token}"
+    reset_url = f"http://localhost:8000/api/auth/reset-password/verify?token={reset_token}"
     
     # Στέλνουμε το Email (Τώρα το τυπώνουμε στο τερματικό για ευκολία στο Development)
-    print(f"\n--- MOCK EMAIL ---")
-    print(f"To: {user.email}")
-    print(f"Subject: Reset your FastSign password")
-    print(f"Link: {reset_url}")
-    print(f"------------------\n")
+    print(f"\n--- MOCK EMAIL ---", flush=True)
+    print(f"To: {user.email}", flush=True)
+    print(f"Subject: Reset your FastSign password", flush=True)
+    print(f"Link: {reset_url}", flush=True)
+    print(f"------------------\n", flush=True)
     
     return {"message": "If an account exists, a reset link has been sent."}
 
@@ -262,3 +268,41 @@ def reset_password(request: schemas.ResetPasswordRequest, db: Session = Depends(
     db.commit()
 
     return {"message": "Password has been reset successfully."}
+
+@app.get("/api/auth/reset-password/verify")
+def verify_reset_link(token: str):
+    FRONTEND_URL = "http://localhost:8080"
+    
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        email: str = payload.get("sub")
+        if email is None:
+            # Λάθος token -> Πίσω στο forgot_password
+            return RedirectResponse(url=f"{FRONTEND_URL}/forgot_password.html?expired=true")
+    except JWTError:
+        # Έληξε το token (πέρασαν 15 λεπτά) -> Πίσω στο forgot_password!
+        return RedirectResponse(url=f"{FRONTEND_URL}/forgot_password.html?expired=true")
+    
+    # Αν όλα είναι ΟΚ, πάμε για αλλαγή κωδικού
+    return RedirectResponse(url=f"{FRONTEND_URL}/reset_password.html?token={token}")
+
+@app.post("/api/auth/resend-verification")
+def resend_verification(request: schemas.ResendVerificationRequest, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.email == request.email).first()
+    
+    if user and not user.is_verified:
+        # Δημιουργούμε νέο Token 30 λεπτών
+        verification_token = create_access_token(
+            data={"sub": user.email},
+            expires_delta=timedelta(minutes=1) # ΕΔΩ ΘΑ ΓΙΝΕΙ 30
+        )
+        verify_url = f"http://localhost:8000/api/auth/verify?token={verification_token}"
+        
+        print(f"\n--- MOCK EMAIL (RESEND VERIFICATION) ---", flush=True)
+        print(f"To: {user.email}", flush=True)
+        print(f"Subject: Verify your FastSign account", flush=True)
+        print(f"Link: {verify_url}", flush=True)
+        print(f"----------------------------------------\n", flush=True)
+    
+    # Επιστρέφουμε πάντα επιτυχία για λόγους ασφαλείας
+    return {"message": "If an unverified account exists, a new verification link has been sent."}
