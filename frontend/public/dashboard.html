@@ -171,7 +171,7 @@
 
             <!-- Αντιγραφή Link (Η Γρήγορη Εναλλακτική) -->
             <div>
-                <button id="modal-copy-btn" class="w-full bg-white border-2 border-gray-100 text-[#1A1A1A] font-bold py-3 rounded-xl hover:border-black transition-colors flex justify-center items-center gap-2">
+                <button id="modal-copy-btn" class="w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
                     Copy Link
                 </button>
@@ -368,7 +368,7 @@
     // Συνάρτηση για άνοιγμα του Modal
     function openShareModal(secureToken) {
         // ΑΛΛΑΞΑΜΕ ΤΟ /sign/ σε /documents/view/ για να βλέπουμε το PDF
-        currentDocumentUrl = `http://localhost:8000/documents/view/${secureToken}`; 
+        currentDocumentUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
         document.getElementById('client-email-input').value = ""; 
         
         shareModal.classList.remove('pointer-events-none', 'opacity-0');
@@ -508,7 +508,8 @@
     }
 
     // Συναρτήσεις για το Document Preview Modal
-    function openPreviewModal(pdfUrl) {
+    // Συναρτήσεις για το Document Preview Modal (Τώρα είναι Global)
+    window.openPreviewModal = function(pdfUrl) {
         // 1. Βάζουμε το URL στο iframe
         document.getElementById('preview-iframe').src = pdfUrl;
         
@@ -518,9 +519,9 @@
         modal.classList.remove('pointer-events-none', 'opacity-0');
         content.classList.remove('scale-95');
         content.classList.add('scale-100');
-    }
+    };
 
-    function closePreviewModal() {
+    window.closePreviewModal = function() {
         const modal = document.getElementById('preview-modal');
         const content = document.getElementById('preview-modal-content');
         modal.classList.add('pointer-events-none', 'opacity-0');
@@ -531,7 +532,7 @@
         setTimeout(() => {
             document.getElementById('preview-iframe').src = "";
         }, 300);
-    }
+    };
 
     generateBtn.addEventListener("click", async () => {
         if (!selectedFile) {
@@ -611,11 +612,15 @@
         let dateString = "Unknown date";
         
         if (isNew) {
-            // Αν μόλις το ανεβάσαμε, δείξε αυτό:
             dateString = "Uploaded just now";
         } else if (docData.created_at) {
-            // Αν το φορτώσαμε από τη βάση (refresh), δείξε την κανονική ώρα:
-            const dateObj = new Date(docData.created_at);
+            let dateStr = docData.created_at;
+            // Προσθέτουμε το Z (UTC) για να κάνει η JS σωστά τη μετατροπή σε τοπική ώρα
+            if (!dateStr.endsWith('Z') && !dateStr.includes('+')) {
+                dateStr += 'Z';
+            }
+            
+            const dateObj = new Date(dateStr);
             if (!isNaN(dateObj)) {
                 dateString = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
             }

@@ -6,8 +6,9 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
 from app.database import get_db
-from app.models import Document
+from app.models import Document, User
 from app.main import get_current_user
+from urllib.parse import quote
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
@@ -101,18 +102,18 @@ def get_all_documents(
 
 @router.get("/view/{secure_token}")
 def view_document(secure_token: str, db: Session = Depends(get_db)):
-    # 1. Ψάχνουμε το έγγραφο στη βάση χρησιμοποιώντας το μοναδικό token
     document = db.query(Document).filter(Document.secure_token == secure_token).first()
     
-    # 2. Αν δεν υπάρχει ή το αρχείο διαγράφηκε από τον δίσκο, πετάμε σφάλμα
     if not document or not os.path.exists(document.file_url):
         raise HTTPException(status_code=404, detail="Document not found or deleted.")
         
-    # 3. Στέλνουμε το ίδιο το αρχείο PDF στον browser (inline προβολή)
+    # Μετατρέπουμε το όνομα σε ασφαλή μορφή (UTF-8) για τα HTTP Headers
+    encoded_title = quote(document.title)
+    
     return FileResponse(
         document.file_url, 
         media_type="application/pdf", 
-        headers={"Content-Disposition": f"inline; filename={document.title}"}
+        headers={"Content-Disposition": f"inline; filename*=utf-8''{encoded_title}"}
     )
 
 @router.get("/info/{secure_token}")
@@ -121,8 +122,13 @@ def get_document_info(secure_token: str, db: Session = Depends(get_db)):
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     
+    # Βρίσκουμε τον χρήστη (ιδιοκτήτη) του εγγράφου
+    owner = db.query(User).filter(User.id == document.owner_id).first()
+    
     return {
         "title": document.title,
         "status": document.status,
-        "created_at": document.created_at
+        "created_at": document.created_at,
+        "owner_name": owner.full_name if owner else "Unknown Sender",
+        "owner_email": owner.email if owner else ""
     }

@@ -81,6 +81,35 @@
 
     </main>
 
+    <!-- PDF Preview Modal -->
+    <div id="preview-modal" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none opacity-0 transition-opacity duration-300">
+        <!-- Σκοτεινό Backdrop (πατώντας το κλείνει το modal) -->
+        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" onclick="closePreviewModal()"></div>
+        
+        <!-- Το παράθυρο του εγγράφου (ΧΩΡΙΣ το pointer-events-auto) -->
+        <div id="preview-modal-content" class="relative bg-white rounded-2xl shadow-2xl w-full max-w-5xl h-[85vh] m-4 flex flex-col transform scale-95 transition-transform duration-300 overflow-hidden">
+            
+            <!-- Header του Modal -->
+            <div class="flex justify-between items-center p-4 border-b border-gray-200 bg-gray-50">
+                <h3 class="font-bold text-lg text-[#1A1A1A] flex items-center gap-2">
+                    <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    Document Preview
+                </h3>
+                <button onclick="closePreviewModal()" class="text-gray-500 hover:text-red-500 transition-colors p-1 rounded-full hover:bg-gray-200">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <!-- Εδώ θα φορτώνει το PDF (Iframe) -->
+            <div class="flex-grow w-full bg-gray-200 relative">
+                <div class="absolute inset-0 flex items-center justify-center text-gray-400">
+                    <span class="font-medium animate-pulse">Loading Document...</span>
+                </div>
+                <iframe id="preview-iframe" class="absolute inset-0 w-full h-full border-0 z-10" src=""></iframe>
+            </div>
+        </div>
+    </div>
+
     <!-- Auth & Header UI Logic -->
     <script>
         window.copyToClipboard = function(text, btnElement) {
@@ -155,6 +184,28 @@
 
     <!-- Search, Pagination & Fetch Logic -->
     <script>
+
+        window.openPreviewModal = function(pdfUrl) {
+            document.getElementById('preview-iframe').src = pdfUrl;
+            const modal = document.getElementById('preview-modal');
+            const content = document.getElementById('preview-modal-content');
+            modal.classList.remove('pointer-events-none', 'opacity-0');
+            content.classList.remove('scale-95');
+            content.classList.add('scale-100');
+        };
+
+        window.closePreviewModal = function() {
+            const modal = document.getElementById('preview-modal');
+            const content = document.getElementById('preview-modal-content');
+            modal.classList.add('pointer-events-none', 'opacity-0');
+            content.classList.remove('scale-100');
+            content.classList.add('scale-95');
+            
+            setTimeout(() => {
+                document.getElementById('preview-iframe').src = "";
+            }, 300);
+        };
+        
         let currentPage = 1;
         const limitPerPage = 6;
         let searchQuery = "";

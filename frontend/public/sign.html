@@ -41,7 +41,8 @@
                 </h1>
                 <p class="text-[#5C5952] text-sm">
                     This document was sent to you securely by <br/>
-                    <span class="font-bold text-black text-base">John Doe</span> <span class="text-gray-400">(johndoe@company.com)</span>
+                    <span id="sender-name" class="font-bold text-black text-base">Loading...</span> 
+                    <span id="sender-email" class="text-gray-400"></span>
                 </p>
             </div>
 
@@ -94,41 +95,36 @@
         </p>
     </footer>
 
-    <!-- Signature Script με Boundary Clamping -->
+    <!-- Signature Script με Vector Path Memory -->
     <script>
         const canvas = document.getElementById('signature-pad');
         const ctx = canvas.getContext('2d');
         const clearBtn = document.getElementById('clear-btn');
+        
         let isDrawing = false;
+        let paths = [];       // Εδώ θα σώζουμε όλες τις γραμμές
+        let currentPath = []; // Η γραμμή που ζωγραφίζεται τώρα
 
         function resizeCanvas() {
             const ratio = Math.max(window.devicePixelRatio || 1, 1);
             canvas.width = canvas.offsetWidth * ratio;
             canvas.height = canvas.offsetHeight * ratio;
             ctx.scale(ratio, ratio);
+            
             ctx.strokeStyle = '#000000';
             ctx.lineWidth = 2.5;
             ctx.lineCap = 'round';
-        }
-        window.addEventListener('resize', resizeCanvas);
-        resizeCanvas();
-
-        canvas.addEventListener('mousedown', startDrawing);
-        canvas.addEventListener('touchstart', startDrawing);
-
-        function startDrawing(e) {
-            isDrawing = true;
-            draw(e);
+            ctx.lineJoin = 'round';
             
-            window.addEventListener('mousemove', draw);
-            window.addEventListener('mouseup', stopDrawing);
-            window.addEventListener('touchmove', draw);
-            window.addEventListener('touchend', stopDrawing);
+            redrawPaths(); // Ξαναζωγραφίζουμε τις διανυσματικές γραμμές!
         }
+        
+        window.addEventListener('resize', resizeCanvas);
+        canvas.addEventListener('mousedown', startDrawing);
+        canvas.addEventListener('touchstart', startDrawing, {passive: false});
 
-        function draw(e) {
-            if (!isDrawing) return;
-            e.preventDefault();
+        // Υπολογισμός συντεταγμένων σε ποσοστό (%) για τέλειο scaling
+        function getMousePos(e) {
             const rect = canvas.getBoundingClientRect();
             let clientX, clientY;
 
@@ -140,30 +136,78 @@
                 clientY = e.clientY;
             }
 
-            // Περιορισμός (clamping) εντός των ορίων του καμβά για να μην κόβεται η γραμμή
-            const x = Math.max(0, Math.min(clientX - rect.left, rect.width));
-            const y = Math.max(0, Math.min(clientY - rect.top, rect.height));
+            const x = Math.max(0, Math.min(clientX - rect.left, rect.width)) / rect.width;
+            const y = Math.max(0, Math.min(clientY - rect.top, rect.height)) / rect.height;
+            
+            return { x, y };
+        }
 
-            ctx.lineTo(x, y);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(x, y);
+        function startDrawing(e) {
+            isDrawing = true;
+            currentPath = [getMousePos(e)];
+            
+            window.addEventListener('mousemove', draw);
+            window.addEventListener('mouseup', stopDrawing);
+            window.addEventListener('touchmove', draw, {passive: false});
+            window.addEventListener('touchend', stopDrawing);
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            
+            currentPath.push(getMousePos(e));
+            redrawPaths(); 
         }
 
         function stopDrawing() {
             if (!isDrawing) return;
             isDrawing = false;
-            ctx.beginPath();
-
+            
+            if (currentPath.length > 0) {
+                paths.push([...currentPath]);
+            }
+            
             window.removeEventListener('mousemove', draw);
             window.removeEventListener('mouseup', stopDrawing);
             window.removeEventListener('touchmove', draw);
             window.removeEventListener('touchend', stopDrawing);
         }
 
+        function redrawPaths() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Ζωγραφίζουμε όλες τις αποθηκευμένες γραμμές
+            paths.forEach(drawPath);
+            
+            // Ζωγραφίζουμε τη γραμμή που τραβάει ο χρήστης αυτή τη στιγμή
+            if (isDrawing && currentPath.length > 0) {
+                drawPath(currentPath);
+            }
+        }
+
+        function drawPath(path) {
+            if (path.length === 0) return;
+            const w = canvas.offsetWidth;
+            const h = canvas.offsetHeight;
+            
+            ctx.beginPath();
+            // Επαναφέρουμε τις συντεταγμένες από ποσοστό σε πραγματικά pixels
+            ctx.moveTo(path[0].x * w, path[0].y * h);
+            for (let i = 1; i < path.length; i++) {
+                ctx.lineTo(path[i].x * w, path[i].y * h);
+            }
+            ctx.stroke();
+        }
+
         clearBtn.addEventListener('click', () => {
+            paths = [];
+            currentPath = [];
             ctx.clearRect(0, 0, canvas.width, canvas.height);
         });
+        
+        // Αρχικοποίηση καμβά κατά τη φόρτωση
+        resizeCanvas();
     </script>
 
     <script>
@@ -189,11 +233,13 @@
                 
                 const docInfo = await response.json();
                 
-                // 3. Ενημερώνουμε τον τίτλο
+                // 3. Ενημερώνουμε τον τίτλο και τον αποστολέα
                 document.getElementById('document-title').textContent = docInfo.title;
+                document.getElementById('sender-name').textContent = docInfo.owner_name;
+                document.getElementById('sender-email').textContent = `(${docInfo.owner_email})`;
 
-                // 4. Φορτώνουμε το πραγματικό PDF στο iframe
-                const pdfUrl = `http://localhost:8000/documents/view/${token}`;
+                // 4. Φορτώνουμε το πραγματικό PDF στο iframe ΧΩΡΙΣ τις μπάρες
+                const pdfUrl = `http://localhost:8000/documents/view/${token}#navpanes=0&toolbar=0&view=FitH`;
                 document.getElementById('pdf-iframe').src = pdfUrl;
 
             } catch (error) {
