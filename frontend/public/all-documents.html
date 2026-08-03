@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>All Agreements | FastSign.</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-[#F5F2EB] text-gray-900 antialiased selection:bg-black selection:text-white min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-[#E8E4D9] sticky top-0 z-10">
+        <div class="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
+            <a href="index.html" class="font-extrabold text-xl tracking-tight text-[#1A1A1A] hover:opacity-80 transition">
+                FastSign<span class="text-blue-600">.</span>
+            </a>
+            <div class="relative inline-block text-left">
+                <button id="avatar-btn" class="flex items-center justify-center w-10 h-10 rounded-full bg-black text-[#F5F2EB] font-bold text-sm focus:outline-none hover:ring-2 hover:ring-offset-2 hover:ring-black transition shadow-sm"></button>
+                <div id="avatar-dropdown" class="hidden origin-top-right absolute right-0 mt-2 w-56 rounded-2xl shadow-lg bg-white border border-[#E8E4D9] ring-1 ring-black ring-opacity-5 focus:outline-none z-50 overflow-hidden transform transition-all">
+                    <div class="px-4 py-3 bg-gray-50 border-b border-[#E8E4D9]">
+                        <p id="dropdown-name" class="text-sm font-semibold text-[#1A1A1A] truncate"></p>
+                        <p id="dropdown-email" class="text-xs text-[#5C5952] truncate mt-0.5"></p>
+                    </div>
+                    <div class="py-1">
+                        <a href="dashboard.html" class="block px-4 py-2 text-sm text-[#5C5952] hover:bg-gray-50 hover:text-black transition">Dashboard</a>
+                        <a href="settings.html" class="block px-4 py-2 text-sm text-[#5C5952] hover:bg-gray-50 hover:text-black transition">Settings</a>
+                    </div>
+                    <div class="border-t border-[#E8E4D9]"></div>
+                    <div class="py-1">
+                        <button id="logout-btn" class="w-full text-left block px-4 py-2 text-sm text-red-600 hover:bg-red-50 font-medium transition">Log out</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-5xl mx-auto px-6 py-12 w-full">
+        
+        <div class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div>
+                <a href="dashboard.html" class="inline-flex items-center text-sm font-medium text-gray-500 hover:text-black transition-colors mb-3">
+                    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                    Back to Dashboard
+                </a>
+                <h1 class="text-3xl font-extrabold text-[#1A1A1A] tracking-tight">All Agreements</h1>
+            </div>
+
+            <!-- Search Bar -->
+            <div class="relative w-full md:w-72">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                </div>
+                <input type="text" id="search-input" placeholder="Search by name..." class="block w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-black focus:border-black transition-all shadow-sm">
+            </div>
+        </div>
+
+        <!-- The List Container -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 flex flex-col">
+            <div id="all-agreements-list" class="flex flex-col min-h-[300px] relative">
+                <div id="loading-state" class="p-12 text-center flex-grow flex items-center justify-center text-gray-500 font-medium">
+                    Loading agreements...
+                </div>
+            </div>
+            
+            <!-- Pagination Controls -->
+            <div id="pagination-controls" class="px-6 py-4 border-t border-gray-100 flex items-center justify-between bg-gray-50 rounded-b-2xl hidden">
+                <button id="prev-page" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-[#1A1A1A] bg-white hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                    Previous
+                </button>
+                <span id="page-info" class="text-sm text-[#5C5952] font-medium">Page 1 of 1</span>
+                <button id="next-page" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-[#1A1A1A] bg-white hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                    Next
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Auth & Header UI Logic -->
+    <script>
+        window.copyToClipboard = function(text, btnElement) {
+            navigator.clipboard.writeText(text).then(() => {
+                const originalHtml = btnElement.innerHTML;
+                btnElement.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Copied!`;
+                btnElement.classList.remove("bg-black", "hover:bg-gray-800");
+                btnElement.classList.add("bg-green-600", "hover:bg-green-700");
+                
+                setTimeout(() => {
+                    btnElement.innerHTML = originalHtml;
+                    btnElement.classList.remove("bg-green-600", "hover:bg-green-700");
+                    btnElement.classList.add("bg-black", "hover:bg-gray-800");
+                }, 2000);
+            }).catch(err => console.error('Αποτυχία: ', err));
+        };
+
+        function getInitials(fullName) {
+            if (!fullName) return 'U';
+            const cleanName = fullName.replace(/[^a-zA-Zα-ωΑ-ΩάέήίόύώΆΈΉΊΌΎΏ\s]/g, '').trim();
+            if (!cleanName) return 'U';
+            const parts = cleanName.split(/\s+/);
+            if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+            if (cleanName.length >= 2) return cleanName.substring(0, 2).toUpperCase();
+            return cleanName.toUpperCase() || 'U';
+        }
+
+        function updateUI(userData) {
+            document.getElementById('avatar-btn').textContent = getInitials(userData.full_name);
+            document.getElementById('dropdown-name').textContent = userData.full_name;
+            if (userData.email) document.getElementById('dropdown-email').textContent = userData.email;
+        }
+
+        async function verifyUser() {
+            const token = localStorage.getItem('fastsign_token');
+            if (!token) { window.location.href = 'login.html'; return; }
+            
+            const cachedName = localStorage.getItem('fastsign_user_name');
+            if (cachedName) updateUI({ full_name: cachedName });
+
+            try {
+                const response = await fetch('http://localhost:8000/api/auth/me', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    updateUI(data);
+                    localStorage.setItem('fastsign_user_name', data.full_name);
+                } else {
+                    localStorage.clear();
+                    window.location.href = 'login.html';
+                }
+            } catch (e) { console.error(e); }
+        }
+
+        document.addEventListener('DOMContentLoaded', verifyUser);
+
+        document.getElementById('avatar-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.getElementById('avatar-dropdown').classList.toggle('hidden');
+        });
+        document.addEventListener('click', (e) => {
+            if (!document.getElementById('avatar-dropdown').contains(e.target) && !document.getElementById('avatar-btn').contains(e.target)) {
+                document.getElementById('avatar-dropdown').classList.add('hidden');
+            }
+        });
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            localStorage.clear();
+            window.location.href = 'login.html';
+        });
+    </script>
+
+    <!-- Search, Pagination & Fetch Logic -->
+    <script>
+        let currentPage = 1;
+        const limitPerPage = 6;
+        let searchQuery = "";
+        let searchTimeout = null;
+
+        const listContainer = document.getElementById("all-agreements-list");
+        const paginationControls = document.getElementById("pagination-controls");
+        const prevBtn = document.getElementById("prev-page");
+        const nextBtn = document.getElementById("next-page");
+        const pageInfo = document.getElementById("page-info");
+        const searchInput = document.getElementById("search-input");
+
+        // Search Input Listener (Me Debounce για να μην ζαλίζει τον server)
+        searchInput.addEventListener('input', (e) => {
+            searchQuery = e.target.value.trim();
+            currentPage = 1; // Όταν ψάχνουμε, ξεκινάμε πάλι από την πρώτη σελίδα
+            
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                loadAllAgreements();
+            }, 300); // Περιμένει 300ms αφού σταματήσεις να πληκτρολογείς
+        });
+
+        // Pagination Listeners
+        prevBtn.addEventListener('click', () => {
+            if (currentPage > 1) {
+                currentPage--;
+                loadAllAgreements();
+            }
+        });
+
+        nextBtn.addEventListener('click', () => {
+            currentPage++;
+            loadAllAgreements();
+        });
+
+        function generateAgreementRow(docData) {
+            const pdfUrl = `http://localhost:8000/documents/view/${docData.secure_token}`;
+
+            const previewUrl = `http://localhost:8000/documents/view/${docData.secure_token}`;
+    
+            // 2. Το URL για τον πελάτη! (δείχνει στο sign.html του frontend σου)
+            const signUrl = `http://localhost:8080/sign.html?token=${docData.secure_token}`;
+
+            const isSigned = docData.status === 'signed';
+            const statusColor = isSigned ? 'bg-green-500' : 'bg-orange-400';
+            const statusTextColor = isSigned ? 'text-green-600' : 'text-orange-500';
+            
+            let dateString = "Unknown date";
+            if (docData.created_at) {
+                const dateObj = new Date(docData.created_at);
+                if (!isNaN(dateObj)) {
+                    dateString = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                }
+            }
+
+            return `
+                <div class="border-b border-gray-100 last:border-0 p-5 flex flex-col md:flex-row md:items-center justify-between hover:bg-gray-50 transition-colors duration-200">
+                    <div class="flex-grow mb-4 md:mb-0">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="w-2 h-2 rounded-full ${statusColor}"></span>
+                            <span class="text-xs font-bold ${statusTextColor} tracking-wider uppercase">${docData.status}</span>
+                        </div>
+                        <h4 class="text-lg font-bold text-[#1A1A1A] break-all">${docData.title}</h4>
+                        <p class="text-sm text-[#8A857A]">${dateString}</p>
+                    </div>
+                    <div class="flex gap-3">
+                <button onclick="openPreviewModal('${previewUrl}')" class="px-5 py-2.5 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors">
+                    Preview
+                </button>
+                
+                <button onclick="copyToClipboard('${signUrl}', this)" class="px-5 py-2.5 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+                    Copy Link
+                </button>
+            </div>
+                </div>
+            `;
+        }
+
+        async function loadAllAgreements() {
+            const token = localStorage.getItem('fastsign_token');
+            const skip = (currentPage - 1) * limitPerPage;
+            
+            listContainer.innerHTML = `<div class="p-12 text-center flex-grow flex items-center justify-center text-gray-500 font-medium">Loading agreements...</div>`;
+            
+            try {
+                // Χτυπάμε το backend με query parameters (skip, limit, search)
+                const url = `http://localhost:8000/documents/all?skip=${skip}&limit=${limitPerPage}&search=${encodeURIComponent(searchQuery)}`;
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!response.ok) throw new Error("Failed to fetch documents");
+                
+                const data = await response.json();
+                const documents = data.items;
+                const totalDocs = data.total;
+                const totalPages = Math.ceil(totalDocs / limitPerPage) || 1;
+                
+                listContainer.innerHTML = "";
+                
+                if (documents.length === 0) {
+                    listContainer.classList.add("items-center", "justify-center");
+                    listContainer.innerHTML = `
+                        <div class="p-12 text-center flex-grow flex flex-col justify-center text-gray-500 font-medium">
+                            <svg class="w-12 h-12 text-gray-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                            ${searchQuery ? 'No results found for "' + searchQuery + '"' : 'No agreements uploaded yet.'}
+                        </div>`;
+                    paginationControls.classList.add("hidden");
+                    return;
+                }
+
+                listContainer.classList.remove("items-center", "justify-center");
+                
+                let finalHtml = "";
+                documents.forEach(doc => {
+                    finalHtml += generateAgreementRow(doc);
+                });
+                listContainer.innerHTML = finalHtml;
+
+                // Ενημέρωση των Pagination Controls
+                paginationControls.classList.remove("hidden");
+                pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
+                
+                prevBtn.disabled = currentPage === 1;
+                nextBtn.disabled = currentPage === totalPages;
+
+            } catch (error) {
+                console.error(error);
+                listContainer.innerHTML = `<div class="p-12 text-center text-red-500 font-medium">Σφάλμα κατά τη φόρτωση δεδομένων.</div>`;
+                paginationControls.classList.add("hidden");
+            }
+        }
+
+        // Φόρτωση δεδομένων με την εκκίνηση
+        loadAllAgreements();
+    </script>
+</body>
+</html>

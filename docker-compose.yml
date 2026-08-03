@@ -38,7 +38,10 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend/uploads:/app/uploads
 
 # Αποθηκεύουμε τα δεδομένα της βάσης μόνιμα, ώστε να μη χάνονται αν κλείσει το Docker
 volumes:

@@ -1,0 +1,128 @@
+import os
+import uuid
+import shutil
+from fastapi import APIRouter, Depends, File, UploadFile, HTTPException
+from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
+from datetime import datetime, timezone
+from app.database import get_db
+from app.models import Document
+from app.main import get_current_user
+
+router = APIRouter(prefix="/documents", tags=["Documents"])
+
+# Ορίζουμε το φάκελο που θα σώζονται τα PDFs (μέσα στο container)
+UPLOAD_DIR = "uploads"
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+@router.post("/upload")
+async def upload_document(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
+    # current_user: User = Depends(get_current_user)  <-- Εδώ θα μπει η ταυτοποίηση αργότερα
+):
+    # 1. Έλεγχος ότι είναι PDF
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Μόνο αρχεία PDF επιτρέπονται.")
+
+    # 2. Δημιουργία ασφαλούς ονόματος αρχείου για να μην έχουμε διπλότυπα
+    unique_filename = f"{uuid.uuid4().hex}_{file.filename}"
+    file_path = os.path.join(UPLOAD_DIR, unique_filename)
+
+    # 3. Αποθήκευση του αρχείου στο δίσκο (στο φάκελο uploads)
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+    # 4. Δημιουργία του μοναδικού secure token για το link
+    secure_token = uuid.uuid4().hex
+
+    # 5. Αποθήκευση εγγραφής στη Βάση Δεδομένων (Πίνακας documents)
+    new_document = Document(
+        owner_id=current_user.id,  # ⚠️ ΠΡΟΣΩΡΙΝΟ: Βάζουμε hardcoded το ID 1 μέχρι να βάλουμε το Auth
+        title=file.filename,
+        file_url=file_path,
+        secure_token=secure_token,
+        status="pending",
+        created_at=datetime.now(timezone.utc)
+    )
+    
+    db.add(new_document)
+    db.commit()
+    db.refresh(new_document)
+
+    # Επιστρέφουμε τα δεδομένα στο Frontend για να δείξει το "File Ready!" και το Link
+    return {
+        "message": "Το έγγραφο ανέβηκε επιτυχώς!",
+        "document_id": new_document.id,
+        "secure_token": new_document.secure_token,
+        "title": new_document.title,
+        "status": new_document.status,
+        "created_at": new_document.created_at.isoformat()
+    }
+
+# Πρόσθεσε αυτό στο routers/documents.py (ή στο main.py αν τα έχεις όλα εκεί)
+
+@router.get("/recent")
+def get_recent_documents(
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user) # 👈 ΝΕΟ: Απαιτεί Authentication
+):
+    recent_docs = (
+        db.query(Document)
+        .filter(Document.owner_id == current_user.id) # 👈 ΑΛΛΑΓΗ: Φέρνει ΜΟΝΟ τα δικά του
+        .order_by(Document.created_at.desc())
+        .limit(4)
+        .all()
+    )
+    return recent_docs
+
+@router.get("/all")
+def get_all_documents(
+    skip: int = 0,
+    limit: int = 6, 
+    search: str = "",
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
+):
+    query = db.query(Document).filter(Document.owner_id == current_user.id)
+    
+    if search:
+        # 👈 ΑΛΛΑΓΗ: Χρησιμοποιούμε το icontains αντί για contains
+        query = query.filter(Document.title.icontains(search))
+        
+    total_count = query.count()
+    docs = query.order_by(Document.created_at.desc()).offset(skip).limit(limit).all()
+    
+    return {
+        "total": total_count,
+        "items": docs
+    }
+
+@router.get("/view/{secure_token}")
+def view_document(secure_token: str, db: Session = Depends(get_db)):
+    # 1. Ψάχνουμε το έγγραφο στη βάση χρησιμοποιώντας το μοναδικό token
+    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+    
+    # 2. Αν δεν υπάρχει ή το αρχείο διαγράφηκε από τον δίσκο, πετάμε σφάλμα
+    if not document or not os.path.exists(document.file_url):
+        raise HTTPException(status_code=404, detail="Document not found or deleted.")
+        
+    # 3. Στέλνουμε το ίδιο το αρχείο PDF στον browser (inline προβολή)
+    return FileResponse(
+        document.file_url, 
+        media_type="application/pdf", 
+        headers={"Content-Disposition": f"inline; filename={document.title}"}
+    )
+
+@router.get("/info/{secure_token}")
+def get_document_info(secure_token: str, db: Session = Depends(get_db)):
+    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    return {
+        "title": document.title,
+        "status": document.status,
+        "created_at": document.created_at
+    }

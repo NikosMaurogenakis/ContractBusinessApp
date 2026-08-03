@@ -18,3 +18,11 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 # Το Base είναι η βάση πάνω στην οποία θα χτίσουμε τα Models (Tables) μας
 Base = declarative_base()
+
+# Πρόσθεσε αυτό στο τέλος του app/database.py
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()

@@ -2,6 +2,8 @@ import jwt
 from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 from app import models, schemas
@@ -15,17 +17,33 @@ from jose import jwt, JWTError
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
+import os
 
+# ... 
+app = FastAPI(title="FastSign API")
+
+# Δημιουργούμε τον φάκελο αν δεν υπάρχει, για να μην "σκάσει" το mount
+os.makedirs("uploads", exist_ok=True)
+
+# Εκθέτουμε τον φάκελο uploads στο URL path "/files"
+app.mount("/files", StaticFiles(directory="uploads"), name="uploads")
 
 limiter = Limiter(key_func=get_remote_address)
 app = FastAPI(title="FastSign API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"], # Σε παραγωγή θα βάλεις το κανονικό URL π.χ. "http://localhost:8080"
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 # Δημιουργία των tables
 models.Base.metadata.create_all(bind=engine)
-
-app = FastAPI(title="FastSign API")
 
 # Ρύθμιση για την κρυπτογράφηση του κωδικού
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -177,9 +195,11 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     if not user.is_verified:
         raise HTTPException(status_code=403, detail="Email not verified")
         
-    return {"full_name": user.full_name, "email": user.email}
+    return user
 
 # --- ENDPOINT: ΕΠΑΛΗΘΕΥΣΗ EMAIL ---
+from app import documents
+app.include_router(documents.router)
 
 @app.get("/api/auth/verify")
 def verify_email(token: str, db: Session = Depends(get_db)):

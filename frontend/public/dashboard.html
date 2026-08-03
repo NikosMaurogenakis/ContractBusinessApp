@@ -55,8 +55,8 @@
                     
                     <!-- Header του Dropdown -->
                     <div class="px-4 py-3 bg-gray-50 border-b border-[#E8E4D9]">
-                        <p id="dropdown-name" class="text-sm font-semibold text-[#1A1A1A] truncate">Loading...</p>
-                        <p id="dropdown-email" class="text-xs text-[#5C5952] truncate mt-0.5">...</p>
+                        <p id="dropdown-name" class="text-sm font-semibold text-[#1A1A1A] truncate"></p>
+                        <p id="dropdown-email" class="text-xs text-[#5C5952] truncate mt-0.5"></p>
                     </div>
 
                     <!-- Επιλογές Μενού -->
@@ -105,94 +105,134 @@
             </label>
 
             <div id="action-container" class="max-h-0 opacity-0 overflow-hidden transition-all duration-700 ease-out flex justify-center mt-0 pt-3 pb-3">
-                <button class="btn-shine bg-black text-[#F5F2EB] px-10 py-4 rounded-xl text-lg font-bold shadow-xl hover:bg-gray-800 transition transform hover:-translate-y-1">
+                <button id="generate-btn" class="btn-shine bg-black text-[#F5F2EB] px-10 py-4 rounded-xl text-lg font-bold shadow-xl hover:bg-gray-800 transition transform hover:-translate-y-1">
                     Generate Secure Link
                 </button>
             </div>
         </div>
 
         <div>
-            <h2 class="text-xl font-bold text-[#1A1A1A] mb-5">Recent Agreements</h2>
-            
-            <div class="bg-white rounded-2xl border border-[#E8E4D9] overflow-hidden shadow-sm">
-                
-                <div class="flex flex-col md:flex-row md:items-center justify-between p-5 border-b border-[#E8E4D9] hover:bg-gray-50 transition">
-                    <div class="mb-4 md:mb-0">
-                        <div class="flex items-center mb-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-orange-400 mr-2 animate-pulse"></span>
-                            <span class="text-xs font-bold uppercase tracking-wider text-orange-600">Pending</span>
-                        </div>
-                        <h4 class="font-semibold text-[#1A1A1A] text-lg">E-shop_Development_Quote.pdf</h4>
-                        <p class="text-xs text-[#8A857A] font-medium mt-1">Uploaded 10 minutes ago</p>
-                    </div>
-                    <div class="flex items-center space-x-3">
-                        <button class="px-5 py-2.5 text-sm font-bold bg-white border-2 border-gray-200 text-black rounded-xl hover:border-black transition">
-                            Preview
-                        </button>
-                        <button class="px-5 py-2.5 text-sm font-bold bg-black text-[#F5F2EB] rounded-xl hover:bg-gray-800 transition shadow-md flex items-center">
-                            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
-                            Copy Link
-                        </button>
-                    </div>
+            <h3 class="text-xl font-bold text-[#1A1A1A] mb-4">Recent Agreements</h3>
+            <div id="agreements-list" class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden min-h-[200px] flex flex-col items-center justify-center relative">
+                <div id="loading-state" class="p-6 text-center text-gray-500 font-medium">
+                    Loading agreements...
                 </div>
+            </div>
 
-                <div class="flex flex-col md:flex-row md:items-center justify-between p-5 hover:bg-gray-50 transition">
-                    <div class="mb-4 md:mb-0">
-                        <div class="flex items-center mb-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-green-500 mr-2"></span>
-                            <span class="text-xs font-bold uppercase tracking-wider text-green-600">Signed</span>
-                        </div>
-                        <h4 class="font-semibold text-[#1A1A1A] text-lg">Social_Media_Contract.pdf</h4>
-                        <p class="text-xs text-[#8A857A] font-medium mt-1">Signed by client@store.gr • 2 days ago</p>
-                    </div>
-                    <div class="flex items-center space-x-3">
-                        <button class="px-5 py-2.5 text-sm font-bold bg-white border-2 border-gray-200 text-black rounded-xl hover:border-black transition flex items-center">
-                            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                            Download PDF
-                        </button>
-                    </div>
-                </div>
-
+            <!-- Το νέο κουμπί View All -->
+            <div class="mt-4 text-center">
+                <a href="all-documents.html" class="inline-block text-sm font-bold text-[#8A857A] hover:text-black transition-colors duration-200">
+                    View All Agreements &rarr;
+                </a>
             </div>
         </div>
     </main>
 
+    <!-- Share Document Modal -->
+    <div id="share-modal" class="fixed inset-0 z-50 flex items-center justify-center pointer-events-none opacity-0 transition-opacity duration-300">
+        <!-- Σκοτεινό Backdrop με θόλωμα (Blur) -->
+        <div id="share-modal-backdrop" class="absolute inset-0 bg-black/30 backdrop-blur-sm"></div>
+        
+        <!-- Το λευκό κουτί του Modal -->
+        <div id="share-modal-content" class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md p-8 transform scale-95 transition-transform duration-300">
+            
+            <!-- Κουμπί Κλεισίματος (Χ) -->
+            <button id="close-modal-btn" class="absolute top-5 right-5 text-gray-400 hover:text-black transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+
+            <!-- Επικεφαλίδα & Εικονίδιο Επιτυχίας -->
+            <div class="text-center mb-7">
+                <div class="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                </div>
+                <h2 class="text-2xl font-extrabold text-[#1A1A1A]">Link Generated!</h2>
+                <p class="text-sm text-[#5C5952] mt-2">Send it directly to your client or copy the link.</p>
+            </div>
+
+            <!-- Φόρμα Email (Η Κύρια Ενέργεια) -->
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-semibold text-[#1A1A1A] mb-1">Client's Email</label>
+                    <input type="email" id="client-email-input" placeholder="client@example.com" class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-black focus:border-black outline-none transition-all">
+                </div>
+                <button id="send-email-btn" class="w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                    Send via Email
+                </button>
+            </div>
+
+            <!-- Διαχωριστικό -->
+            <div class="mt-6 mb-6 flex items-center justify-between">
+                <hr class="w-full border-gray-100">
+                <span class="px-3 text-xs font-bold text-gray-300 uppercase tracking-wider">or</span>
+                <hr class="w-full border-gray-100">
+            </div>
+
+            <!-- Αντιγραφή Link (Η Γρήγορη Εναλλακτική) -->
+            <div>
+                <button id="modal-copy-btn" class="w-full bg-white border-2 border-gray-100 text-[#1A1A1A] font-bold py-3 rounded-xl hover:border-black transition-colors flex justify-center items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+                    Copy Link
+                </button>
+            </div>
+            
+        </div>
+    </div>
+
+    <!-- PDF Preview Modal -->
+    <div id="preview-modal" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none opacity-0 transition-opacity duration-300">
+        <!-- Σκοτεινό Backdrop (πατώντας το κλείνει το modal) -->
+        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" onclick="closePreviewModal()"></div>
+        
+        <!-- Το παράθυρο του εγγράφου -->
+        <div id="preview-modal-content" class="relative bg-white rounded-2xl shadow-2xl w-full max-w-5xl h-[85vh] m-4 flex flex-col transform scale-95 transition-transform duration-300 overflow-hidden">
+            
+            <!-- Header του Modal -->
+            <div class="flex justify-between items-center p-4 border-b border-gray-200 bg-gray-50">
+                <h3 class="font-bold text-lg text-[#1A1A1A] flex items-center gap-2">
+                    <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    Document Preview
+                </h3>
+                <button onclick="closePreviewModal()" class="text-gray-500 hover:text-red-500 transition-colors p-1 rounded-full hover:bg-gray-200">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <!-- Εδώ θα φορτώνει το PDF (Iframe) -->
+            <div class="flex-grow w-full bg-gray-200 relative">
+                <!-- Loader όσο περιμένουμε το PDF -->
+                <div class="absolute inset-0 flex items-center justify-center text-gray-400">
+                    <span class="font-medium animate-pulse">Loading Document...</span>
+                </div>
+                <iframe id="preview-iframe" class="absolute inset-0 w-full h-full border-0 z-10" src=""></iframe>
+            </div>
+        </div>
+    </div>
+
     <script>
-        const fileInput = document.getElementById('file-upload');
-        const dropzone = document.getElementById('dropzone');
-        const iconBox = document.getElementById('icon-box');
-        const uploadIcon = document.getElementById('upload-icon');
-        const uploadTitle = document.getElementById('upload-title');
-        const uploadDesc = document.getElementById('upload-desc');
-        const actionContainer = document.getElementById('action-container');
 
-        fileInput.addEventListener('change', function(event) {
-            if (this.files && this.files.length > 0) {
-                const fileName = this.files[0].name;
-
-                // 1. Γίνεται πράσινο το κουτί
-                dropzone.classList.remove('border-dashed', 'border-gray-300');
-                dropzone.classList.add('border-solid', 'border-green-500', 'bg-green-50');
-
-                iconBox.classList.remove('bg-[#F5F2EB]', 'group-hover:bg-gray-100');
-                iconBox.classList.add('bg-green-500');
-                
-                uploadIcon.classList.remove('text-black');
-                uploadIcon.classList.add('text-white');
-                uploadIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>';
-
-                uploadTitle.textContent = "File Ready!";
-                uploadTitle.classList.add('text-green-700');
-                uploadDesc.innerHTML = `<span class="text-black font-bold text-base">${fileName}</span> <br> <span class="text-xs text-gray-500 mt-2 inline-block">(Click to change file)</span>`;
-
-                // 2. Εμφανίζεται μαγικά το κουμπί (Smooth reveal)
-                actionContainer.classList.remove('max-h-0', 'opacity-0', 'mt-0');
-                actionContainer.classList.add('max-h-24', 'opacity-100', 'mt-6');
-            }
+    // Συνάρτηση για αντιγραφή στο πρόχειρο (Clipboard)
+    window.copyToClipboard = function(text, btnElement) {
+        navigator.clipboard.writeText(text).then(() => {
+            const originalHtml = btnElement.innerHTML;
+            
+            // Αλλάζουμε το κουμπί σε πράσινο "Copied!"
+            btnElement.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Copied!`;
+            btnElement.classList.remove("bg-black", "hover:bg-gray-800");
+            btnElement.classList.add("bg-green-600", "hover:bg-green-700");
+            
+            // Επαναφορά μετά από 2 δευτερόλεπτα
+            setTimeout(() => {
+                btnElement.innerHTML = originalHtml;
+                btnElement.classList.remove("bg-green-600", "hover:bg-green-700");
+                btnElement.classList.add("bg-black", "hover:bg-gray-800");
+            }, 2000);
+        }).catch(err => {
+            console.error('Αποτυχία αντιγραφής: ', err);
         });
-    </script>
+    };
 
-    <script>
     // 1. Συνάρτηση που φτιάχνει τα 2 αρχικά
     function getInitials(fullName) {
         if (!fullName) return 'U';
@@ -259,7 +299,7 @@
 
         try {
             // 2. Ρωτάμε το backend στο παρασκήνιο για επιβεβαίωση
-            const response = await fetch('/api/auth/me', {
+            const response = await fetch('http://localhost:8000/api/auth/me', {
                 method: 'GET',
                 headers: {
                     'Authorization': `Bearer ${token}`
@@ -315,6 +355,340 @@
         localStorage.removeItem('fastsign_user_name');
         window.location.href = 'login.html';
     });
+
+    // Μεταβλητές για το Modal
+    const shareModal = document.getElementById('share-modal');
+    const shareModalContent = document.getElementById('share-modal-content');
+    const closeModalBtn = document.getElementById('close-modal-btn');
+    const modalCopyBtn = document.getElementById('modal-copy-btn');
+    const sendEmailBtn = document.getElementById('send-email-btn');
+    
+    let currentDocumentUrl = ""; // Εδώ θα αποθηκεύουμε το link του τρέχοντος PDF
+
+    // Συνάρτηση για άνοιγμα του Modal
+    function openShareModal(secureToken) {
+        // ΑΛΛΑΞΑΜΕ ΤΟ /sign/ σε /documents/view/ για να βλέπουμε το PDF
+        currentDocumentUrl = `http://localhost:8000/documents/view/${secureToken}`; 
+        document.getElementById('client-email-input').value = ""; 
+        
+        shareModal.classList.remove('pointer-events-none', 'opacity-0');
+        shareModalContent.classList.remove('scale-95');
+        shareModalContent.classList.add('scale-100');
+    }
+
+    // Συνάρτηση για κλείσιμο του Modal
+    function closeShareModal() {
+        shareModal.classList.add('pointer-events-none', 'opacity-0');
+        shareModalContent.classList.remove('scale-100');
+        shareModalContent.classList.add('scale-95');
+    }
+
+    // Event Listeners για το Modal
+    closeModalBtn.addEventListener('click', closeShareModal);
+    
+    // Copy Link μέσα από το Modal
+    modalCopyBtn.addEventListener('click', function() {
+        window.copyToClipboard(currentDocumentUrl, this);
+        setTimeout(closeShareModal, 1500); // Κλείνει αυτόματα μετά από 1.5 δευτερόλεπτο!
+    });
+
+    // Send Email (Προσωρινή λειτουργία μέχρι να φτιάξουμε το Backend)
+    sendEmailBtn.addEventListener('click', function() {
+        const emailInput = document.getElementById('client-email-input').value;
+        if (!emailInput || !emailInput.includes('@')) {
+            showToast("Please enter a valid email address.", "error");
+            return;
+        }
+        
+        const originalHtml = this.innerHTML;
+        this.innerHTML = "Sending...";
+        this.disabled = true;
+
+        // Κάνουμε μια προσομοίωση αποστολής (1 δευτερόλεπτο)
+        setTimeout(() => {
+            showToast(`Document sent securely to ${emailInput}`, "success");
+            this.innerHTML = originalHtml;
+            this.disabled = false;
+            closeShareModal();
+        }, 1000);
+    });
+
+    document.addEventListener("DOMContentLoaded", () => {
+    const fileInput = document.getElementById("file-upload");
+    const dropzone = document.getElementById("dropzone");
+    const iconBox = document.getElementById("icon-box");
+    const uploadIcon = document.getElementById("upload-icon");
+    const uploadTitle = document.getElementById("upload-title");
+    const uploadDesc = document.getElementById("upload-desc");
+    const actionContainer = document.getElementById("action-container");
+    const generateBtn = document.getElementById("generate-btn"); 
+    
+    let selectedFile = null;
+
+    // --- ΝΕΑ ΛΕΙΤΟΥΡΓΙΑ: Μοντέρνο Toast Notification ---
+    function showToast(message, type = "error") {
+        const toast = document.createElement("div");
+        const bgColor = type === "error" ? "bg-red-500" : "bg-green-500";
+        
+        toast.className = `fixed top-5 right-5 ${bgColor} text-white px-6 py-4 rounded-xl shadow-2xl transform transition-all duration-300 translate-y-[-100%] opacity-0 z-50 flex items-center gap-3`;
+        
+        const icon = type === "error" 
+            ? `<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`
+            : `<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>`;
+            
+        toast.innerHTML = `${icon} <span class="font-medium text-lg">${message}</span>`;
+        document.body.appendChild(toast);
+
+        // Εμφάνιση με animation
+        setTimeout(() => toast.classList.remove("translate-y-[-100%]", "opacity-0"), 10);
+
+        // Εξαφάνιση μετά από 3.5 δευτερόλεπτα
+        setTimeout(() => {
+            toast.classList.add("translate-y-[-100%]", "opacity-0");
+            setTimeout(() => toast.remove(), 300);
+        }, 3500);
+    }
+
+    // Διαχείριση επιλογής αρχείου
+    fileInput.addEventListener("change", (e) => handleFile(e.target.files[0]));
+
+    // Drag & Drop events
+    dropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropzone.classList.add("border-black", "bg-gray-50");
+    });
+
+    dropzone.addEventListener("dragleave", () => {
+        dropzone.classList.remove("border-black", "bg-gray-50");
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("border-black", "bg-gray-50");
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            handleFile(e.dataTransfer.files[0]);
+            fileInput.files = e.dataTransfer.files; 
+        }
+    });
+
+    function handleFile(file) {
+        if (!file) return;
+
+        if (file.size > 5 * 1024 * 1024) {
+            showToast("The file is too large! Maximum limit 5MB.", "error");
+            fileInput.value = ""; 
+            return;
+        }
+
+        if (file.type !== "application/pdf") {
+            showToast("Please select only PDF files.", "error");
+            fileInput.value = "";
+            return;
+        }
+
+        selectedFile = file;
+        updateUIForSuccess(file.name);
+    }
+
+    function updateUIForSuccess(filename) {
+        dropzone.classList.replace("border-gray-300", "border-green-500");
+        dropzone.classList.add("bg-[#F0FDF4]"); 
+        
+        iconBox.classList.replace("bg-[#F5F2EB]", "bg-green-500");
+        iconBox.classList.replace("group-hover:bg-gray-100", "group-hover:bg-green-600");
+        uploadIcon.classList.replace("text-black", "text-white");
+        uploadIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>`;
+
+        uploadTitle.textContent = "File Ready!";
+        uploadTitle.classList.replace("text-[#1A1A1A]", "text-green-600");
+        uploadDesc.innerHTML = `<span class="text-black font-bold text-base">${filename}</span><br><span class="text-xs text-gray-500 mt-1 block">(Click to change file)</span>`;
+
+        actionContainer.classList.remove("max-h-0", "opacity-0");
+        actionContainer.classList.add("max-h-40", "opacity-100", "mt-6");
+    }
+
+    // Συναρτήσεις για το Document Preview Modal
+    function openPreviewModal(pdfUrl) {
+        // 1. Βάζουμε το URL στο iframe
+        document.getElementById('preview-iframe').src = pdfUrl;
+        
+        // 2. Εμφανίζουμε το Modal
+        const modal = document.getElementById('preview-modal');
+        const content = document.getElementById('preview-modal-content');
+        modal.classList.remove('pointer-events-none', 'opacity-0');
+        content.classList.remove('scale-95');
+        content.classList.add('scale-100');
+    }
+
+    function closePreviewModal() {
+        const modal = document.getElementById('preview-modal');
+        const content = document.getElementById('preview-modal-content');
+        modal.classList.add('pointer-events-none', 'opacity-0');
+        content.classList.remove('scale-100');
+        content.classList.add('scale-95');
+        
+        // Καθαρίζουμε το iframe μετά το animation για να μην παίζει στο background
+        setTimeout(() => {
+            document.getElementById('preview-iframe').src = "";
+        }, 300);
+    }
+
+    generateBtn.addEventListener("click", async () => {
+        if (!selectedFile) {
+            showToast("Please first select a valid PDF file.", "error");
+            return;
+        }
+
+        const originalText = generateBtn.textContent;
+        generateBtn.textContent = "Generating...";
+        generateBtn.disabled = true;
+        generateBtn.classList.add("opacity-75", "cursor-not-allowed");
+
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+
+        const token = localStorage.getItem('fastsign_token');
+
+        try {
+            const response = await fetch("http://localhost:8000/documents/upload", {
+                method: "POST",
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                },
+                body: formData
+            });
+
+            if (!response.ok) {
+                throw new Error("Error in server");
+            }
+
+            const data = await response.json();
+            
+            // 1. Ανοίγουμε το Modal με το νέο Token
+            openShareModal(data.secure_token);
+
+            // 2. Ενημερώνουμε τη λίστα Recent Agreements στο παρασκήνιο (χωρίς Toast)
+            const listContainer = document.getElementById("agreements-list");
+            listContainer.classList.remove("flex", "flex-col", "items-center", "justify-center");
+
+            if (listContainer.querySelector('#loading-state') || listContainer.textContent.includes("There are no recent documents")) {
+                listContainer.innerHTML = '';
+            }
+
+            listContainer.insertAdjacentHTML('afterbegin', generateAgreementHTML(data, true));
+            
+            while (listContainer.children.length > 4) {
+                listContainer.removeChild(listContainer.lastElementChild);
+            }
+
+            console.log("Token:", data.secure_token);
+
+        } catch (error) {
+            console.error("Upload error:", error);
+            showToast("There was a problem with the backend. Check the console (F12).", "error");
+        } finally {
+            generateBtn.textContent = originalText;
+            generateBtn.disabled = false;
+            generateBtn.classList.remove("opacity-75", "cursor-not-allowed");
+        }
+    });
+});
+
+    // 1. Συνάρτηση που χτίζει το HTML ενός εγγράφου (για να μην γράφουμε τον ίδιο κώδικα 2 φορές)
+    function generateAgreementHTML(docData, isNew = false) {
+        const pdfUrl = `http://localhost:8000/documents/view/${docData.secure_token}`;
+
+        const previewUrl = `http://localhost:8000/documents/view/${docData.secure_token}`;
+    
+        // 2. Το URL για τον πελάτη! (δείχνει στο sign.html του frontend σου)
+        const signUrl = `http://localhost:8080/sign.html?token=${docData.secure_token}`;
+        
+        const isSigned = docData.status === 'signed';
+        const statusColor = isSigned ? 'bg-green-500' : 'bg-orange-400';
+        const statusTextColor = isSigned ? 'text-green-600' : 'text-orange-500';
+        
+        // --- ΝΕΑ ΛΟΓΙΚΗ ΗΜΕΡΟΜΗΝΙΑΣ ---
+        let dateString = "Unknown date";
+        
+        if (isNew) {
+            // Αν μόλις το ανεβάσαμε, δείξε αυτό:
+            dateString = "Uploaded just now";
+        } else if (docData.created_at) {
+            // Αν το φορτώσαμε από τη βάση (refresh), δείξε την κανονική ώρα:
+            const dateObj = new Date(docData.created_at);
+            if (!isNaN(dateObj)) {
+                dateString = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            }
+        }
+
+        return `
+            <div class="border-b border-gray-100 last:border-0 p-5 flex items-center justify-between hover:bg-gray-50 transition-colors duration-200 animate-fade-in-down">
+                <div>
+                    <div class="flex items-center gap-2 mb-1">
+                        <span class="w-2 h-2 rounded-full ${statusColor}"></span>
+                        <span class="text-xs font-bold ${statusTextColor} tracking-wider uppercase">${docData.status}</span>
+                    </div>
+                    <h4 class="text-lg font-bold text-[#1A1A1A] break-all">${docData.title}</h4>
+                    <p class="text-sm text-[#8A857A]">${dateString}</p>
+                </div>
+                <div class="flex gap-3">
+                <button onclick="openPreviewModal('${previewUrl}')" class="px-5 py-2.5 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors">
+                    Preview
+                </button>
+                
+                <button onclick="copyToClipboard('${signUrl}', this)" class="px-5 py-2.5 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+                    Copy Link
+                </button>
+            </div>
+        </div>
+        `;
+    }
+
+    // 2. Η συνάρτηση που τραβάει τα δεδομένα από το Backend
+    async function loadRecentAgreements() {
+        const listContainer = document.getElementById("agreements-list");
+
+        const token = localStorage.getItem('fastsign_token');
+        
+        try {
+            const response = await fetch("http://localhost:8000/documents/recent", {
+                method: 'GET',
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+
+            if (!response.ok) throw new Error("Αποτυχία φόρτωσης εγγράφων");
+            
+            const documents = await response.json();
+            
+            // Καθαρίζουμε το loading state
+            listContainer.innerHTML = "";
+            
+            if (documents.length === 0) {
+                listContainer.classList.add("flex", "flex-col", "items-center", "justify-center");
+                listContainer.innerHTML = `<div class="p-6 text-center text-gray-500 font-medium">There are no recent documents.</div>`;
+                return;
+            }
+
+            listContainer.classList.remove("flex", "flex-col", "items-center", "justify-center");
+
+            // Φτιάχνουμε το HTML για κάθε έγγραφο και το βάζουμε στη λίστα
+            let finalHtml = "";
+            documents.forEach(doc => {
+                finalHtml += generateAgreementHTML(doc);
+            });
+            listContainer.innerHTML = finalHtml;
+
+        } catch (error) {
+            console.error(error);
+            listContainer.innerHTML = `<div class="p-6 text-center text-red-500 font-medium">Σφάλμα κατά τη φόρτωση δεδομένων.</div>`;
+        }
+    }
+
+    // 3. Καλούμε τη συνάρτηση αμέσως μόλις φορτώσει η σελίδα!
+    loadRecentAgreements();
     </script>
 </body>
 </html>

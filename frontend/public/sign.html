@@ -36,7 +36,9 @@
                 <div class="w-14 h-14 bg-gray-50 border border-gray-200 rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm">
                     <svg class="w-7 h-7 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                 </div>
-                <h1 class="text-2xl md:text-3xl font-extrabold text-[#1A1A1A] mb-2">E-shop_Development_Quote.pdf</h1>
+                <h1 id="document-title" class="text-2xl md:text-3xl font-extrabold text-[#1A1A1A] mb-2 break-all">
+                    Loading document...
+                </h1>
                 <p class="text-[#5C5952] text-sm">
                     This document was sent to you securely by <br/>
                     <span class="font-bold text-black text-base">John Doe</span> <span class="text-gray-400">(johndoe@company.com)</span>
@@ -44,14 +46,9 @@
             </div>
 
             <!-- PDF Preview Box -->
-            <div class="bg-[#F9F8F6] border border-gray-200 rounded-2xl h-48 md:h-64 mb-8 flex flex-col items-center justify-center relative overflow-hidden group">
-                <div class="absolute inset-0 flex items-center justify-center opacity-40">
-                    <p class="text-gray-400 font-medium text-sm">📄 Document Preview Area</p>
-                </div>
-                <button class="relative z-10 bg-white border border-gray-300 text-black px-6 py-3 rounded-xl text-sm font-bold shadow-sm hover:border-black transition flex items-center">
-                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
-                    View Full Agreement
-                </button>
+            <div id="pdf-container" class="bg-[#F9F8F6] border border-gray-200 rounded-2xl h-[60vh] mb-8 relative overflow-hidden">
+                <!-- Εδώ θα φορτώσει το έγγραφο -->
+                <iframe id="pdf-iframe" class="w-full h-full border-0" src=""></iframe>
             </div>
 
             <!-- Signature Pad -->
@@ -166,6 +163,45 @@
 
         clearBtn.addEventListener('click', () => {
             ctx.clearRect(0, 0, canvas.width, canvas.height);
+        });
+    </script>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", async () => {
+            // 1. Παίρνουμε το token από το URL (π.χ. ?token=12345abcd)
+            const urlParams = new URLSearchParams(window.location.search);
+            const token = urlParams.get('token');
+
+            if (!token) {
+                document.getElementById('document-title').textContent = "Invalid or Missing Link";
+                document.getElementById('pdf-container').innerHTML = "<p class='p-10 text-center text-red-500'>This document link is invalid.</p>";
+                document.getElementById('submit-btn').disabled = true;
+                return;
+            }
+
+            try {
+                // 2. Ζητάμε τις πληροφορίες του εγγράφου (τίτλος)
+                const response = await fetch(`http://localhost:8000/documents/info/${token}`);
+                
+                if (!response.ok) {
+                    throw new Error("Document not found");
+                }
+                
+                const docInfo = await response.json();
+                
+                // 3. Ενημερώνουμε τον τίτλο
+                document.getElementById('document-title').textContent = docInfo.title;
+
+                // 4. Φορτώνουμε το πραγματικό PDF στο iframe
+                const pdfUrl = `http://localhost:8000/documents/view/${token}`;
+                document.getElementById('pdf-iframe').src = pdfUrl;
+
+            } catch (error) {
+                console.error("Error loading document:", error);
+                document.getElementById('document-title').textContent = "Document Not Found";
+                document.getElementById('pdf-container').innerHTML = "<p class='p-10 text-center text-red-500'>This document may have been deleted or the link expired.</p>";
+                document.getElementById('submit-btn').disabled = true;
+            }
         });
     </script>
 </body>
