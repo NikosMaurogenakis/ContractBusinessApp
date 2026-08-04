@@ -9,6 +9,14 @@ from app.database import get_db
 from app.models import Document, User
 from app.main import get_current_user
 from urllib.parse import quote
+from pydantic import BaseModel, EmailStr
+
+# Schema για την αποστολή του email παραλήπτη
+class AssignSignerRequest(BaseModel):
+    signer_email: EmailStr
+
+class VerifyAccessRequest(BaseModel):
+    email: EmailStr
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
@@ -116,13 +124,13 @@ def view_document(secure_token: str, db: Session = Depends(get_db)):
         headers={"Content-Disposition": f"inline; filename*=utf-8''{encoded_title}"}
     )
 
+# 2. Ενημερωμένο /info: Στέλνει αν το έγγραφο απαιτεί email verification
 @router.get("/info/{secure_token}")
 def get_document_info(secure_token: str, db: Session = Depends(get_db)):
     document = db.query(Document).filter(Document.secure_token == secure_token).first()
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     
-    # Βρίσκουμε τον χρήστη (ιδιοκτήτη) του εγγράφου
     owner = db.query(User).filter(User.id == document.owner_id).first()
     
     return {
@@ -130,5 +138,44 @@ def get_document_info(secure_token: str, db: Session = Depends(get_db)):
         "status": document.status,
         "created_at": document.created_at,
         "owner_name": owner.full_name if owner else "Unknown Sender",
-        "owner_email": owner.email if owner else ""
+        "owner_email": owner.email if owner else "",
+        "requires_verification": bool(document.signer_email) # True αν έχει οριστεί email πελάτη
     }
+
+# 1. Endpoint για τον Επιχειρηματία: Κλειδώνει το email του πελάτη στο έγγραφο
+@router.post("/set-signer/{secure_token}")
+def set_signer_email(
+    secure_token: str, 
+    data: AssignSignerRequest, 
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
+):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token, 
+        Document.owner_id == current_user.id
+    ).first()
+    
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found.")
+        
+    document.signer_email = data.signer_email.lower().strip()
+    db.commit()
+    
+    return {"message": "Signer email saved successfully."}
+
+# 3. Endpoint για τον Πελάτη: Ελέγχει αν το email που έβαλε ταιριάζει με το signer_email
+@router.post("/verify-access/{secure_token}")
+def verify_access(secure_token: str, data: VerifyAccessRequest, db: Session = Depends(get_db)):
+    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+        
+    # Αν δεν έχει οριστεί signer_email, η πρόσβαση είναι ελεύθερη
+    if not document.signer_email:
+        return {"access_granted": True}
+        
+    # Έλεγχος αν το email ταιριάζει
+    if document.signer_email.lower() == data.email.lower().strip():
+        return {"access_granted": True}
+    else:
+        raise HTTPException(status_code=403, detail="Unauthorized email address.")

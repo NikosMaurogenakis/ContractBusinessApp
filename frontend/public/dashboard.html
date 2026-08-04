@@ -393,24 +393,34 @@
     });
 
     // Send Email (Προσωρινή λειτουργία μέχρι να φτιάξουμε το Backend)
-    sendEmailBtn.addEventListener('click', function() {
-        const emailInput = document.getElementById('client-email-input').value;
+    // Στο dashboard.html -> Send Email Button στο Modal
+    sendEmailBtn.addEventListener('click', async function() {
+        const emailInput = document.getElementById('client-email-input').value.trim();
         if (!emailInput || !emailInput.includes('@')) {
             showToast("Please enter a valid email address.", "error");
             return;
         }
         
-        const originalHtml = this.innerHTML;
-        this.innerHTML = "Sending...";
-        this.disabled = true;
+        const token = localStorage.getItem('fastsign_token');
+        const secureToken = currentDocumentUrl.split('token=')[1]; // Παίρνουμε το token
 
-        // Κάνουμε μια προσομοίωση αποστολής (1 δευτερόλεπτο)
-        setTimeout(() => {
-            showToast(`Document sent securely to ${emailInput}`, "success");
-            this.innerHTML = originalHtml;
-            this.disabled = false;
+        try {
+            // Κλειδώνουμε το email στη βάση
+            await fetch(`http://localhost:8000/documents/set-signer/${secureToken}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ signer_email: emailInput })
+            });
+
+            showToast(`Document locked & sent securely to ${emailInput}`, "success");
             closeShareModal();
-        }, 1000);
+        } catch (e) {
+            console.error(e);
+            showToast("Failed to lock document email.", "error");
+        }
     });
 
     document.addEventListener("DOMContentLoaded", () => {

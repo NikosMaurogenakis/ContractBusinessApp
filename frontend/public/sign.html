@@ -29,7 +29,23 @@
     <!-- 2. Main Content -->
     <main class="flex-grow max-w-3xl mx-auto px-4 py-10 w-full">
         
-        <div class="bg-white p-6 md:p-12 rounded-3xl border border-[#E8E4D9] shadow-lg">
+        <div id="security-gate" class="hidden bg-white p-8 rounded-3xl border border-[#E8E4D9] shadow-lg text-center mb-8">
+                <div class="w-12 h-12 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                </div>
+                <h2 class="text-xl font-extrabold text-[#1A1A1A] mb-2">Protected Document</h2>
+                <p class="text-sm text-[#5C5952] mb-6">Please enter your email address to verify identity and unlock this agreement.</p>
+                
+                <div class="max-w-md mx-auto space-y-3">
+                    <input type="email" id="verify-email-input" placeholder="Enter your email" class="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black">
+                    <button id="verify-email-btn" class="w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition">
+                        Verify & Access Document
+                    </button>
+                    <p id="gate-error" class="text-xs text-red-500 font-semibold hidden"></p>
+                </div>
+        </div>
+
+        <div id="main-signing-content" class="bg-white p-6 md:p-12 rounded-3xl border border-[#E8E4D9] shadow-lg">
             
             <!-- Contextual Trust: Ποιος το έστειλε -->
             <div class="text-center mb-8 pb-8 border-b border-[#E8E4D9]">
@@ -212,43 +228,79 @@
 
     <script>
         document.addEventListener("DOMContentLoaded", async () => {
-            // 1. Παίρνουμε το token από το URL (π.χ. ?token=12345abcd)
-            const urlParams = new URLSearchParams(window.location.search);
-            const token = urlParams.get('token');
+        const urlParams = new URLSearchParams(window.location.search);
+        const token = urlParams.get('token');
 
-            if (!token) {
-                document.getElementById('document-title').textContent = "Invalid or Missing Link";
-                document.getElementById('pdf-container').innerHTML = "<p class='p-10 text-center text-red-500'>This document link is invalid.</p>";
-                document.getElementById('submit-btn').disabled = true;
-                return;
-            }
+        if (!token) {
+            document.getElementById('document-title').textContent = "Invalid or Missing Link";
+            return;
+        }
 
-            try {
-                // 2. Ζητάμε τις πληροφορίες του εγγράφου (τίτλος)
-                const response = await fetch(`http://localhost:8000/documents/info/${token}`);
-                
-                if (!response.ok) {
-                    throw new Error("Document not found");
-                }
-                
-                const docInfo = await response.json();
-                
-                // 3. Ενημερώνουμε τον τίτλο και τον αποστολέα
-                document.getElementById('document-title').textContent = docInfo.title;
-                document.getElementById('sender-name').textContent = docInfo.owner_name;
+        try {
+            // 1. Ζητάμε τις πληροφορίες του εγγράφου
+            const response = await fetch(`http://localhost:8000/documents/info/${token}`);
+            if (!response.ok) throw new Error("Document not found");
+
+            const docInfo = await response.json();
+
+            // 2. ΕΝΗΜΕΡΩΝΟΥΜΕ ΤΟΝ ΤΙΤΛΟ ΚΑΙ ΤΟΝ ΑΠΟΣΤΟΛΕΑ ΑΜΕΣΩΣ!
+            document.getElementById('document-title').textContent = docInfo.title;
+            document.getElementById('sender-name').textContent = docInfo.owner_name;
+            if (docInfo.owner_email) {
                 document.getElementById('sender-email').textContent = `(${docInfo.owner_email})`;
-
-                // 4. Φορτώνουμε το πραγματικό PDF στο iframe ΧΩΡΙΣ τις μπάρες
-                const pdfUrl = `http://localhost:8000/documents/view/${token}#navpanes=0&toolbar=0&view=FitH`;
-                document.getElementById('pdf-iframe').src = pdfUrl;
-
-            } catch (error) {
-                console.error("Error loading document:", error);
-                document.getElementById('document-title').textContent = "Document Not Found";
-                document.getElementById('pdf-container').innerHTML = "<p class='p-10 text-center text-red-500'>This document may have been deleted or the link expired.</p>";
-                document.getElementById('submit-btn').disabled = true;
             }
-        });
+
+            const mainContent = document.getElementById('main-signing-content');
+            const gate = document.getElementById('security-gate');
+
+            // 3. Έλεγχος αν απαιτείται ταυτοποίηση (Security Gate)
+            if (docInfo.requires_verification) {
+                if (mainContent) mainContent.classList.add('hidden');
+                if (gate) gate.classList.remove('hidden');
+
+                document.getElementById('verify-email-btn').addEventListener('click', async () => {
+                    const userEmail = document.getElementById('verify-email-input').value.trim();
+                    const gateError = document.getElementById('gate-error');
+
+                    try {
+                        const vRes = await fetch(`http://localhost:8000/documents/verify-access/${token}`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ email: userEmail })
+                        });
+
+                        if (vRes.ok) {
+                            if (gate) gate.classList.add('hidden');
+                            if (mainContent) mainContent.classList.remove('hidden');
+                            loadPdfIntoIframe(token);
+                        } else {
+                            gateError.textContent = "Access Denied: This email is not authorized to sign this document.";
+                            gateError.classList.remove('hidden');
+                        }
+                    } catch (err) {
+                        console.error(err);
+                        gateError.textContent = "Verification error. Please try again.";
+                        gateError.classList.remove('hidden');
+                    }
+                });
+            } else {
+                // Αν δεν απαιτείται κλείδωμα, εμφανίζουμε κανονικά το PDF
+                if (gate) gate.classList.add('hidden');
+                if (mainContent) mainContent.classList.remove('hidden');
+                loadPdfIntoIframe(token);
+            }
+
+        } catch (error) {
+            console.error("Error loading document info:", error);
+            document.getElementById('document-title').textContent = "Document Not Found";
+        }
+    });
+
+    function loadPdfIntoIframe(token) {
+        const pdfUrl = `http://localhost:8000/documents/view/${token}#navpanes=0&toolbar=0&view=FitH`;
+        const iframe = document.getElementById('pdf-iframe');
+        if (iframe) iframe.src = pdfUrl;
+    }
     </script>
 </body>
 </html>
