@@ -154,7 +154,9 @@
             <div class="space-y-4">
                 <div>
                     <label class="block text-sm font-semibold text-[#1A1A1A] mb-1">Client's Email</label>
-                    <input type="email" id="client-email-input" placeholder="client@example.com" class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-black focus:border-black outline-none transition-all">
+                    <input type="email" id="client-email-input" placeholder="client@company.com" class="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black transition-all">
+                    <p id="email-error-msg" class="text-red-500 text-xs font-semibold mt-2 hidden text-left">Please enter a valid email address (e.g., name@company.com).</p>
+                    <p id="email-success-msg" class="text-green-600 text-xs font-semibold mt-2 hidden text-left">Document sent securely! ✓</p>
                 </div>
                 <button id="send-email-btn" class="w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
@@ -396,16 +398,32 @@
     // Στο dashboard.html -> Send Email Button στο Modal
     sendEmailBtn.addEventListener('click', async function() {
         const emailInput = document.getElementById('client-email-input').value.trim();
-        if (!emailInput || !emailInput.includes('@')) {
-            showToast("Please enter a valid email address.", "error");
+        const errorMsg = document.getElementById('email-error-msg');
+        const successMsg = document.getElementById('email-success-msg');
+        const btnOriginalText = sendEmailBtn.innerHTML; // Κρατάμε το αρχικό κείμενο του κουμπιού
+        
+        // Ο αυστηρός έλεγχος για σωστό email (π.χ. prepei_na_exei@kati.com)
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        
+        // Έλεγχος εγκυρότητας (Validation)
+        if (!emailRegex.test(emailInput)) {
+            errorMsg.classList.remove('hidden'); // Δείχνει το κόκκινο σφάλμα
+            successMsg.classList.add('hidden');
             return;
+        } else {
+            errorMsg.classList.add('hidden'); // Κρύβει το σφάλμα αν είναι όλα οκ
         }
         
         const token = localStorage.getItem('fastsign_token');
-        const secureToken = currentDocumentUrl.split('token=')[1]; // Παίρνουμε το token
+        const secureToken = currentDocumentUrl.split('token=')[1];
 
         try {
-            // Κλειδώνουμε το email στη βάση
+            // Οπτικό εφέ: Το κουμπί δείχνει ότι φορτώνει
+            sendEmailBtn.innerHTML = "Sending...";
+            sendEmailBtn.disabled = true;
+            sendEmailBtn.classList.add('opacity-80', 'cursor-not-allowed');
+
+            // Στέλνουμε το αίτημα στο Backend
             await fetch(`http://localhost:8000/documents/set-signer/${secureToken}`, {
                 method: 'POST',
                 headers: {
@@ -415,11 +433,34 @@
                 body: JSON.stringify({ signer_email: emailInput })
             });
 
-            showToast(`Document locked & sent securely to ${emailInput}`, "success");
-            closeShareModal();
+            // Οπτικό εφέ Επιτυχίας!
+            sendEmailBtn.innerHTML = "Sent! ✓";
+            sendEmailBtn.classList.remove('bg-black');
+            sendEmailBtn.classList.add('bg-green-600', 'border-green-600', 'text-white');
+            successMsg.classList.remove('hidden');
+
+            // Κλείνουμε το modal απαλά μετά από 1.5 δευτερόλεπτο
+            setTimeout(() => {
+                closeShareModal();
+                
+                // Επαναφέρουμε το modal στην αρχική του μορφή για το επόμενο έγγραφο
+                setTimeout(() => {
+                    sendEmailBtn.innerHTML = btnOriginalText;
+                    sendEmailBtn.disabled = false;
+                    sendEmailBtn.className = "flex-1 bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2";
+                    successMsg.classList.add('hidden');
+                    document.getElementById('client-email-input').value = "";
+                }, 300); // Περιμένουμε να ολοκληρωθεί το animation κλεισίματος
+
+            }, 1500);
+
         } catch (e) {
             console.error(e);
-            showToast("Failed to lock document email.", "error");
+            sendEmailBtn.innerHTML = btnOriginalText;
+            sendEmailBtn.disabled = false;
+            sendEmailBtn.classList.remove('opacity-80', 'cursor-not-allowed');
+            errorMsg.textContent = "Failed to send document. Please try again.";
+            errorMsg.classList.remove('hidden');
         }
     });
 

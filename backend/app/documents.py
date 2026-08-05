@@ -161,6 +161,16 @@ def set_signer_email(
     document.signer_email = data.signer_email.lower().strip()
     db.commit()
     
+    # --- ΠΡΟΣΟΜΟΙΩΣΗ ΑΠΟΣΤΟΛΗΣ EMAIL ΣΤΟ ΤΕΡΜΑΤΙΚΟ ---
+    # Δημιουργούμε το Magic Link που παρακάμπτει τον κωδικό
+    magic_link = f"http://localhost:8080/sign.html?token={secure_token}&magic=true"
+    
+    print(f"\n{'='*60}")
+    print(f"📧 [SIMULATED EMAIL] SENT TO: {document.signer_email}")
+    print(f"Subject: {current_user.full_name} sent you a document to sign")
+    print(f"Link: {magic_link}")
+    print(f"{'='*60}\n")
+    
     return {"message": "Signer email saved successfully."}
 
 # 3. Endpoint για τον Πελάτη: Ελέγχει αν το email που έβαλε ταιριάζει με το signer_email

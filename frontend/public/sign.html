@@ -253,8 +253,11 @@
             const mainContent = document.getElementById('main-signing-content');
             const gate = document.getElementById('security-gate');
 
-            // 3. Έλεγχος αν απαιτείται ταυτοποίηση (Security Gate)
-            if (docInfo.requires_verification) {
+            // ΝΕΟ: Ελέγχουμε αν υπάρχει το magic link
+            const isMagicLink = urlParams.get('magic') === 'true';
+
+            // Έλεγχος αν απαιτείται ταυτοποίηση (ΚΑΙ ΔΕΝ είναι magic link)
+            if (docInfo.requires_verification && !isMagicLink) {
                 if (mainContent) mainContent.classList.add('hidden');
                 if (gate) gate.classList.remove('hidden');
 
