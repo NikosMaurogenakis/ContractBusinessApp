@@ -24,6 +24,17 @@
     </header>
 
     <main class="flex-grow max-w-4xl mx-auto w-full px-4 md:px-6 py-8 md:py-12">
+
+        <div id="unavailable-screen" class="hidden min-h-screen flex flex-col items-center justify-center px-6 relative z-50">
+            <div class="bg-white p-10 rounded-3xl shadow-xl max-w-md w-full text-center border border-gray-100">
+                <div class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <!-- Εικονίδιο Λουκέτου / Απαγόρευσης -->
+                    <svg class="w-8 h-8 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                </div>
+                <h2 class="text-2xl font-extrabold text-[#1A1A1A] mb-3">Link Unavailable</h2>
+                <p class="text-[#5C5952] text-sm mb-6 leading-relaxed">This agreement is no longer accessible. It has either been already signed, or the sender has deleted the document.</p>
+            </div>
+        </div>
         
         <div id="security-gate" class="hidden bg-white p-8 rounded-3xl border border-[#E8E4D9] shadow-lg text-center mb-8">
             <div class="w-12 h-12 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -129,87 +140,109 @@
 
     <script>
         // 1. Βασικές Μεταβλητές & Fetch Logic
-        document.addEventListener("DOMContentLoaded", async () => {
+        document.addEventListener('DOMContentLoaded', async () => {
             const urlParams = new URLSearchParams(window.location.search);
             const token = urlParams.get('token');
+            const isMagic = urlParams.get('magic'); // 👈 Διαβάζει το magic από το URL
+
+            const gate = document.getElementById('security-gate'); 
+            const unavailableScreen = document.getElementById('unavailable-screen');
+            const mainContent = document.getElementById('main-signing-content');
+            const detailsContainer = document.getElementById('signer-details-container');
+            const gateError = document.getElementById('gate-error');
 
             if (!token) {
-                document.getElementById('document-title').textContent = "Invalid or Missing Link";
-                const mainContent = document.getElementById('main-signing-content');
-                if (mainContent) mainContent.classList.remove('hidden');
+                unavailableScreen.classList.remove('hidden');
                 return;
             }
 
-            try {
-                const response = await fetch(`http://localhost:8000/documents/info/${token}`);
-                if (!response.ok) throw new Error("Document not found");
+            window.checkAccess = async function(emailToVerify) {
+                try {
+                    // Χτίζουμε το URL ανάλογα με το αν έχουμε magic link ή typed email
+                    let fetchUrl = `http://localhost:8000/documents/${token}/status`;
+                    
+                    if (isMagic === 'true' && !emailToVerify) {
+                        fetchUrl += `?magic=true`; // Στέλνει το μαγικό κλειδί
+                    } else if (emailToVerify) {
+                        fetchUrl += `?email=${encodeURIComponent(emailToVerify)}`; // Στέλνει το email που πληκτρολόγησε
+                    }
 
-                const docInfo = await response.json();
+                    const response = await fetch(fetchUrl);
+                    
+                    if (!response.ok) {
+                        unavailableScreen.classList.remove('hidden');
+                        gate.classList.add('hidden');
+                        return false;
+                    }
 
-                // Ενημέρωση Τίτλου & Αποστολέα
-                document.getElementById('document-title').textContent = docInfo.title;
-                document.getElementById('sender-name').textContent = docInfo.owner_name;
-                if (docInfo.owner_email) {
-                    document.getElementById('sender-email').textContent = `(${docInfo.owner_email})`;
-                }
+                    const data = await response.json();
 
-                const mainContent = document.getElementById('main-signing-content');
-                const gate = document.getElementById('security-gate');
-                const detailsContainer = document.getElementById('signer-details-container');
-                
-                const isMagicLink = urlParams.get('magic') === 'true';
+                    if (data.status === 'signed') {
+                        unavailableScreen.classList.remove('hidden');
+                        gate.classList.add('hidden');
+                        return false;
+                    }
 
-                // Έλεγχος αν το link είναι Ανοιχτό (Για να εμφανίσουμε τα πεδία Name/Email)
-                if (!docInfo.requires_verification) {
-                    if (detailsContainer) detailsContainer.classList.remove('hidden');
-                }
+                    document.getElementById('document-title').textContent = data.title || "Secure Document";
+                    document.getElementById('sender-name').textContent = data.sender_name || "Secure Sender";
+                    document.getElementById('sender-email').textContent = data.sender_email ? `<${data.sender_email}>` : "";
 
-                // Security Gate Logic
-                if (docInfo.requires_verification && !isMagicLink) {
-                    if (mainContent) mainContent.classList.add('hidden');
-                    if (gate) gate.classList.remove('hidden');
-
-                    document.getElementById('verify-email-btn').addEventListener('click', async () => {
-                        const userEmail = document.getElementById('verify-email-input').value.trim();
-                        const gateError = document.getElementById('gate-error');
-
-                        try {
-                            const vRes = await fetch(`http://localhost:8000/documents/verify-access/${token}`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ email: userEmail })
-                            });
-
-                            if (vRes.ok) {
-                                if (gate) gate.classList.add('hidden');
-                                if (mainContent) mainContent.classList.remove('hidden');
-                                loadPdfIntoIframe(token);
-                                
-                                // ΝΕΟ: Επαναϋπολογισμός του καμβά τώρα που το κουτί είναι ορατό!
-                                setTimeout(resizeCanvas, 300);
-                            } else {
-                                gateError.textContent = "Access Denied: This email is not authorized to sign this document.";
-                                gateError.classList.remove('hidden');
-                            }
-                        } catch (err) {
-                            console.error(err);
-                            gateError.textContent = "Verification error. Please try again.";
-                            gateError.classList.remove('hidden');
+                    if (data.requires_verification) {
+                        gate.classList.remove('hidden');
+                        mainContent.classList.add('hidden');
+                        return false;
+                    } else {
+                        gate.classList.add('hidden');
+                        mainContent.classList.remove('hidden');
+                        detailsContainer.classList.remove('hidden');
+                        
+                        if (data.signer_email) {
+                            const emailInput = document.getElementById('signer-email-input');
+                            emailInput.value = data.signer_email;
+                            emailInput.readOnly = true;
+                            emailInput.classList.add('bg-gray-100', 'cursor-not-allowed', 'text-gray-500');
                         }
-                    });
-                } else {
-                    // Ξεκλείδωτο ή Magic Link
-                    if (gate) gate.classList.add('hidden');
-                    if (mainContent) mainContent.classList.remove('hidden');
-                    loadPdfIntoIframe(token);
+
+                        loadPdfIntoIframe(token);
+                        setTimeout(resizeCanvas, 300);
+                        return true;
+                    }
+
+                } catch (error) {
+                    console.error("Σφάλμα σύνδεσης:", error);
+                    unavailableScreen.classList.remove('hidden');
+                    return false;
+                }
+            };
+
+            // Ξεκινάει τον έλεγχο αυτόματα (θα περάσει την πύλη αν το isMagic είναι true)
+            await checkAccess();
+
+            const verifyBtn = document.getElementById('verify-email-btn');
+            const verifyInput = document.getElementById('verify-email-input');
+
+            verifyBtn.addEventListener('click', async () => {
+                const email = verifyInput.value.trim();
+                if (!email) {
+                    gateError.textContent = "Please enter your email address.";
+                    gateError.classList.remove('hidden');
+                    return;
                 }
 
-            } catch (error) {
-                console.error("Error loading document info:", error);
-                document.getElementById('document-title').textContent = "Document Not Found";
-                const mainContent = document.getElementById('main-signing-content');
-                if (mainContent) mainContent.classList.remove('hidden');
-            }
+                const originalText = verifyBtn.innerHTML;
+                verifyBtn.innerHTML = "Verifying...";
+                verifyBtn.disabled = true;
+
+                const hasAccess = await checkAccess(email);
+                
+                if (!hasAccess) {
+                    gateError.textContent = "Incorrect email address. You do not have access to this document.";
+                    gateError.classList.remove('hidden');
+                }
+
+                verifyBtn.innerHTML = originalText;
+                verifyBtn.disabled = false;
+            });
         });
 
         function loadPdfIntoIframe(token) {
@@ -323,7 +356,7 @@
         });
         
         // Initial setup
-        setTimeout(resizeCanvas, 100);
+        //setTimeout(resizeCanvas, 100);
 
         // 3. Validation & Submit Logic
         const submitBtn = document.getElementById('submit-btn');
@@ -335,40 +368,24 @@
                 const isSignatureEmpty = paths.length === 0 && currentPath.length === 0;
                 const isChecked = legalCheckbox.checked;
 
-                const now = new Date();
-                const timeZoneName = Intl.DateTimeFormat().resolvedOptions().timeZone; // π.χ. Europe/Athens
-                const localTimeString = now.toLocaleString('el-GR', { 
-                    year: 'numeric', 
-                    month: '2-digit', 
-                    day: '2-digit',
-                    hour: '2-digit', 
-                    minute: '2-digit',
-                    second: '2-digit',
-                    hour12: false
-                });
-
-                const clientFormattedTimestamp = `${localTimeString} (${timeZoneName})`;
-
-                const detailsContainer = document.getElementById('signer-details-container');
-                let nameValue = "";
-                let emailValue = "";
+                // Παίρνουμε πάντα τις τιμές, ανεξάρτητα από το αν το container φαίνεται κρυφό στον κώδικα
+                const nameInput = document.getElementById('signer-name-input');
+                const emailInput = document.getElementById('signer-email-input');
+                
+                const nameValue = nameInput.value.trim();
+                const emailValue = emailInput.value.trim();
+                const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+                
                 let detailsValid = true;
-
-                if (detailsContainer && !detailsContainer.classList.contains('hidden')) {
-                    nameValue = document.getElementById('signer-name-input').value.trim();
-                    emailValue = document.getElementById('signer-email-input').value.trim();
-                    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-                    if (!nameValue || !emailRegex.test(emailValue)) {
-                        detailsValid = false;
-                    }
+                if (!nameValue || nameValue.length < 2 || !emailRegex.test(emailValue)) {
+                    detailsValid = false;
                 }
 
                 if (isSignatureEmpty || !isChecked || !detailsValid) {
                     let errorMsg = "Please check the following: ";
                     let errors = [];
 
-                    if (!detailsValid) errors.push("fill in your valid Name and Email");
+                    if (!detailsValid) errors.push("fill in a valid Name and Email");
                     if (isSignatureEmpty) errors.push("draw your signature");
                     if (!isChecked) errors.push("agree to the legal terms");
 
@@ -377,7 +394,7 @@
                     
                     submitBtn.classList.add('animate-pulse');
                     setTimeout(() => submitBtn.classList.remove('animate-pulse'), 500);
-                    return;
+                    return; // Σταματάει ΕΔΩ αν δεν υπάρχει όνομα!
                 }
 
                 signatureError.classList.add('hidden');
@@ -387,11 +404,21 @@
                 submitBtn.disabled = true;
                 submitBtn.classList.add('opacity-80', 'cursor-not-allowed');
 
-                // --- ΑΠΟΣΤΟΛΗ ΥΠΟΓΡΑΦΗΣ ΣΤΟ BACKEND ---
+                // Timestamp
+                const now = new Date();
+                const timeZoneName = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                const localTimeString = now.toLocaleString('el-GR', { 
+                    year: 'numeric', month: '2-digit', day: '2-digit',
+                    hour: '2-digit', minute: '2-digit', second: '2-digit',
+                    hour12: false
+                });
+                const clientFormattedTimestamp = `${localTimeString} (${timeZoneName})`;
+
+                // Payload (Αφαιρέσαμε το || null για να είμαστε σίγουροι ότι στέλνει string)
                 const payload = {
                     signature_data: paths,
-                    signer_name: nameValue || null,
-                    signer_email: emailValue || null,
+                    signer_name: nameValue,
+                    signer_email: emailValue,
                     signer_timestamp: clientFormattedTimestamp
                 };
 
@@ -408,7 +435,6 @@
                     if (response.ok) {
                         const result = await response.json();
                         
-                        // Εμφάνιση μηνύματος επιτυχίας στον πελάτη
                         const mainContent = document.getElementById('main-signing-content');
                         mainContent.innerHTML = `
                             <div class="text-center py-12">
@@ -437,12 +463,6 @@
                     submitBtn.disabled = false;
                     submitBtn.innerHTML = originalBtnText;
                 }
-                
-                setTimeout(() => {
-                     submitBtn.innerHTML = "Success! ✓";
-                     submitBtn.classList.remove('bg-black');
-                     submitBtn.classList.add('bg-green-600');
-                }, 1000);
             });
         }
     </script>

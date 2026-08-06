@@ -198,8 +198,8 @@
                     <p id="email-success-msg" class="text-green-600 text-xs font-semibold mt-2 hidden text-left">Document sent securely! ✓</p>
                 </div>
                 <button id="send-email-btn" class="w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
-                    Send via Email
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                        Send via Email
                 </button>
             </div>
 
@@ -231,7 +231,7 @@
             
             <!-- Header του Modal -->
             <div class="flex justify-between items-center p-4 border-b border-gray-200 bg-gray-50">
-                <h3 class="font-bold text-lg text-[#1A1A1A] flex items-center gap-2">
+                <h3 id="preview-modal-title" class="font-bold text-lg text-[#1A1A1A] flex items-center gap-2">
                     <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                     Document Preview
                 </h3>
@@ -600,18 +600,24 @@
         actionContainer.classList.add("max-h-64", "opacity-100", "mt-4"); // Αλλάξαμε το ύψος σε max-h-64 για να χωρέσει το input
     }
 
-    // Συναρτήσεις για το Document Preview Modal
     // Συναρτήσεις για το Document Preview Modal (Τώρα είναι Global)
-    window.openPreviewModal = function(pdfUrl) {
-        // 1. Βάζουμε το URL στο iframe
-        document.getElementById('preview-iframe').src = pdfUrl;
-        
-        // 2. Εμφανίζουμε το Modal
-        const modal = document.getElementById('preview-modal');
-        const content = document.getElementById('preview-modal-content');
-        modal.classList.remove('pointer-events-none', 'opacity-0');
-        content.classList.remove('scale-95');
-        content.classList.add('scale-100');
+    window.openPreviewModal = function(pdfUrl, docTitle) {
+            document.getElementById('preview-iframe').src = pdfUrl;
+            
+            // ΝΕΟ: Ενημέρωση του τίτλου δυναμικά
+            const titleElement = document.getElementById('preview-modal-title');
+            if (titleElement && docTitle) {
+                titleElement.innerHTML = `
+                    <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    Document Preview <span class="text-gray-400 font-normal ml-2 text-sm truncate max-w-[200px] sm:max-w-md">| ${docTitle}</span>
+                `;
+            }
+
+            const modal = document.getElementById('preview-modal');
+            const content = document.getElementById('preview-modal-content');
+            modal.classList.remove('pointer-events-none', 'opacity-0');
+            content.classList.remove('scale-95');
+            content.classList.add('scale-100');
     };
 
     window.closePreviewModal = function() {
@@ -670,9 +676,11 @@
 
             const data = await response.json();
             
+            // 1. Ανοίγουμε το Modal με το νέο Token
             openShareModal(data.secure_token);
 
-            refreshCurrentList(); // Χρησιμοποιούμε τη συνάρτηση ανανέωσης που φτιάξαμε πριν!
+            // 2. Ζητάμε καθαρή ανανέωση όλης της λίστας (αντί να σφηνώνουμε κώδικα χειροκίνητα)
+            refreshCurrentList();
 
             // Προαιρετικό: Επαναφορά του dropzone για το επόμενο αρχείο
             setTimeout(() => {
@@ -724,21 +732,21 @@
             }
         }
 
+        const safeTitle = docData.title.replace(/'/g, "\\'");
+
         const mainActionButtons = isSigned ? `
-            <button onclick="openPreviewModal('${previewUrl}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview Signed</button>
+            <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview Signed</button>
             <a href="${previewUrl}" target="_blank" class="px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-green-700 transition-colors">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
                 Download PDF
             </a>
         ` : `
-            <button onclick="openPreviewModal('${previewUrl}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview</button>
+            <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview</button>
             <button onclick="copyToClipboard('${signUrl}', this)" class="px-4 py-2 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
                 Copy Link
             </button>
         `;
-
-        const safeTitle = docData.title.replace(/'/g, "\\'");
 
         const secondaryActions = `
             ${!isSigned ? `<button onclick="openShareModal('${docData.secure_token}')" title="Send via Email" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg></button>` : ''}
@@ -816,9 +824,9 @@
 
         // Συνάρτηση που "καταλαβαίνει" σε ποια σελίδα είμαστε για να κάνει σωστό refresh!
         function refreshCurrentList() {
-            if (typeof fetchRecentDocuments === 'function') {
+            if (typeof loadRecentAgreements === 'function') {
                 loadRecentAgreements(); // Refresh για dashboard
-            } else if (typeof fetchDocuments === 'function') {
+            } else if (typeof loadRecentAgreements === 'function') {
                 loadRecentAgreements(); // Refresh για all-documents
             }
         }

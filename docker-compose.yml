@@ -42,6 +42,7 @@ services:
         condition: service_healthy
     volumes:
       - ./backend/uploads:/app/uploads
+      - ./signed_documents:/app/signed_documents
 
 # Αποθηκεύουμε τα δεδομένα της βάσης μόνιμα, ώστε να μη χάνονται αν κλείσει το Docker
 volumes:

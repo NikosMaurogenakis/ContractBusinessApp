@@ -25,7 +25,10 @@ router = APIRouter(prefix="/documents", tags=["Documents"])
 
 # Ορίζουμε το φάκελο που θα σώζονται τα PDFs (μέσα στο container)
 UPLOAD_DIR = "uploads"
+SIGNED_DIR = "signed_documents"
+
 os.makedirs(UPLOAD_DIR, exist_ok=True)
+os.makedirs(SIGNED_DIR, exist_ok=True)
 
 @router.post("/upload")
 async def upload_document(
@@ -305,9 +308,11 @@ def sign_document(
     )
 
     # 5. Αποθήκευση Υπογεγραμμένου PDF
-    signed_filename = f"signed_{secure_token}.pdf"
-    signed_filepath = os.path.join("uploads", signed_filename)
-    pdf_doc.save(signed_filepath)
+    signed_filename = f"signed_{document.secure_token}.pdf"
+
+    # Ενώνουμε τον νέο φάκελο SIGNED_DIR με το όνομα του αρχείου
+    signed_file_path = os.path.join(SIGNED_DIR, signed_filename)
+    pdf_doc.save(signed_file_path)
     pdf_doc.close()
     
     if os.path.exists(sig_img_path):
@@ -315,7 +320,7 @@ def sign_document(
 
     # 6. Ενημέρωση Βάσης
     document.status = "signed"
-    document.signed_file_url = signed_filepath
+    document.signed_file_url = signed_file_path
     document.signer_email = signer_email
     document.signed_at = datetime.now(timezone.utc)
     db.commit()
@@ -345,6 +350,36 @@ def view_signed_document(secure_token: str, db: Session = Depends(get_db)):
         media_type="application/pdf", 
         headers={"Content-Disposition": f"inline; filename*=utf-8''{encoded_title}"}
     )
+
+from typing import Optional
+
+@router.get("/{secure_token}/status")
+def get_document_status(secure_token: str, email: Optional[str] = None, magic: Optional[str] = None, db: Session = Depends(get_db)):
+    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+    
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found or deleted")
+        
+    # Έλεγχος Ταυτοποίησης (Είτε με κανονικό email, είτε με Magic Link)
+    is_verified = False
+    if document.signer_email:
+        if email and document.signer_email.lower().strip() == email.lower().strip():
+            is_verified = True
+        elif magic == "true":  # 👈 Η ΛΟΓΙΚΗ MAGIC=TRUE ΕΠΕΣΤΡΕΨΕ!
+            is_verified = True
+
+    sender_name = document.owner.full_name if document.owner else "Secure Sender"
+    sender_email = document.owner.email if document.owner else ""
+
+    return {
+        "status": document.status,
+        "title": document.title,
+        "sender_name": sender_name,
+        "sender_email": sender_email,
+        "signer_email": document.signer_email,
+        # Απαιτεί πύλη αν ΔΕΝ ταυτοποιήθηκε (ούτε με email ούτε με magic link)
+        "requires_verification": bool(document.signer_email) and not is_verified
+    }
 
 # Schema για το Rename
 class RenameDocumentRequest(BaseModel):
