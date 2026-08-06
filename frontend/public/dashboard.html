@@ -104,8 +104,21 @@
                 <input id="file-upload" type="file" accept="application/pdf" class="hidden" />
             </label>
 
-            <div id="action-container" class="max-h-0 opacity-0 overflow-hidden transition-all duration-700 ease-out flex justify-center mt-0 pt-3 pb-3">
-                <button id="generate-btn" class="btn-shine bg-black text-[#F5F2EB] px-10 py-4 rounded-xl text-lg font-bold shadow-xl hover:bg-gray-800 transition transform hover:-translate-y-1">
+            <div id="action-container" class="max-h-0 opacity-0 overflow-hidden transition-all duration-700 ease-out flex flex-col items-center mt-0 pt-3 pb-3">
+                
+                <!-- ΝΕΟ: Πεδίο Μετονομασίας -->
+                <div class="w-full max-w-md mb-4 relative">
+                    <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5 text-left pl-1">Agreement Name</label>
+                    <div class="relative">
+                        <input type="text" id="custom-filename-input" class="w-full px-4 py-3.5 bg-white rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black transition-all text-[#1A1A1A] font-bold shadow-sm" placeholder="e.g. Partnership Agreement">
+                        <!-- Διακοσμητικό εικονίδιο μολυβιού -->
+                        <div class="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                        </div>
+                    </div>
+                </div>
+
+                <button id="generate-btn" class="w-full max-w-md btn-shine bg-black text-[#F5F2EB] px-10 py-4 rounded-xl text-lg font-bold shadow-xl hover:bg-gray-800 transition transform hover:-translate-y-1">
                     Generate Secure Link
                 </button>
             </div>
@@ -127,6 +140,32 @@
             </div>
         </div>
     </main>
+
+    <div id="rename-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/40 backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-3xl p-6 md:p-8 w-[90%] max-w-md shadow-2xl transform scale-100 transition-transform">
+            <h3 class="text-xl font-bold text-gray-900 mb-2">Rename Agreement</h3>
+            <p class="text-sm text-gray-500 mb-5">Enter a new name for your document.</p>
+            <input type="text" id="rename-input" class="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black transition-all mb-6">
+            <div class="flex justify-end gap-3">
+                <button onclick="closeRenameModal()" class="px-5 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors">Cancel</button>
+                <button id="confirm-rename-btn" class="px-5 py-2.5 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition-colors">Save Name</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="delete-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/40 backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-3xl p-6 md:p-8 w-[90%] max-w-md shadow-2xl transform scale-100 transition-transform">
+            <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mb-4">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+            </div>
+            <h3 class="text-xl font-bold text-gray-900 mb-2">Delete Agreement</h3>
+            <p class="text-sm text-gray-500 mb-6">Are you sure you want to delete this agreement? This action cannot be undone and any links will stop working.</p>
+            <div class="flex justify-end gap-3">
+                <button onclick="closeDeleteModal()" class="px-5 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors">Cancel</button>
+                <button id="confirm-delete-btn" class="px-5 py-2.5 bg-red-600 text-white text-sm font-bold rounded-xl hover:bg-red-700 transition-colors">Yes, Delete</button>
+            </div>
+        </div>
+    </div>
 
     <!-- Share Document Modal -->
     <div id="share-modal" class="fixed inset-0 z-50 flex items-center justify-center pointer-events-none opacity-0 transition-opacity duration-300">
@@ -390,8 +429,7 @@
     
     // Copy Link μέσα από το Modal
     modalCopyBtn.addEventListener('click', function() {
-        window.copyToClipboard(currentDocumentUrl, this);
-        setTimeout(closeShareModal, 1500); // Κλείνει αυτόματα μετά από 1.5 δευτερόλεπτο!
+        copyToClipboard(currentDocumentUrl, this);
     });
 
     // Send Email (Προσωρινή λειτουργία μέχρι να φτιάξουμε το Backend)
@@ -552,10 +590,14 @@
 
         uploadTitle.textContent = "File Ready!";
         uploadTitle.classList.replace("text-[#1A1A1A]", "text-green-600");
-        uploadDesc.innerHTML = `<span class="text-black font-bold text-base">${filename}</span><br><span class="text-xs text-gray-500 mt-1 block">(Click to change file)</span>`;
+        uploadDesc.innerHTML = `<span class="text-xs text-gray-500 mt-1 block">(Click to change file)</span>`;
+
+        // 1. Καθαρίζουμε την κατάληξη .pdf για να φαίνεται όμορφο στο Input
+        const nameWithoutExt = filename.replace(/\.pdf$/i, "");
+        document.getElementById("custom-filename-input").value = nameWithoutExt;
 
         actionContainer.classList.remove("max-h-0", "opacity-0");
-        actionContainer.classList.add("max-h-40", "opacity-100", "mt-6");
+        actionContainer.classList.add("max-h-64", "opacity-100", "mt-4"); // Αλλάξαμε το ύψος σε max-h-64 για να χωρέσει το input
     }
 
     // Συναρτήσεις για το Document Preview Modal
@@ -596,8 +638,20 @@
         generateBtn.disabled = true;
         generateBtn.classList.add("opacity-75", "cursor-not-allowed");
 
+        // --- 🚀 ΤΟ ΚΟΛΠΟ ΜΕ ΤΟ RENAME ΣΤΟ FRONTEND ---
+        // 1. Παίρνουμε το όνομα που έγραψε ο χρήστης
+        let customName = document.getElementById("custom-filename-input").value.trim() || selectedFile.name;
+        
+        // 2. Σιγουρευόμαστε ότι το αρχείο θα έχει πάντα την κατάληξη .pdf
+        if (!customName.toLowerCase().endsWith('.pdf')) {
+            customName += '.pdf';
+        }
+
+        // 3. Δημιουργούμε ένα ΝΕΟ αρχείο στη μνήμη με το καινούργιο όνομα
+        const finalRenamedFile = new File([selectedFile], customName, { type: selectedFile.type });
+
         const formData = new FormData();
-        formData.append("file", selectedFile);
+        formData.append("file", finalRenamedFile); // Ανεβάζουμε το μετονομασμένο αρχείο!
 
         const token = localStorage.getItem('fastsign_token');
 
@@ -616,24 +670,26 @@
 
             const data = await response.json();
             
-            // 1. Ανοίγουμε το Modal με το νέο Token
             openShareModal(data.secure_token);
 
-            // 2. Ενημερώνουμε τη λίστα Recent Agreements στο παρασκήνιο (χωρίς Toast)
-            const listContainer = document.getElementById("agreements-list");
-            listContainer.classList.remove("flex", "flex-col", "items-center", "justify-center");
+            refreshCurrentList(); // Χρησιμοποιούμε τη συνάρτηση ανανέωσης που φτιάξαμε πριν!
 
-            if (listContainer.querySelector('#loading-state') || listContainer.textContent.includes("There are no recent documents")) {
-                listContainer.innerHTML = '';
-            }
-
-            listContainer.insertAdjacentHTML('afterbegin', generateAgreementHTML(data, true));
-            
-            while (listContainer.children.length > 4) {
-                listContainer.removeChild(listContainer.lastElementChild);
-            }
-
-            console.log("Token:", data.secure_token);
+            // Προαιρετικό: Επαναφορά του dropzone για το επόμενο αρχείο
+            setTimeout(() => {
+                fileInput.value = "";
+                selectedFile = null;
+                actionContainer.classList.remove("max-h-64", "opacity-100", "mt-4");
+                actionContainer.classList.add("max-h-0", "opacity-0");
+                dropzone.classList.replace("border-green-500", "border-gray-300");
+                dropzone.classList.remove("bg-[#F0FDF4]");
+                iconBox.classList.replace("bg-green-500", "bg-[#F5F2EB]");
+                iconBox.classList.replace("group-hover:bg-green-600", "group-hover:bg-gray-100");
+                uploadIcon.classList.replace("text-white", "text-black");
+                uploadIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>`;
+                uploadTitle.textContent = "Upload new agreement";
+                uploadTitle.classList.replace("text-green-600", "text-[#1A1A1A]");
+                uploadDesc.innerHTML = `<span class="text-[#8A857A] text-sm font-medium">Drag and drop your PDF here, or click to browse (Max 5MB)</span>`;
+            }, 1000);
 
         } catch (error) {
             console.error("Upload error:", error);
@@ -647,57 +703,68 @@
 });
 
     // 1. Συνάρτηση που χτίζει το HTML ενός εγγράφου (για να μην γράφουμε τον ίδιο κώδικα 2 φορές)
-    function generateAgreementHTML(docData, isNew = false) {
-        const pdfUrl = `http://localhost:8000/documents/view/${docData.secure_token}`;
-
-        const previewUrl = `http://localhost:8000/documents/view/${docData.secure_token}`;
-    
-        // 2. Το URL για τον πελάτη! (δείχνει στο sign.html του frontend σου)
-        const signUrl = `http://localhost:8080/sign.html?token=${docData.secure_token}`;
-        
+    function generateAgreementHTML(docData) {
         const isSigned = docData.status === 'signed';
+        
+        const previewUrl = isSigned 
+            ? `http://localhost:8000/documents/view-signed/${docData.secure_token}`
+            : `http://localhost:8000/documents/view/${docData.secure_token}`;
+        const signUrl = `http://localhost:8080/sign.html?token=${docData.secure_token}`;
+
         const statusColor = isSigned ? 'bg-green-500' : 'bg-orange-400';
         const statusTextColor = isSigned ? 'text-green-600' : 'text-orange-500';
-        
-        // --- ΝΕΑ ΛΟΓΙΚΗ ΗΜΕΡΟΜΗΝΙΑΣ ---
+
         let dateString = "Unknown date";
-        
-        if (isNew) {
-            dateString = "Uploaded just now";
-        } else if (docData.created_at) {
+        if (docData.created_at) {
             let dateStr = docData.created_at;
-            // Προσθέτουμε το Z (UTC) για να κάνει η JS σωστά τη μετατροπή σε τοπική ώρα
-            if (!dateStr.endsWith('Z') && !dateStr.includes('+')) {
-                dateStr += 'Z';
-            }
-            
+            if (!dateStr.endsWith('Z') && !dateStr.includes('+')) dateStr += 'Z';
             const dateObj = new Date(dateStr);
             if (!isNaN(dateObj)) {
                 dateString = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
             }
         }
 
+        const mainActionButtons = isSigned ? `
+            <button onclick="openPreviewModal('${previewUrl}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview Signed</button>
+            <a href="${previewUrl}" target="_blank" class="px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-green-700 transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                Download PDF
+            </a>
+        ` : `
+            <button onclick="openPreviewModal('${previewUrl}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview</button>
+            <button onclick="copyToClipboard('${signUrl}', this)" class="px-4 py-2 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+                Copy Link
+            </button>
+        `;
+
+        const safeTitle = docData.title.replace(/'/g, "\\'");
+
+        const secondaryActions = `
+            ${!isSigned ? `<button onclick="openShareModal('${docData.secure_token}')" title="Send via Email" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg></button>` : ''}
+            <button onclick="renameDocument('${docData.secure_token}', '${safeTitle}')" title="Rename" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg></button>
+            <button onclick="deleteDocument('${docData.secure_token}')" title="Delete" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>
+        `;
+
+        // ΠΡΟΣΘΕΣΑΜΕ ID ΣΤΟ CONTAINER ΚΑΙ ΣΤΟ H4
         return `
-            <div class="border-b border-gray-100 last:border-0 p-5 flex items-center justify-between hover:bg-gray-50 transition-colors duration-200 animate-fade-in-down">
-                <div>
+            <div id="doc-row-${docData.secure_token}" class="border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
+                <div class="flex-grow min-w-0">
                     <div class="flex items-center gap-2 mb-1">
                         <span class="w-2 h-2 rounded-full ${statusColor}"></span>
                         <span class="text-xs font-bold ${statusTextColor} tracking-wider uppercase">${docData.status}</span>
+                        ${docData.signer_email ? `<span class="text-xs text-gray-400">(${docData.signer_email})</span>` : ''}
                     </div>
-                    <h4 class="text-lg font-bold text-[#1A1A1A] break-all">${docData.title}</h4>
+                    <h4 id="doc-title-${docData.secure_token}" class="text-lg font-bold text-[#1A1A1A] truncate">${docData.title}</h4>
                     <p class="text-sm text-[#8A857A]">${dateString}</p>
                 </div>
-                <div class="flex gap-3">
-                <button onclick="openPreviewModal('${previewUrl}')" class="px-5 py-2.5 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors">
-                    Preview
-                </button>
-                
-                <button onclick="copyToClipboard('${signUrl}', this)" class="px-5 py-2.5 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
-                    Copy Link
-                </button>
+                <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+                    ${mainActionButtons}
+                    <div class="flex items-center gap-1 border-l border-gray-200 pl-2">
+                        ${secondaryActions}
+                    </div>
+                </div>
             </div>
-        </div>
         `;
     }
 
@@ -743,8 +810,169 @@
         }
     }
 
+    // --- 🚀 MODALS ΓΙΑ RENAME & DELETE ---
+        let currentTokenToRename = null;
+        let currentTokenToDelete = null;
+
+        // Συνάρτηση που "καταλαβαίνει" σε ποια σελίδα είμαστε για να κάνει σωστό refresh!
+        function refreshCurrentList() {
+            if (typeof fetchRecentDocuments === 'function') {
+                loadRecentAgreements(); // Refresh για dashboard
+            } else if (typeof fetchDocuments === 'function') {
+                loadRecentAgreements(); // Refresh για all-documents
+            }
+        }
+
+        // --- RENAME LOGIC ---
+        function renameDocument(token, currentTitle) {
+            currentTokenToRename = token;
+            document.getElementById('rename-input').value = currentTitle;
+            document.getElementById('rename-modal').classList.remove('hidden');
+        }
+
+        function closeRenameModal() {
+            currentTokenToRename = null;
+            document.getElementById('rename-modal').classList.add('hidden');
+        }
+
+        document.getElementById('confirm-rename-btn').addEventListener('click', async function() {
+            if (!currentTokenToRename) return;
+            const newTitle = document.getElementById('rename-input').value.trim();
+            if (!newTitle) return;
+
+            const authToken = localStorage.getItem('fastsign_token');
+            const btn = this;
+            const originalText = btn.innerHTML;
+            btn.innerHTML = "Saving...";
+            
+            try {
+                const res = await fetch(`http://localhost:8000/documents/${currentTokenToRename}/rename`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify({ new_title: newTitle })
+                });
+
+                if (res.ok) {
+                    document.getElementById(`doc-title-${currentTokenToRename}`).textContent = newTitle;
+                    closeRenameModal();
+                    refreshCurrentList();
+                } else {
+                    alert("Failed to rename document.");
+                }
+            } catch (err) {
+                console.error(err);
+            } finally {
+                btn.innerHTML = originalText;
+            }
+        });
+
+        // --- DELETE LOGIC ---
+        function deleteDocument(token) {
+            currentTokenToDelete = token;
+            document.getElementById('delete-modal').classList.remove('hidden');
+        }
+
+        function closeDeleteModal() {
+            currentTokenToDelete = null;
+            document.getElementById('delete-modal').classList.add('hidden');
+        }
+
+        document.getElementById('confirm-delete-btn').addEventListener('click', async function() {
+            if (!currentTokenToDelete) return;
+            
+            const authToken = localStorage.getItem('fastsign_token');
+            const btn = this;
+            const originalText = btn.innerHTML;
+            btn.innerHTML = "Deleting...";
+
+            try {
+                const res = await fetch(`http://localhost:8000/documents/${currentTokenToDelete}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (res.ok) {
+                    document.getElementById(`doc-row-${currentTokenToDelete}`).remove();
+                    closeDeleteModal();
+                    refreshCurrentList();
+                } else {
+                    alert("Failed to delete document.");
+                }
+            } catch (err) {
+                console.error(err);
+            } finally {
+                btn.innerHTML = originalText;
+            }
+        });
+
+        // Ανανέωση της λίστας όταν επιστρέφεις με το βελάκι Back του browser
+        window.addEventListener('pageshow', function(event) {
+            // Αν η σελίδα φορτώθηκε από την cache (Back/Forward κουμπιά)
+            if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
+                loadRecentAgreements(); // (ή loadAllAgreements αν είσαι στο all-documents.html)
+            }
+        });
+
     // 3. Καλούμε τη συνάρτηση αμέσως μόλις φορτώσει η σελίδα!
     loadRecentAgreements();
+
+    // --- 🔄 ΑΥΤΟΜΑΤΗ ΑΝΑΝΕΩΣΗ ΣΕ ΠΡΑΓΜΑΤΙΚΟ ΧΡΟΝΟ (LIVE POLLING) ---
+        setInterval(async () => {
+            // Αν ο browser είναι ελαχιστοποιημένος/σε άλλη καρτέλα, δεν σπαταλάμε πόρους
+            if (document.hidden) return; 
+
+            const token = localStorage.getItem('fastsign_token');
+            if (!token) return;
+
+            // Εντοπίζουμε αυτόματα αν είμαστε στο Dashboard ή στο All Agreements
+            const isDashboard = document.getElementById('agreements-list') !== null;
+            const listContainer = document.getElementById(isDashboard ? 'agreements-list' : 'all-agreements-list');
+            
+            if (!listContainer) return;
+
+            try {
+                // Επιλέγουμε το σωστό URL ανάλογα τη σελίδα
+                let url = "";
+                if (isDashboard) {
+                    url = "http://localhost:8000/documents/recent";
+                } else {
+                    const skip = (typeof currentPage !== 'undefined' ? currentPage - 1 : 0) * (typeof limitPerPage !== 'undefined' ? limitPerPage : 6);
+                    const query = typeof searchQuery !== 'undefined' ? searchQuery : "";
+                    url = `http://localhost:8000/documents/all?skip=${skip}&limit=${limitPerPage}&search=${encodeURIComponent(query)}`;
+                }
+
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    
+                    // Στο Dashboard τα δεδομένα είναι απευθείας πίνακας, στο All Agreements είναι μέσα στο .items
+                    const documents = isDashboard ? data : data.items;
+                    
+                    if (documents && Array.isArray(documents) && documents.length > 0) {
+                        let newHtml = "";
+                        documents.forEach(doc => {
+                            // Χρησιμοποιούμε τη σωστή συνάρτηση δημιουργίας HTML
+                            newHtml += isDashboard ? generateAgreementHTML(doc) : generateAgreementRow(doc);
+                        });
+                        
+                        // Ενημερώνουμε την οθόνη ΜΟΝΟ αν υπήρξε κάποια αλλαγή (π.χ. Pending -> Signed)
+                        // Αυτό αποτρέπει το "τρεμόπαιγμα" της οθόνης!
+                        if (listContainer.innerHTML.trim() !== newHtml.trim()) {
+                            listContainer.innerHTML = newHtml;
+                        }
+                    }
+                }
+            } catch (error) {
+                // Σιωπηλό fail αν κοπεί το ίντερνετ στιγμιαία
+            }
+        }, 4000); // Εκτελείται κάθε 4 δευτερόλεπτα
     </script>
 </body>
 </html>

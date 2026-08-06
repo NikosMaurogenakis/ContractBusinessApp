@@ -11,3 +11,5 @@ python-multipart==0.0.6
 PyJWT==2.8.0
 python-jose[cryptography]
 slowapi
+pymupdf
+pillow

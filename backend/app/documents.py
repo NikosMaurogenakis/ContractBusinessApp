@@ -1,7 +1,7 @@
 import os
 import uuid
 import shutil
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException
+from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
@@ -10,6 +10,9 @@ from app.models import Document, User
 from app.main import get_current_user
 from urllib.parse import quote
 from pydantic import BaseModel, EmailStr
+from typing import Optional
+import fitz
+from PIL import Image, ImageDraw
 
 # Schema για την αποστολή του email παραλήπτη
 class AssignSignerRequest(BaseModel):
@@ -189,3 +192,200 @@ def verify_access(secure_token: str, data: VerifyAccessRequest, db: Session = De
         return {"access_granted": True}
     else:
         raise HTTPException(status_code=403, detail="Unauthorized email address.")
+
+# Schema για το αίτημα υπογραφής
+class SignDocumentRequest(BaseModel):
+    signature_data: list
+    signer_name: Optional[str] = None
+    signer_email: Optional[str] = None
+    signer_timestamp: Optional[str] = None
+
+# Βοηθητική συνάρτηση: Μετατρέπει τα vector paths σε εικόνα PNG
+def vectors_to_image(paths, width=600, height=200):
+    img = Image.new("RGBA", (width, height), (255, 255, 255, 0)) # Διαφανές φόντο
+    draw = ImageDraw.Draw(img)
+    
+    for path in paths:
+        if len(path) < 2:
+            continue
+        points = [(pt["x"] * width, pt["y"] * height) for pt in path]
+        draw.line(points, fill=(0, 0, 0, 255), width=4)
+        
+    img_path = "/tmp/temp_signature.png"
+    img.save(img_path, "PNG")
+    return img_path
+
+# Endpoint για την ολοκλήρωση της υπογραφής (Burn & Audit Trail)
+@router.post("/sign/{secure_token}")
+def sign_document(
+    secure_token: str, 
+    data: SignDocumentRequest, 
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+        
+    if document.status == "signed":
+        raise HTTPException(status_code=400, detail="Document is already signed")
+
+    # 1. Ανίχνευση IP (με υποστήριξη Proxy/Production headers)
+    forwarded_for = request.headers.get("x-forwarded-for")
+    if forwarded_for:
+        client_ip = forwarded_for.split(",")[0].strip()
+    else:
+        client_ip = request.client.host or "Unknown IP"
+
+    # 2. Στοιχεία Υπογράφοντα & Δυναμική Τοπική ώρα
+    signer_email = data.signer_email or document.signer_email or "Unknown Email"
+    signer_name = data.signer_name or "Authorized Signer"
+    
+    # Αν το frontend έστειλε τοπική ώρα πελάτη, τη χρησιμοποιούμε. Αλλιώς fallback σε UTC server time.
+    if data.signer_timestamp:
+        signed_time_display = data.signer_timestamp
+    else:
+        signed_time_display = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+    # 3. Μετατροπή Υπογραφής σε Εικόνα PNG
+    sig_img_path = vectors_to_image(data.signature_data)
+
+    # 4. Επεξεργασία PDF με PyMuPDF
+    pdf_doc = fitz.open(document.file_url)
+    page = pdf_doc.new_page(width=595, height=842) # A4
+    
+    # Πλαίσιο Πιστοποιητικού
+    page.draw_rect(fitz.Rect(30, 30, 565, 812), color=(0.9, 0.9, 0.9), width=1)
+    
+    # --- 🎨 ΝΕΟ: ΛΟΓΟΤΥΠΟ FastSign. ΜΕ ΜΠΛΕ ΤΕΛΕΙΑ ---
+    logo_font_size = 22
+    logo_text = "FastSign"
+    # Υπολογίζουμε το πλάτος της λέξης FastSign για να κολλήσουμε την τελεία ακριβώς δίπλα
+    text_width = fitz.get_text_length(logo_text, fontname="hebo", fontsize=logo_font_size)
+    
+    # Γράφουμε το "FastSign" σε μαύρο Bold
+    page.insert_text(fitz.Point(50, 70), logo_text, fontsize=logo_font_size, fontname="hebo", color=(0, 0, 0))
+    
+    # Γράφουμε την τελεία "." σε Μπλε (#2563EB -> RGB: 37/255, 99/255, 235/255)
+    page.insert_text(fitz.Point(50 + text_width, 70), ".", fontsize=logo_font_size, fontname="hebo", color=(37/255, 99/255, 235/255))
+    
+    # Τίτλος Πιστοποιητικού
+    page.insert_text(fitz.Point(50, 100), "DIGITAL SIGNATURE AUDIT TRAIL", fontsize=13, fontname="hebo", color=(0.2, 0.2, 0.2))
+    page.draw_line(fitz.Point(50, 115), fitz.Point(545, 115), color=(0.8, 0.8, 0.8), width=1)
+
+    # Μεταδεδομένα (Metadata)
+    y = 150
+    details = [
+        ("Document Title:", document.title),
+        ("Document ID:", secure_token),
+        ("Signer Name:", signer_name),
+        ("Signer Email:", signer_email),
+        ("Signed At (Local):", signed_time_display),
+        ("IP Address:", client_ip),
+        ("Status:", "COMPLETED & LEGALLY BINDING")
+    ]
+    
+    for label, val in details:
+        page.insert_text(fitz.Point(50, y), label, fontsize=10, fontname="hebo", color=(0.3, 0.3, 0.3))
+        page.insert_text(fitz.Point(170, y), str(val), fontsize=10, fontname="helv", color=(0, 0, 0))
+        y += 25
+
+    page.draw_line(fitz.Point(50, y + 10), fitz.Point(545, y + 10), color=(0.8, 0.8, 0.8), width=1)
+    
+    # Εισαγωγή Εικόνας Υπογραφής
+    page.insert_text(fitz.Point(50, y + 40), "Digital Signature:", fontsize=11, fontname="hebo")
+    sig_rect = fitz.Rect(50, y + 55, 300, y + 155)
+    page.insert_image(sig_rect, filename=sig_img_path)
+    
+    # Νομική Δήλωση στο κάτω μέρος
+    page.insert_text(
+        fitz.Point(50, 780), 
+        "This document was electronically signed via FastSign in compliance with eIDAS & global regulations.", 
+        fontsize=8, fontname="helv", color=(0.5, 0.5, 0.5)
+    )
+
+    # 5. Αποθήκευση Υπογεγραμμένου PDF
+    signed_filename = f"signed_{secure_token}.pdf"
+    signed_filepath = os.path.join("uploads", signed_filename)
+    pdf_doc.save(signed_filepath)
+    pdf_doc.close()
+    
+    if os.path.exists(sig_img_path):
+        os.remove(sig_img_path)
+
+    # 6. Ενημέρωση Βάσης
+    document.status = "signed"
+    document.signed_file_url = signed_filepath
+    document.signer_email = signer_email
+    document.signed_at = datetime.now(timezone.utc)
+    db.commit()
+
+    download_url = f"http://localhost:8000/documents/view-signed/{secure_token}"
+
+    print(f"\n{'='*60}")
+    print(f"🎉 [DOCUMENT SIGNED SUCCESS]")
+    print(f"📍 Client IP: {client_ip}")
+    print(f"🕒 Signed Local Time: {signed_time_display}")
+    print(f"🔗 Download Link: {download_url}")
+    print(f"{'='*60}\n")
+
+    return {"message": "Document signed successfully!", "download_url": download_url}
+
+
+# 7. Endpoint για εμφάνιση/λήψη του ΥΠΟΓΕΓΡΑΜΜΕΝΟΥ PDF
+@router.get("/view-signed/{secure_token}")
+def view_signed_document(secure_token: str, db: Session = Depends(get_db)):
+    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+    if not document or not document.signed_file_url or not os.path.exists(document.signed_file_url):
+        raise HTTPException(status_code=404, detail="Signed document not found.")
+        
+    encoded_title = quote(f"Signed_{document.title}")
+    return FileResponse(
+        document.signed_file_url, 
+        media_type="application/pdf", 
+        headers={"Content-Disposition": f"inline; filename*=utf-8''{encoded_title}"}
+    )
+
+# Schema για το Rename
+class RenameDocumentRequest(BaseModel):
+    new_title: str
+
+# 1. Endpoint: Rename Agreement
+@router.put("/{secure_token}/rename")
+def rename_document(
+    secure_token: str, 
+    data: RenameDocumentRequest, 
+    db: Session = Depends(get_db), 
+    current_user = Depends(get_current_user)
+):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token, 
+        Document.owner_id == current_user.id
+    ).first()
+    
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+        
+    document.title = data.new_title.strip()
+    db.commit()
+    return {"message": "Document renamed successfully"}
+
+# 2. Endpoint: Delete Agreement
+@router.delete("/{secure_token}")
+def delete_document(
+    secure_token: str, 
+    db: Session = Depends(get_db), 
+    current_user = Depends(get_current_user)
+):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token, 
+        Document.owner_id == current_user.id
+    ).first()
+    
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+        
+    # Διαγραφή από τη Βάση (προαιρετικά θα μπορούσες να διαγράψεις και το αρχείο από το δίσκο με os.remove)
+    db.delete(document)
+    db.commit()
+    return {"message": "Document deleted successfully"}
