@@ -164,6 +164,20 @@
     </button>
 
     <script>
+
+    // Ανανεωσει σελιδας με το που γινει logout.
+    window.addEventListener('storage', function(event) {
+        if (event.key === 'fastsign_token' && !event.newValue) {
+            location.reload(); // ή updateAuthUI() αν έχεις τέτοια συνάρτηση
+        }
+    });
+
+    window.addEventListener('storage', function(event) {
+        if (event.key === 'fastsign_token' && event.newValue) {
+            location.reload();
+        }
+    });
+
     // ==========================================
     // 1. ΛΕΙΤΟΥΡΓΙΑ BACK-TO-TOP
     // ==========================================
@@ -186,8 +200,22 @@
     }
 
     // ==========================================
-    // 2. ΛΕΙΤΟΥΡΓΙΑ DYNAMIC UI (ΕΛΕΓΧΟΣ LOGIN)
+    // 2. ΛΕΙΤΟΥΡΓΙΑ DYNAMIC UI (ΕΛΕΓΧΟΣ LOGIN & ANTI-FLASH)
     // ==========================================
+    
+    // Η έξυπνη συνάρτηση δημιουργίας αρχικών
+    function getInitials(fullName) {
+        if (!fullName) return 'U';
+        const cleanName = fullName.replace(/[^a-zA-Zα-ωΑ-ΩάέήίόύώΆΈΉΊΌΎΏ\s]/g, '').trim();
+        if (!cleanName) return 'U';
+        const parts = cleanName.split(/\s+/);
+        if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+        const capitalLetters = cleanName.match(/[A-ZΆΈΉΊΌΎΏΑ-Ω]/g);
+        if (capitalLetters && capitalLetters.length >= 2) return (capitalLetters[0] + capitalLetters[1]).toUpperCase();
+        if (cleanName.length >= 2) return cleanName.substring(0, 2).toUpperCase();
+        return cleanName.toUpperCase() || 'U';
+    }
+
     // ==========================================
     // 2. ΛΕΙΤΟΥΡΓΙΑ DYNAMIC UI (ΕΛΕΓΧΟΣ LOGIN & ANTI-FLASH)
     // ==========================================
@@ -229,7 +257,8 @@
             if (response.ok) {
                 const user = await response.json();
                 
-                const initials = user.full_name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+                // Χρησιμοποιούμε πλέον την έξυπνη συνάρτηση!
+                const initials = getInitials(user.full_name);
                 const firstName = user.full_name.split(' ')[0];
 
                 // Φορτώνουμε το προσωπικό μήνυμα "Welcome back..."
@@ -255,8 +284,7 @@
                                     <p id="dropdown-email" class="text-xs text-[#5C5952] truncate mt-0.5">${user.email}</p>
                                 </div>
                                 <div class="py-1">
-                                    <a href="settings.html?tab=profile" class="block px-4 py-2 text-sm text-[#5C5952] hover:bg-gray-50 hover:text-black transition">Profile</a>
-                                    <a href="settings.html?tab=general" class="block px-4 py-2 text-sm text-[#5C5952] hover:bg-gray-50 hover:text-black transition">Settings</a>
+                                    <a href="settings.html" class="block px-4 py-2 text-sm text-[#5C5952] hover:bg-gray-50 hover:text-black transition">Settings</a>
                                 </div>
                                 <div class="border-t border-[#E8E4D9]"></div>
                                 <div class="py-1">
@@ -297,6 +325,12 @@
             console.error("Auth check failed:", error);
         }
     }
+
+    window.addEventListener('pageshow', function(event) {
+        if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
+            location.reload();
+        }
+    });
 
     document.addEventListener('DOMContentLoaded', checkAuthAndModifyUI);
     </script>

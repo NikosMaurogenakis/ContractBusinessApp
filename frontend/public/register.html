@@ -23,13 +23,12 @@
         <form id="registerForm" class="space-y-5">
             <div>
                 <label for="name" class="block text-sm font-semibold text-[#1A1A1A] mb-2">Full Name</label>
-                <input type="text" id="name" name="name" placeholder="John Doe" required maxlength="20" class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm">
+                <input type="text" id="name" name="name" autocomplete="name" placeholder="John Doe" required maxlength="20" class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm">
             </div>
 
             <div>
                 <label for="email" class="block text-sm font-semibold text-[#1A1A1A] mb-2">Work Email</label>
-                <input type="email" id="email" name="email" placeholder="you@company.com" required
-                    class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm">
+                <input type="email" id="email" name="email" autocomplete="username" placeholder="you@company.com" required class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm">
                 
                 <!-- Inline Error Message (Κρυμμένο από προεπιλογή) -->
                 <p id="email-error" class="hidden mt-2 text-sm text-red-600 font-medium flex items-center">
@@ -43,8 +42,7 @@
             <div>
                 <label for="password" class="block text-sm font-semibold text-[#1A1A1A] mb-2">Password</label>
                 <div class="relative">
-                    <input type="password" id="password" name="password" placeholder="••••••••" required
-                        class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm pr-12">
+                    <input type="password" id="password" name="password" autocomplete="new-password" placeholder="••••••••" required class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm pr-12">
                     
                     <!-- Toggle Password Visibility Button -->
                     <button type="button" id="togglePassword" class="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-black transition focus:outline-none" aria-label="Toggle password visibility">

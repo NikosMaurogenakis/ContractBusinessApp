@@ -1,18 +1,16 @@
-import os
-import uuid
-import shutil
 from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
 from app.database import get_db
 from app.models import Document, User
-from app.main import get_current_user
+from app.main import get_current_user, subscribers, notify_user, SECRET_KEY, ALGORITHM
 from urllib.parse import quote
 from pydantic import BaseModel, EmailStr
 from typing import Optional
-import fitz
+import fitz, asyncio, json, os, uuid, shutil
 from PIL import Image, ImageDraw
+from jose import jwt, JWTError
 
 # Schema για την αποστολή του email παραλήπτη
 class AssignSignerRequest(BaseModel):
@@ -65,10 +63,11 @@ async def upload_document(
     db.add(new_document)
     db.commit()
     db.refresh(new_document)
+    await notify_user(current_user.id, {"type": "updated"})
 
     # Επιστρέφουμε τα δεδομένα στο Frontend για να δείξει το "File Ready!" και το Link
     return {
-        "message": "Το έγγραφο ανέβηκε επιτυχώς!",
+        "message": "The document was uploaded successfully.",
         "document_id": new_document.id,
         "secure_token": new_document.secure_token,
         "title": new_document.title,
@@ -91,6 +90,32 @@ def get_recent_documents(
         .all()
     )
     return recent_docs
+
+@router.get("/stream")
+async def stream_documents(token: str, db: Session = Depends(get_db)):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        email = payload.get("sub")
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    user = db.query(User).filter(User.email == email).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+
+    queue = asyncio.Queue()
+    subscribers.setdefault(user.id, []).append(queue)
+
+    async def event_generator():
+        try:
+            while True:
+                data = await queue.get()
+                yield f"data: {json.dumps(data)}\n\n"
+        except asyncio.CancelledError:
+            subscribers[user.id].remove(queue)
+            raise
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 @router.get("/all")
 def get_all_documents(
@@ -220,7 +245,7 @@ def vectors_to_image(paths, width=600, height=200):
 
 # Endpoint για την ολοκλήρωση της υπογραφής (Burn & Audit Trail)
 @router.post("/sign/{secure_token}")
-def sign_document(
+async def sign_document(
     secure_token: str, 
     data: SignDocumentRequest, 
     request: Request,
@@ -324,6 +349,7 @@ def sign_document(
     document.signer_email = signer_email
     document.signed_at = datetime.now(timezone.utc)
     db.commit()
+    await notify_user(document.owner_id, {"type": "updated"})
 
     download_url = f"http://localhost:8000/documents/view-signed/{secure_token}"
 
@@ -350,8 +376,6 @@ def view_signed_document(secure_token: str, db: Session = Depends(get_db)):
         media_type="application/pdf", 
         headers={"Content-Disposition": f"inline; filename*=utf-8''{encoded_title}"}
     )
-
-from typing import Optional
 
 @router.get("/{secure_token}/status")
 def get_document_status(secure_token: str, email: Optional[str] = None, magic: Optional[str] = None, db: Session = Depends(get_db)):
@@ -387,7 +411,7 @@ class RenameDocumentRequest(BaseModel):
 
 # 1. Endpoint: Rename Agreement
 @router.put("/{secure_token}/rename")
-def rename_document(
+async def rename_document(
     secure_token: str, 
     data: RenameDocumentRequest, 
     db: Session = Depends(get_db), 
@@ -403,11 +427,12 @@ def rename_document(
         
     document.title = data.new_title.strip()
     db.commit()
+    await notify_user(current_user.id, {"type": "updated"})
     return {"message": "Document renamed successfully"}
 
 # 2. Endpoint: Delete Agreement
 @router.delete("/{secure_token}")
-def delete_document(
+async def delete_document(
     secure_token: str, 
     db: Session = Depends(get_db), 
     current_user = Depends(get_current_user)
@@ -423,4 +448,5 @@ def delete_document(
     # Διαγραφή από τη Βάση (προαιρετικά θα μπορούσες να διαγράψεις και το αρχείο από το δίσκο με os.remove)
     db.delete(document)
     db.commit()
+    await notify_user(current_user.id, {"type": "updated"})
     return {"message": "Document deleted successfully"}

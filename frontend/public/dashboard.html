@@ -59,12 +59,9 @@
                         <p id="dropdown-email" class="text-xs text-[#5C5952] truncate mt-0.5"></p>
                     </div>
 
-                    <!-- Επιλογές Μενού -->
+                    <!-- ΜΟΝΑΔΙΚΗ Επιλογή Μενού: Settings -->
                     <div class="py-1">
-                        <a href="settings.html?tab=profile" class="block px-4 py-2 text-sm text-[#5C5952] hover:bg-gray-50 hover:text-black transition">
-                            Profile
-                        </a>
-                        <a href="settings.html?tab=general" class="block px-4 py-2 text-sm text-[#5C5952] hover:bg-gray-50 hover:text-black transition">
+                        <a href="settings.html" class="block px-4 py-2 text-sm text-[#5C5952] hover:bg-gray-50 hover:text-black transition">
                             Settings
                         </a>
                     </div>
@@ -252,6 +249,18 @@
     </div>
 
     <script>
+
+    if (!localStorage.getItem('fastsign_token')) {
+        window.location.replace('login.html');
+        throw new Error("No token found. Stopping script execution."); // Σταματάει όλη την υπόλοιπη JS!
+    }
+
+    // --- ΑΥΤΟΜΑΤΟΣ ΣΥΓΧΡΟΝΙΣΜΟΣ LOGOUT ΣΕ ΟΛΑ ΤΑ TABS ---
+    window.addEventListener('storage', function(event) {
+        if (event.key === 'fastsign_token' && !event.newValue) {
+            window.location.replace('login.html');
+        }
+    });
 
     // Συνάρτηση για αντιγραφή στο πρόχειρο (Clipboard)
     window.copyToClipboard = function(text, btnElement) {
@@ -701,7 +710,7 @@
 
         } catch (error) {
             console.error("Upload error:", error);
-            showToast("There was a problem with the backend. Check the console (F12).", "error");
+            showToast("There was a problem loading the data. Try refreshing the page.", "error");
         } finally {
             generateBtn.textContent = originalText;
             generateBtn.disabled = false;
@@ -814,7 +823,7 @@
 
         } catch (error) {
             console.error(error);
-            listContainer.innerHTML = `<div class="p-6 text-center text-red-500 font-medium">Σφάλμα κατά τη φόρτωση δεδομένων.</div>`;
+            listContainer.innerHTML = `<div class="p-6 text-center text-red-500 font-medium">Error loading data. Try refreshing the page.</div>`;
         }
     }
 
@@ -918,69 +927,59 @@
 
         // Ανανέωση της λίστας όταν επιστρέφεις με το βελάκι Back του browser
         window.addEventListener('pageshow', function(event) {
-            // Αν η σελίδα φορτώθηκε από την cache (Back/Forward κουμπιά)
             if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
-                loadRecentAgreements(); // (ή loadAllAgreements αν είσαι στο all-documents.html)
+                if (!localStorage.getItem('fastsign_token')) {
+                    window.location.replace('login.html');
+                    return;
+                }
+                loadRecentAgreements();
             }
         });
 
     // 3. Καλούμε τη συνάρτηση αμέσως μόλις φορτώσει η σελίδα!
     loadRecentAgreements();
 
-    // --- 🔄 ΑΥΤΟΜΑΤΗ ΑΝΑΝΕΩΣΗ ΣΕ ΠΡΑΓΜΑΤΙΚΟ ΧΡΟΝΟ (LIVE POLLING) ---
-        setInterval(async () => {
-            // Αν ο browser είναι ελαχιστοποιημένος/σε άλλη καρτέλα, δεν σπαταλάμε πόρους
-            if (document.hidden) return; 
+    let sseSource = null;
+        const token = localStorage.getItem('fastsign_token');
 
-            const token = localStorage.getItem('fastsign_token');
-            if (!token) return;
-
-            // Εντοπίζουμε αυτόματα αν είμαστε στο Dashboard ή στο All Agreements
-            const isDashboard = document.getElementById('agreements-list') !== null;
-            const listContainer = document.getElementById(isDashboard ? 'agreements-list' : 'all-agreements-list');
-            
-            if (!listContainer) return;
-
-            try {
-                // Επιλέγουμε το σωστό URL ανάλογα τη σελίδα
-                let url = "";
-                if (isDashboard) {
-                    url = "http://localhost:8000/documents/recent";
-                } else {
-                    const skip = (typeof currentPage !== 'undefined' ? currentPage - 1 : 0) * (typeof limitPerPage !== 'undefined' ? limitPerPage : 6);
-                    const query = typeof searchQuery !== 'undefined' ? searchQuery : "";
-                    url = `http://localhost:8000/documents/all?skip=${skip}&limit=${limitPerPage}&search=${encodeURIComponent(query)}`;
-                }
-
-                const response = await fetch(url, {
-                    method: 'GET',
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-
-                if (response.ok) {
-                    const data = await response.json();
-                    
-                    // Στο Dashboard τα δεδομένα είναι απευθείας πίνακας, στο All Agreements είναι μέσα στο .items
-                    const documents = isDashboard ? data : data.items;
-                    
-                    if (documents && Array.isArray(documents) && documents.length > 0) {
-                        let newHtml = "";
-                        documents.forEach(doc => {
-                            // Χρησιμοποιούμε τη σωστή συνάρτηση δημιουργίας HTML
-                            newHtml += isDashboard ? generateAgreementHTML(doc) : generateAgreementRow(doc);
-                        });
-                        
-                        // Ενημερώνουμε την οθόνη ΜΟΝΟ αν υπήρξε κάποια αλλαγή (π.χ. Pending -> Signed)
-                        // Αυτό αποτρέπει το "τρεμόπαιγμα" της οθόνης!
-                        if (listContainer.innerHTML.trim() !== newHtml.trim()) {
-                            listContainer.innerHTML = newHtml;
-                        }
-                    }
-                }
-            } catch (error) {
-                // Σιωπηλό fail αν κοπεί το ίντερνετ στιγμιαία
+        function startSSE() {
+            if (token && !sseSource) {
+                sseSource = new EventSource(`http://localhost:8000/documents/stream?token=${token}`);
+                sseSource.onmessage = () => {
+                    // Ενημερώνει τη λίστα όποια συνάρτηση κι αν υπάρχει στο τρέχον αρχείο
+                    if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
+                    if (typeof loadAllAgreements === 'function') loadAllAgreements();
+                };
             }
-        }, 4000); // Εκτελείται κάθε 4 δευτερόλεπτα
+        }
+
+        function stopSSE() {
+            if (sseSource) {
+                sseSource.close();
+                sseSource = null;
+            }
+        }
+
+        // 1. Ξεκινάμε τη σύνδεση αμέσως
+        startSSE();
+
+        // 2. Έξυπνη διαχείριση: Ακούμε πότε ο χρήστης αλλάζει Tab
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) {
+                // Αν αλλάξει Tab, κλείνουμε το SSE για εξοικονόμηση πόρων
+                stopSSE();
+            } else {
+                // Όταν επιστρέψει, ξανασυνδεόμαστε ΚΑΙ κάνουμε ένα manual refresh για σιγουριά!
+                startSSE();
+                if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
+                if (typeof loadAllAgreements === 'function') loadAllAgreements();
+            }
+        });
+
+        // 3. Η Λύση για το Ghosting: Σκοτώνουμε τη σύνδεση ΠΡΙΝ το Refresh
+        window.addEventListener("beforeunload", () => {
+            stopSSE();
+        });
     </script>
 </body>
 </html>

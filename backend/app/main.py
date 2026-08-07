@@ -11,13 +11,20 @@ from app.database import engine, SessionLocal
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from passlib.context import CryptContext
-from jose import jwt, JWTError
+from jose import jwt, JWTError, ExpiredSignatureError
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
-import os
+import os, re
+import asyncio, json
+
+subscribers: dict[int, list[asyncio.Queue]] = {}
+
+async def notify_user(user_id: int, payload: dict):
+    for queue in subscribers.get(user_id, []):
+        await queue.put(payload)
 
 # ... 
 app = FastAPI(title="FastSign API")
@@ -29,7 +36,6 @@ os.makedirs("uploads", exist_ok=True)
 app.mount("/files", StaticFiles(directory="uploads"), name="uploads")
 
 limiter = Limiter(key_func=get_remote_address)
-app = FastAPI(title="FastSign API")
 
 app.add_middleware(
     CORSMiddleware,
@@ -160,14 +166,15 @@ def login(user_credentials: schemas.UserLogin, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.email == user_credentials.email).first()
     
     # 2. Ελέγχουμε αν υπάρχει και αν ο κωδικός είναι σωστός
-    # (Προσοχή: Υποθέτω ότι έχεις μια συνάρτηση verify_password(plain, hashed) στο utils σου)
     if not user or not verify_password(user_credentials.password, user.hashed_password):
-        raise HTTPException(status_code=401, detail="Invalid email or password")
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
         
-    # 3. Δημιουργούμε το Token (ΧΩΡΙΣ expires_delta, άρα θα πάρει τις 7 ημέρες από default!)
+    if not user.is_verified:
+        raise HTTPException(status_code=403, detail="Please verify your email to log in. Check your inbox.")
+        
+    # 4. Δημιουργούμε το Token
     access_token = create_access_token(data={"sub": user.email})
     
-    # 4. Επιστρέφουμε το Token ΚΑΙ το full_name (για το Optimistic UI του Dashboard)
     return {
         "access_token": access_token,
         "token_type": "bearer",
@@ -177,14 +184,21 @@ def login(user_credentials: schemas.UserLogin, db: Session = Depends(get_db)):
 # --- ENDPOINT: ΠΟΙΟΣ ΕΙΜΑΙ; ---
 @app.get("/api/auth/me")
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
     try:
         # Αποκρυπτογραφούμε το εισιτήριο
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
         if email is None:
             raise HTTPException(status_code=401, detail="Invalid token")
-    except jwt.PyJWTError:
-        raise HTTPException(status_code=401, detail="Invalid token")
+    except JWTError:
+        raise credentials_exception
         
     # Βρίσκουμε τον χρήστη στη βάση
     user = db.query(models.User).filter(models.User.email == email).first()
@@ -201,6 +215,17 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
 from app import documents
 app.include_router(documents.router)
 
+@app.put("/api/auth/name")
+def update_profile(
+    data: schemas.ProfileUpdateRequest, 
+    db: Session = Depends(get_db), 
+    current_user: models.User = Depends(get_current_user)
+):
+    current_user.full_name = data.full_name
+    db.commit()
+    
+    return {"message": "Profile updated successfully", "full_name": current_user.full_name}
+
 @app.get("/api/auth/verify")
 def verify_email(token: str, db: Session = Depends(get_db)):
     FRONTEND_URL = "http://localhost:8080"
@@ -208,19 +233,38 @@ def verify_email(token: str, db: Session = Depends(get_db)):
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
-        if email is None:
-            return RedirectResponse(url=f"{FRONTEND_URL}/email_error.html")
+        
+    except ExpiredSignatureError:
+        # Το token έληξε! Ας δούμε όμως ποιανού ήταν, παρακάμπτοντας τον έλεγχο λήξης
+        try:
+            payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"verify_exp": False})
+            email = payload.get("sub")
+            user = db.query(models.User).filter(models.User.email == email).first()
+            # Αν ο χρήστης είναι ΗΔΗ verified, τον στέλνουμε στο login με ειδικό μήνυμα!
+            if user and user.is_verified:
+                return RedirectResponse(url=f"{FRONTEND_URL}/login.html?already_verified=true")
+        except JWTError:
+            pass
+            
+        # Αν δεν ήταν verified και απλά έληξε, πάει στο error page
+        return RedirectResponse(url=f"{FRONTEND_URL}/email_error.html")
+        
     except JWTError:
-        # Αν το token έληξε, τον στέλνουμε στη σελίδα σφάλματος HTML!
         return RedirectResponse(url=f"{FRONTEND_URL}/email_error.html")
     
+    if email is None:
+        return RedirectResponse(url=f"{FRONTEND_URL}/email_error.html")
+        
     user = db.query(models.User).filter(models.User.email == email).first()
     if not user:
         return RedirectResponse(url=f"{FRONTEND_URL}/email_error.html")
     
-    if not user.is_verified:
-        user.is_verified = True
-        db.commit()
+    if user.is_verified:
+        return RedirectResponse(url=f"{FRONTEND_URL}/login.html?already_verified=true")
+    
+    # Διαφορετικά, τον κάνουμε Verify τώρα!
+    user.is_verified = True
+    db.commit()
     
     return RedirectResponse(url=f"{FRONTEND_URL}/email_success.html")
 
@@ -263,6 +307,38 @@ def forgot_password(request: Request, body: schemas.ForgotPasswordRequest, db: S
     print(f"------------------\n", flush=True)
     
     return {"message": "If an account exists, a reset link has been sent."}
+
+@app.put("/api/auth/password")
+def update_password(
+    data: schemas.PasswordUpdateRequest, 
+    db: Session = Depends(get_db), 
+    current_user: models.User = Depends(get_current_user)
+):
+    # Α. Έλεγχος αν ο παλιός κωδικός είναι σωστός
+    if not pwd_context.verify(data.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=400, detail="Incorrect current password")
+    
+    # Β. ΝΕΟ: Έλεγχος αν ο νέος κωδικός είναι ίδιος με τον παλιό
+    if data.current_password == data.new_password:
+        raise HTTPException(status_code=400, detail="New password cannot be the same as the current password")
+    
+    # Γ. Αυστηρός έλεγχος του νέου κωδικού (Backend Validation)
+    new_pwd = data.new_password
+    
+    if len(new_pwd) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters long")
+    if not re.search(r"[A-ZΆΈΉΊΌΎΏΑ-Ω]", new_pwd):
+        raise HTTPException(status_code=400, detail="Password must contain at least one uppercase letter")
+    if not re.search(r"[0-9]", new_pwd):
+        raise HTTPException(status_code=400, detail="Password must contain at least one number")
+    if not re.search(r"[^A-Za-z0-9Ά-Ωά-ωάέήίόύώΆΈΉΊΌΎΏ]", new_pwd):
+        raise HTTPException(status_code=400, detail="Password must contain at least one special character")
+
+    # Δ. Αποθήκευση του νέου κωδικού
+    current_user.hashed_password = pwd_context.hash(new_pwd)
+    db.commit()
+    
+    return {"message": "Password updated successfully"}
 
 @app.post("/api/auth/reset-password")
 def reset_password(request: schemas.ResetPasswordRequest, db: Session = Depends(get_db)):
@@ -326,3 +402,18 @@ def resend_verification(request: schemas.ResendVerificationRequest, db: Session 
     
     # Επιστρέφουμε πάντα επιτυχία για λόγους ασφαλείας
     return {"message": "If an unverified account exists, a new verification link has been sent."}
+
+@app.delete("/api/auth/account")
+def delete_user_account(
+    db: Session = Depends(get_db), 
+    current_user: models.User = Depends(get_current_user)
+):
+    # 1. Διαγραφή όλων των εγγράφων του χρήστη βάσει του owner_id
+    # (Σημείωση: Αν στο models.py έχεις ονομάσει τη στήλη 'user_id' αντί για 'owner_id', άλλαξέ το αντίστοιχα παρακάτω)
+    db.query(models.Document).filter(models.Document.owner_id == current_user.id).delete()
+    
+    # 2. Διαγραφή του ίδιου του λογαριασμού
+    db.delete(current_user)
+    db.commit()
+    
+    return {"message": "Account and all associated documents deleted successfully"}

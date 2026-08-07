@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Account Settings | FastSign.</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        
+        /* Custom Toggle Switch Style */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #000;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #000;
+        }
+    </style>
+</head>
+<body class="bg-[#F5F2EB] text-gray-900 antialiased selection:bg-black selection:text-white min-h-screen flex flex-col">
+
+    <!-- Header (Ίδιο με Dashboard) -->
+    <header class="bg-white border-b border-[#E8E4D9] sticky top-0 z-10">
+        <div class="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
+            <a href="index.html" class="font-extrabold text-xl tracking-tight text-[#1A1A1A] hover:opacity-80 transition">
+                FastSign<span class="text-blue-600">.</span>
+            </a>
+            <div class="relative inline-block text-left">
+                <button id="avatar-btn" class="flex items-center justify-center w-10 h-10 rounded-full bg-black text-[#F5F2EB] font-bold text-sm focus:outline-none hover:ring-2 hover:ring-offset-2 hover:ring-black transition shadow-sm"></button>
+                <div id="avatar-dropdown" class="hidden origin-top-right absolute right-0 mt-2 w-56 rounded-2xl shadow-lg bg-white border border-[#E8E4D9] ring-1 ring-black ring-opacity-5 focus:outline-none z-50 overflow-hidden transform transition-all">
+                    <div class="px-4 py-3 bg-gray-50 border-b border-[#E8E4D9]">
+                        <p id="dropdown-name" class="text-sm font-semibold text-[#1A1A1A] truncate"></p>
+                        <p id="dropdown-email" class="text-xs text-[#5C5952] truncate mt-0.5"></p>
+                    </div>
+                    <div class="py-1">
+                        <a href="settings.html" class="block px-4 py-2 text-sm text-[#5C5952] bg-gray-50 text-black transition">Settings</a>
+                    </div>
+                    <div class="border-t border-[#E8E4D9]"></div>
+                    <div class="py-1">
+                        <button id="logout-btn" class="w-full text-left block px-4 py-2 text-sm text-red-600 hover:bg-red-50 font-medium transition">Log out</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-3xl mx-auto px-6 py-12 w-full">
+        
+        <div class="mb-10">
+            <a href="dashboard.html" class="inline-flex items-center text-sm font-medium text-gray-500 hover:text-black transition-colors mb-4">
+                <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                Back to Dashboard
+            </a>
+            <h1 class="text-3xl font-extrabold text-[#1A1A1A] tracking-tight">Account Settings</h1>
+            <p class="text-[#5C5952] text-sm mt-1">Manage your profile, security, and subscription.</p>
+        </div>
+
+        <div class="space-y-8">
+
+            <!-- ΚΑΡΤΑ 1: PROFILE (Υποχρεωτικό) -->
+            <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm">
+                <h2 class="text-xl font-bold text-gray-900 mb-1">Profile Information</h2>
+                <p class="text-sm text-gray-500 mb-6">Update your personal details here.</p>
+                <form id="profile-form" class="space-y-5">
+                    <div>
+                        <label class="block text-sm font-bold text-gray-900 mb-2">Full Name</label>
+                        <input type="text" id="profile-name" autocomplete="name" maxlength="20" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-black outline-none transition font-medium">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-gray-900 mb-2">Work Email</label>
+                        <div class="relative">
+                            <input type="email" id="profile-email" disabled class="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 text-gray-500 cursor-not-allowed pr-10 font-medium font-mono text-sm">
+                            <!-- Λουκετάκι -->
+                            <div class="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
+                                <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                            </div>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-2 font-medium">Email cannot be changed directly for security reasons.</p>
+                    </div>
+                    <div class="pt-2">
+                        <button type="submit" class="bg-black text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-gray-800 transition shadow-sm">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- ΚΑΡΤΑ 2: SECURITY (Υποχρεωτικό) -->
+            <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm">
+                <h2 class="text-xl font-bold text-gray-900 mb-1">Security</h2>
+                <p class="text-sm text-gray-500 mb-6">Ensure your account is using a strong password.</p>
+                <form id="password-form" class="space-y-5">
+                    <div>
+                        <label class="block text-sm font-bold text-gray-900 mb-2">Current Password</label>
+                        <input type="password" id="current-password" autocomplete="current-password" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-black outline-none transition">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-bold text-gray-900 mb-2">New Password</label>
+                        <div class="relative">
+                            <input type="password" id="new-password" autocomplete="new-password" placeholder="••••••••" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-black outline-none transition pr-12">
+                            
+                            <!-- Toggle Password Visibility Button -->
+                            <button type="button" id="togglePassword" class="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-black transition focus:outline-none" aria-label="Toggle password visibility">
+                                <svg id="eyeIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <!-- Password Rules -->
+                        <div class="mt-4 space-y-2 text-xs font-medium">
+                            <p id="rule-length" class="flex items-center text-gray-400 transition-colors duration-200">
+                                <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle></svg>
+                                At least 8 characters
+                            </p>
+                            <p id="rule-upper" class="flex items-center text-gray-400 transition-colors duration-200">
+                                <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle></svg>
+                                One uppercase letter
+                            </p>
+                            <p id="rule-number" class="flex items-center text-gray-400 transition-colors duration-200">
+                                <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle></svg>
+                                One number
+                            </p>
+                            <p id="rule-special" class="flex items-center text-gray-400 transition-colors duration-200">
+                                <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle></svg>
+                                One special character (!@#...)
+                            </p>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-bold text-gray-900 mb-2">Confirm New Password</label>
+                        <input type="password" id="confirm-password" autocomplete="new-password" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-black outline-none transition">
+                    </div>
+                    <div class="pt-2">
+                        <button type="submit" class="bg-black text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-gray-800 transition shadow-sm">Update Password</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- ΚΑΡΤΑ 3: NOTIFICATIONS (Προαιρετικό - Smart Add-on) -->
+            <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                <div>
+                    <h2 class="text-xl font-bold text-gray-900 mb-1">Email Notifications</h2>
+                    <p class="text-sm text-gray-500">Get notified instantly when a client views or signs an agreement.</p>
+                </div>
+                <!-- Toggle Button -->
+                <div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in flex-shrink-0">
+                    <input type="checkbox" name="toggle" id="notification-toggle" checked class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer transition-all duration-300 z-10"/>
+                    <label for="notification-toggle" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer transition-colors duration-300"></label>
+                </div>
+            </div>
+
+            <!-- ΚΑΡΤΑ 4: BILLING & SUBSCRIPTION (Προαιρετικό - Smart Add-on) -->
+            <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm">
+                <h2 class="text-xl font-bold text-gray-900 mb-1">Subscription & Billing</h2>
+                <p class="text-sm text-gray-500 mb-6">Manage your plan and payment methods.</p>
+                
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between p-5 bg-gray-50 border border-gray-200 rounded-2xl gap-4">
+                    <div>
+                        <p class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">Current Plan</p>
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 bg-green-500 rounded-full"></span>
+                            <p class="text-lg font-extrabold text-gray-900">7-Day Free Trial</p>
+                        </div>
+                    </div>
+                    <button type="button" class="px-5 py-2.5 bg-white border border-gray-300 text-sm font-bold text-gray-700 rounded-xl shadow-sm hover:bg-gray-100 transition flex items-center justify-center gap-2">
+                        Manage Billing
+                        <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- DANGER ZONE (Διαγραφή Λογαριασμού) -->
+            <div class="bg-red-50 rounded-3xl border border-red-100 p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+                <div>
+                    <h2 class="text-lg font-bold text-red-900 mb-1">Delete Account</h2>
+                    <p class="text-sm text-red-700 font-medium">Permanently delete your account and all documents. This action cannot be undone.</p>
+                </div>
+                <button type="button" onclick="openDeleteAccountModal()" class="px-6 py-3 bg-red-600 text-white text-sm font-bold rounded-xl hover:bg-red-700 transition shadow-sm whitespace-nowrap flex-shrink-0">
+                    Delete Account
+                </button>
+            </div>
+
+        </div>
+
+        <!-- DANGER ZONE MODAL -->
+        <div id="delete-account-modal" class="fixed inset-0 z-[70] hidden flex items-center justify-center bg-black/40 backdrop-blur-sm transition-opacity">
+            <div class="bg-white rounded-3xl p-6 md:p-8 w-[90%] max-w-md shadow-2xl transform scale-100 transition-transform">
+                <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mb-4">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                </div>
+                <h3 class="text-xl font-bold text-gray-900 mb-2">Delete Entire Account?</h3>
+                <p class="text-sm text-gray-500 mb-6">This action is permanent. Your account and all your uploaded documents will be deleted immediately. You cannot undo this.</p>
+                <div class="flex justify-end gap-3">
+                    <button onclick="closeDeleteAccountModal()" class="px-5 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors">Cancel</button>
+                    <button id="confirm-delete-account-btn" class="px-5 py-2.5 bg-red-600 text-white text-sm font-bold rounded-xl hover:bg-red-700 transition-colors">Yes, Delete My Account</button>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- UI & Auth Logic -->
+    <script>
+        // 1. ΑΥΣΤΗΡΟΣ ΦΡΟΥΡΟΣ ΑΣΦΑΛΕΙΑΣ (Route Guard)
+        if (!localStorage.getItem('fastsign_token')) {
+            window.location.replace('login.html');
+            throw new Error("No token found. Stopping script execution.");
+        }
+
+        // --- ΑΥΤΟΜΑΤΟΣ ΣΥΓΧΡΟΝΙΣΜΟΣ LOGOUT ΣΕ ΟΛΑ ΤΑ TABS ---
+        window.addEventListener('storage', function(event) {
+            if (event.key === 'fastsign_token' && !event.newValue) {
+                window.location.replace('login.html');
+            }
+        });
+
+        // Συνάρτηση για εμφάνιση Toasts (Μηνυμάτων Επιτυχίας/Σφάλματος)
+        function showToast(message, type = "success") {
+            const toast = document.createElement("div");
+            const bgColor = type === "error" ? "bg-red-500" : "bg-green-600";
+            const icon = type === "error" 
+                ? `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`
+                : `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>`;
+            
+            toast.className = `fixed bottom-5 left-1/2 transform -translate-x-1/2 ${bgColor} text-white px-6 py-3.5 rounded-xl shadow-2xl transition-all duration-300 translate-y-[200%] opacity-0 z-50 flex items-center gap-3`;
+            toast.innerHTML = `${icon} <span class="font-bold text-sm tracking-wide">${message}</span>`;
+            
+            document.body.appendChild(toast);
+
+            setTimeout(() => toast.classList.remove("translate-y-[200%]", "opacity-0"), 10);
+            setTimeout(() => {
+                toast.classList.add("translate-y-[200%]", "opacity-0");
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // Συνάρτηση για υπολογισμό αρχικών
+        function getInitials(fullName) {
+            if (!fullName) return 'U';
+            const cleanName = fullName.replace(/[^a-zA-Zα-ωΑ-ΩάέήίόύώΆΈΉΊΌΎΏ\s]/g, '').trim();
+            if (!cleanName) return 'U';
+            const parts = cleanName.split(/\s+/);
+            if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+            const capitalLetters = cleanName.match(/[A-ZΆΈΉΊΌΎΏΑ-Ω]/g);
+            if (capitalLetters && capitalLetters.length >= 2) return (capitalLetters[0] + capitalLetters[1]).toUpperCase();
+            if (cleanName.length >= 2) return cleanName.substring(0, 2).toUpperCase();
+            return cleanName.toUpperCase() || 'U';
+        }
+
+        // Ενημέρωση UI (Dropdown & Settings Form)
+        function updateUI(userData) {
+            document.getElementById('avatar-btn').textContent = getInitials(userData.full_name);
+            document.getElementById('dropdown-name').textContent = userData.full_name;
+            
+            // Γεμίζουμε τα πεδία της φόρμας
+            document.getElementById('profile-name').value = userData.full_name;
+            if (userData.email) {
+                document.getElementById('dropdown-email').textContent = userData.email;
+                document.getElementById('profile-email').value = userData.email;
+            }
+        }
+
+        // Fetch User Data
+        async function verifyUser() {
+            const token = localStorage.getItem('fastsign_token');
+            const cachedName = localStorage.getItem('fastsign_user_name');
+            if (cachedName) updateUI({ full_name: cachedName, email: "Loading..." });
+
+            try {
+                const response = await fetch('http://localhost:8000/api/auth/me', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    updateUI(data);
+                    localStorage.setItem('fastsign_user_name', data.full_name);
+                } else {
+                    localStorage.clear();
+                    window.location.replace('login.html');
+                }
+            } catch (e) { 
+                console.error(e); 
+            }
+        }
+
+        // --- 1. ΥΠΟΒΟΛΗ ΑΛΛΑΓΗΣ ΟΝΟΜΑΤΟΣ ---
+        document.getElementById('profile-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const newName = document.getElementById('profile-name').value.trim();
+            const btn = e.target.querySelector('button');
+            const originalText = btn.textContent;
+            
+            btn.textContent = "Saving...";
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('http://localhost:8000/api/auth/name', {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${localStorage.getItem('fastsign_token')}`
+                    },
+                    body: JSON.stringify({ full_name: newName })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    
+                    // Ανανεώνουμε το LocalStorage
+                    localStorage.setItem('fastsign_user_name', data.full_name);
+                    
+                    // Ανανεώνουμε το UI άμεσα (Κυκλάκι & Dropdown)
+                    updateUI({ full_name: data.full_name, email: document.getElementById('profile-email').value });
+                    
+                    showToast("Profile updated successfully!", "success");
+                } else {
+                    const errorData = await response.json();
+                    showToast(errorData.detail || "Failed to update profile.", "error");
+                }
+            } catch (error) {
+                showToast("Network error. Please try again.", "error");
+            } finally {
+                btn.textContent = originalText;
+                btn.disabled = false;
+            }
+        });
+
+        // --- 2. ΛΟΓΙΚΗ ΓΙΑ ΤΟΝ ΝΕΟ ΚΩΔΙΚΟ (Rules & Visibility) ---
+        const newPasswordInput = document.getElementById('new-password');
+        const togglePasswordBtn = document.getElementById('togglePassword');
+        const eyeIcon = document.getElementById('eyeIcon');
+
+        // Toggle Password Visibility
+        togglePasswordBtn.addEventListener('click', () => {
+            if (newPasswordInput.type === 'password') {
+                newPasswordInput.type = 'text';
+                eyeIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path>`;
+            } else {
+                newPasswordInput.type = 'password';
+                eyeIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>`;
+            }
+        });
+
+        // Validation Rules
+        const rules = {
+            length: { regex: /.{8,}/, element: document.getElementById('rule-length') },
+            upper: { regex: /[A-ZΆΈΉΊΌΎΏΑ-Ω]/, element: document.getElementById('rule-upper') },
+            number: { regex: /[0-9]/, element: document.getElementById('rule-number') },
+            special: { regex: /[^A-Za-z0-9Ά-Ωά-ωάέήίόύώΆΈΉΊΌΎΏ]/, element: document.getElementById('rule-special') }
+        };
+
+        function updateRuleUI(element, isValid) {
+            const svg = element.querySelector('svg');
+            if (isValid) {
+                element.classList.remove('text-gray-400');
+                element.classList.add('text-green-600');
+                svg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>`;
+                svg.setAttribute('fill', 'none');
+                svg.setAttribute('stroke', 'currentColor');
+            } else {
+                element.classList.remove('text-green-600');
+                element.classList.add('text-gray-400');
+                svg.innerHTML = `<circle cx="12" cy="12" r="4"></circle>`;
+                svg.setAttribute('fill', 'currentColor');
+                svg.removeAttribute('stroke');
+            }
+        }
+
+        newPasswordInput.addEventListener('input', (e) => {
+            const val = e.target.value;
+            Object.keys(rules).forEach(key => {
+                const isValid = rules[key].regex.test(val);
+                updateRuleUI(rules[key].element, isValid);
+            });
+        });
+
+        // --- 3. ΥΠΟΒΟΛΗ ΑΛΛΑΓΗΣ ΚΩΔΙΚΟΥ ---
+        document.getElementById('password-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const currentPassword = document.getElementById('current-password').value;
+            const newPassword = newPasswordInput.value;
+            const confirmPassword = document.getElementById('confirm-password').value;
+            
+            // Frontend Validation 1: Μη ταύτιση κωδικών
+            if (newPassword !== confirmPassword) {
+                showToast("New passwords do not match!", "error");
+                return;
+            }
+
+            // Frontend Validation 2: Ίδιος με τον παλιό
+            if (currentPassword === newPassword) {
+                showToast("New password cannot be the same as the current one!", "error");
+                return;
+            }
+
+            // Frontend Validation 3: Δεν πληροί τους κανόνες
+            const allValid = Object.values(rules).every(rule => rule.regex.test(newPassword));
+            if (!allValid) {
+                showToast("Please ensure all password rules are met.", "error");
+                return;
+            }
+
+            const btn = e.target.querySelector('button');
+            const originalText = btn.textContent;
+            btn.textContent = "Updating...";
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('http://localhost:8000/api/auth/password', {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${localStorage.getItem('fastsign_token')}`
+                    },
+                    body: JSON.stringify({ 
+                        current_password: currentPassword, 
+                        new_password: newPassword 
+                    })
+                });
+
+                if (response.ok) {
+                    showToast("Password updated successfully!", "success");
+                    document.getElementById('password-form').reset();
+                    // Επαναφορά των rules σε γκρι χρώμα
+                    Object.values(rules).forEach(rule => updateRuleUI(rule.element, false));
+                } else {
+                    const errorData = await response.json();
+                    showToast(errorData.detail || "Failed to update password.", "error");
+                }
+            } catch (error) {
+                showToast("Network error. Please try again.", "error");
+            } finally {
+                btn.textContent = originalText;
+                btn.disabled = false;
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', verifyUser);
+
+        // Dropdown Logic
+        const avatarBtn = document.getElementById('avatar-btn');
+        const dropdown = document.getElementById('avatar-dropdown');
+        avatarBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            dropdown.classList.toggle('hidden');
+        });
+        document.addEventListener('click', (e) => {
+            if (!dropdown.contains(e.target) && !avatarBtn.contains(e.target)) {
+                dropdown.classList.add('hidden');
+            }
+        });
+
+        // Logout
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            localStorage.clear();
+            window.location.href = 'login.html';
+        });
+
+        // Αποτροπή Ghost Session με το Back Button
+        window.addEventListener('pageshow', function(event) {
+            if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
+                if (!localStorage.getItem('fastsign_token')) {
+                    window.location.replace('login.html');
+                }
+            }
+        });
+
+        // --- 4. ΔΙΑΓΡΑΦΗ ΛΟΓΑΡΙΑΣΜΟΥ (DANGER ZONE) ---
+        function openDeleteAccountModal() {
+            document.getElementById('delete-account-modal').classList.remove('hidden');
+        }
+
+        function closeDeleteAccountModal() {
+            document.getElementById('delete-account-modal').classList.add('hidden');
+        }
+
+        document.getElementById('confirm-delete-account-btn').addEventListener('click', async function() {
+            const btn = this;
+            const originalText = btn.textContent;
+            btn.textContent = "Deleting...";
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('http://localhost:8000/api/auth/account', {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${localStorage.getItem('fastsign_token')}`
+                    }
+                });
+
+                if (response.ok) {
+                    // 1. Καθαρίζουμε αμέσως όλη την τοπική μνήμη
+                    localStorage.clear();
+                    
+                    // 2. Πετάμε τον χρήστη έξω στην αρχική σελίδα (ή στο register)
+                    window.location.replace('index.html');
+                } else {
+                    const errorData = await response.json();
+                    showToast(errorData.detail || "Failed to delete account.", "error");
+                    btn.textContent = originalText;
+                    btn.disabled = false;
+                    closeDeleteAccountModal();
+                }
+            } catch (error) {
+                showToast("Network error. Please try again.", "error");
+                btn.textContent = originalText;
+                btn.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
