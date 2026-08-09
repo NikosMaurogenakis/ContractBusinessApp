@@ -195,9 +195,15 @@
             e.preventDefault();
             
             const nameVal = document.getElementById('name').value;
-            const emailVal = document.getElementById('email').value;
+            const emailVal = document.getElementById('email').value.trim();
             const passwordVal = passwordInput.value;
             
+            const nonAsciiRegex = /[^\x00-\x7F]/;
+            if (nonAsciiRegex.test(emailVal)) {
+                showEmailError("The email address must contain only standard English characters.");
+                return;
+            }
+
             const allValid = Object.values(rules).every(rule => rule.regex.test(passwordVal));
 
             if (!allValid) {
@@ -208,7 +214,7 @@
                     passwordInput.classList.remove('ring-2', 'ring-red-500', 'border-red-500');
                 }, 1000);
                 return;
-            } 
+            }
             
             const submitBtn = form.querySelector('button[type="submit"]');
             const originalText = submitBtn.textContent;

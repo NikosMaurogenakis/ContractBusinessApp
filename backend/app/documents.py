@@ -175,7 +175,7 @@ def get_document_info(secure_token: str, db: Session = Depends(get_db)):
 
 # 1. Endpoint για τον Επιχειρηματία: Κλειδώνει το email του πελάτη στο έγγραφο
 @router.post("/set-signer/{secure_token}")
-def set_signer_email(
+async def set_signer_email(
     secure_token: str, 
     data: AssignSignerRequest, 
     db: Session = Depends(get_db),
@@ -192,8 +192,10 @@ def set_signer_email(
     document.signer_email = data.signer_email.lower().strip()
     db.commit()
     
+    # 🚀 ΝΕΟ: Στέλνουμε ακαριαίο σήμα στο SSE για να ανανεωθεί το UI την ίδια στιγμή!
+    await notify_user(current_user.id, {"type": "updated"})
+    
     # --- ΠΡΟΣΟΜΟΙΩΣΗ ΑΠΟΣΤΟΛΗΣ EMAIL ΣΤΟ ΤΕΡΜΑΤΙΚΟ ---
-    # Δημιουργούμε το Magic Link που παρακάμπτει τον κωδικό
     magic_link = f"http://localhost:8080/sign.html?token={secure_token}&magic=true"
     
     print(f"\n{'='*60}")
@@ -242,6 +244,19 @@ def vectors_to_image(paths, width=600, height=200):
     img_path = "/tmp/temp_signature.png"
     img.save(img_path, "PNG")
     return img_path
+
+def get_unicode_font_path():
+    possible_paths = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+        "DejaVuSans.ttf",
+        "C:/Windows/Fonts/arial.ttf"
+    ]
+    for path in possible_paths:
+        if os.path.exists(path):
+            return path
+    return None
 
 # Endpoint για την ολοκλήρωση της υπογραφής (Burn & Audit Trail)
 @router.post("/sign/{secure_token}")
@@ -302,6 +317,9 @@ async def sign_document(
     page.draw_line(fitz.Point(50, 115), fitz.Point(545, 115), color=(0.8, 0.8, 0.8), width=1)
 
     # Μεταδεδομένα (Metadata)
+    unicode_font_file = get_unicode_font_path()
+
+    # Μεταδεδομένα (Metadata)
     y = 150
     details = [
         ("Document Title:", document.title),
@@ -314,8 +332,27 @@ async def sign_document(
     ]
     
     for label, val in details:
+        # Τίτλος πεδίου (Bold)
         page.insert_text(fitz.Point(50, y), label, fontsize=10, fontname="hebo", color=(0.3, 0.3, 0.3))
-        page.insert_text(fitz.Point(170, y), str(val), fontsize=10, fontname="helv", color=(0, 0, 0))
+        
+        # Τιμή πεδίου με υποστήριξη Unicode (Ελληνικά κ.λπ.)
+        if unicode_font_file:
+            page.insert_text(
+                fitz.Point(170, y), 
+                str(val), 
+                fontsize=10, 
+                fontname="DejaVuSans", 
+                fontfile=unicode_font_file, 
+                color=(0, 0, 0)
+            )
+        else:
+            page.insert_text(
+                fitz.Point(170, y), 
+                str(val), 
+                fontsize=10, 
+                fontname="helv", 
+                color=(0, 0, 0)
+            )
         y += 25
 
     page.draw_line(fitz.Point(50, y + 10), fitz.Point(545, y + 10), color=(0.8, 0.8, 0.8), width=1)

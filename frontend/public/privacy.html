@@ -14,15 +14,16 @@
 
     <header class="border-b border-[#E8E4D9] bg-[#F5F2EB]">
         <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-            <a href="index.html" class="font-extrabold text-2xl tracking-tight hover:opacity-70 transition">FastSign<span class="text-blue-600">.</a>
-            <nav class="hidden md:flex space-x-8 text-sm font-medium text-gray-600">
+            <a href="index.html" class="font-extrabold text-2xl tracking-tight hover:opacity-70 transition">FastSign<span class="text-blue-600">.</span></a>
+            <nav class="hidden md:flex space-x-8 text-sm font-medium text-gray-600 items-center">
                 <a href="index.html#features" class="hover:text-black transition">Features</a>
                 <a href="index.html#pricing" class="hover:text-black transition">Pricing</a>
-                <a href="login.html" class="hover:text-black transition">Log in</a>
+                
+                <!-- ΕΔΩ ΜΠΑΙΝΕΙ ΤΟ ID ΓΙΑ ΝΑ ΤΟ ΒΡΕΙ Η JAVASCRIPT -->
+                <div id="nav-auth-section" class="flex items-center space-x-4">
+                    <a href="login.html" class="hover:text-black transition font-semibold">Log in</a>
+                </div>
             </nav>
-            <a href="index.html#pricing" class="bg-black text-[#F5F2EB] px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-gray-800 transition">
-                Start Free Trial
-            </a>
         </div>
     </header>
 
@@ -74,5 +75,121 @@
         </div>
     </footer>
 
+    <!-- Dynamic UI & Auth Sync Logic -->
+    <script>
+        // 1. Ανανέωση σελίδας με το που γίνει Login/Logout από άλλο tab
+        window.addEventListener('storage', function(event) {
+            if (event.key === 'fastsign_token') {
+                location.reload(); 
+            }
+        });
+
+        // 2. Աνανέωση όταν ο χρήστης πατάει το κουμπί 'Back' του Browser
+        window.addEventListener('pageshow', function(event) {
+            if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
+                location.reload();
+            }
+        });
+
+        // 3. Η συνάρτηση δημιουργίας αρχικών
+        function getInitials(fullName) {
+            if (!fullName) return 'U';
+            const cleanName = fullName.replace(/[^a-zA-Zα-ωΑ-ΩάέήίόύώΆΈΉΊΌΎΏ\s]/g, '').trim();
+            if (!cleanName) return 'U';
+            const parts = cleanName.split(/\s+/);
+            if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+            const capitalLetters = cleanName.match(/[A-ZΆΈΉΊΌΎΏΑ-Ω]/g);
+            if (capitalLetters && capitalLetters.length >= 2) return (capitalLetters[0] + capitalLetters[1]).toUpperCase();
+            if (cleanName.length >= 2) return cleanName.substring(0, 2).toUpperCase();
+            return cleanName.toUpperCase() || 'U';
+        }
+
+        // 4. Η Κύρια Λογική (Anti-Flash Optimistic UI)
+        async function checkAuthAndModifyUI() {
+            const token = localStorage.getItem('fastsign_token'); 
+            if (!token) return; // Αν είναι επισκέπτης, δεν κάνουμε τίποτα.
+
+            // --- OPTIMISTIC UPDATE: Αστραπιαία εμφάνιση ---
+            const cachedName = localStorage.getItem('fastsign_user_name') || 'User';
+            const initials = getInitials(cachedName);
+            const navSection = document.getElementById('nav-auth-section');
+
+            if (navSection) {
+                // Αντικαθιστούμε το "Log in" με το Dashboard link και το κυκλάκι Profile
+                navSection.innerHTML = `
+                    <a href="dashboard.html" class="text-sm font-semibold text-[#1A1A1A] hover:text-blue-600 transition mr-4">Dashboard</a>
+                    
+                    <div class="relative inline-block text-left" id="avatar-container">
+                        <button id="avatar-btn" class="flex items-center justify-center w-10 h-10 rounded-full bg-black text-[#F5F2EB] font-bold text-sm focus:outline-none hover:ring-2 hover:ring-offset-2 hover:ring-black transition shadow-sm" aria-expanded="false" aria-haspopup="true">
+                            ${initials}
+                        </button>
+
+                        <div id="avatar-dropdown" class="hidden origin-top-right absolute right-0 mt-2 w-56 rounded-2xl shadow-lg bg-white border border-[#E8E4D9] ring-1 ring-black ring-opacity-5 focus:outline-none z-50 overflow-hidden transform transition-all">
+                            <div class="px-4 py-3 bg-gray-50 border-b border-[#E8E4D9]">
+                                <p id="dropdown-name" class="text-sm font-semibold text-[#1A1A1A] truncate">${cachedName}</p>
+                                <p id="dropdown-email" class="text-xs text-[#5C5952] truncate mt-0.5">Loading...</p>
+                            </div>
+                            <div class="py-1">
+                                <a href="settings.html" class="block px-4 py-2 text-sm text-[#5C5952] hover:bg-gray-50 hover:text-black transition">Settings</a>
+                            </div>
+                            <div class="border-t border-[#E8E4D9]"></div>
+                            <div class="py-1">
+                                <button id="logout-btn" class="w-full text-left block px-4 py-2 text-sm text-red-600 hover:bg-red-50 font-medium transition">Log out</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                // Logic για το Dropdown και Logout
+                const avatarBtn = document.getElementById('avatar-btn');
+                const dropdown = document.getElementById('avatar-dropdown');
+                const logoutBtn = document.getElementById('logout-btn');
+
+                avatarBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    dropdown.classList.toggle('hidden');
+                });
+
+                document.addEventListener('click', (e) => {
+                    if (!avatarBtn.contains(e.target) && !dropdown.contains(e.target)) {
+                        dropdown.classList.add('hidden');
+                    }
+                });
+
+                logoutBtn.addEventListener('click', () => {
+                    localStorage.removeItem('fastsign_token');
+                    localStorage.removeItem('fastsign_user_name');
+                    window.location.reload(); 
+                });
+            }
+
+            // --- BACKGROUND FETCH: Επιβεβαίωση Δεδομένων ---
+            try {
+                const response = await fetch('http://localhost:8000/api/auth/me', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (response.ok) {
+                    const user = await response.json();
+                    
+                    // Ενημέρωση με τα πραγματικά δεδομένα
+                    document.getElementById('dropdown-name').textContent = user.full_name;
+                    document.getElementById('dropdown-email').textContent = user.email;
+                    document.getElementById('avatar-btn').textContent = getInitials(user.full_name);
+                    
+                    localStorage.setItem('fastsign_user_name', user.full_name);
+                } else {
+                    // Αν το token λήξει/ακυρωθεί, τον αποσυνδέουμε
+                    localStorage.removeItem('fastsign_token');
+                    localStorage.removeItem('fastsign_user_name');
+                    window.location.reload();
+                }
+            } catch (error) {
+                console.error("Auth check failed:", error);
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', checkAuthAndModifyUI);
+    </script>
 </body>
 </html>

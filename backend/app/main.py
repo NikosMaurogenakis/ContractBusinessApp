@@ -1,6 +1,5 @@
-import jwt
 from datetime import datetime, timedelta, timezone
-from fastapi import FastAPI, Depends, HTTPException, status, Request
+from fastapi import FastAPI, Depends, HTTPException, status, Request, APIRouter
 from fastapi.security import OAuth2PasswordBearer
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -8,17 +7,28 @@ from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 from app import models, schemas
 from app.database import engine, SessionLocal
-import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from fastapi.responses import RedirectResponse, StreamingResponse
-from passlib.context import CryptContext
 from jose import jwt, JWTError, ExpiredSignatureError
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
-import os, re
-import asyncio, json
+import asyncio, json, httpx, os, re, smtplib, jwt
+from pydantic import BaseModel
+from dotenv import load_dotenv
+
+load_dotenv()
+
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
+
+class SupportTicket(BaseModel):
+    email: str
+    doc_link: str = None
+    message: str
+
+# 2. Τα στοιχεία του Telegram (Αντικατάστησε με τα δικά σου)
 
 subscribers: dict[int, list[asyncio.Queue]] = {}
 
@@ -118,7 +128,8 @@ def send_real_email(receiver_email: str, verify_url: str):
 
 # --- ΤΟ ENDPOINT ΤΟΥ REGISTER ---
 @app.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
-def register_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
+@limiter.limit("3/hour")  # 🛑 ΝΕΟ: Προστασία από spam εγγραφές (3 εγγραφές / ώρα ανά IP)
+def register_user(request: Request, user: schemas.UserCreate, db: Session = Depends(get_db)):
     existing_user = db.query(models.User).filter(models.User.email == user.email).first()
     if existing_user:
         raise HTTPException(status_code=400, detail="Email already registered")
@@ -131,21 +142,17 @@ def register_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
         hashed_password=hashed_pwd
     )
 
-    # Αποθηκεύουμε τον χρήστη στη βάση (is_verified = False)
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
 
-    # Φτιάχνουμε το ειδικό Token επαλήθευσης (Λήγει αυστηρά σε 30 λεπτά!)
     verification_token = create_access_token(
         data={"sub": new_user.email},
-        expires_delta=timedelta(minutes=1) # ΕΔΩ ΘΑ ΓΙΝΕΙ 30
+        expires_delta=timedelta(minutes=30)
     )
 
-    # Φτιάχνουμε το Link ενεργοποίησης (Αυτό το endpoint θα το φτιάξουμε σε λίγο αν δεν το έχουμε)
     verify_url = f"http://localhost:8000/api/auth/verify?token={verification_token}"
 
-    # --- MOCK EMAIL (VERIFICATION) ---
     print(f"\n--- MOCK EMAIL (REGISTER) ---", flush=True)
     print(f"To: {new_user.email}", flush=True)
     print(f"Subject: Verify your FastSign account", flush=True)
@@ -161,7 +168,12 @@ def register_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
 # π.χ. από την αρχή του αρχείου: from .schemas import UserCreate, UserLogin
 
 @app.post("/api/auth/login")
-def login(user_credentials: schemas.UserLogin, db: Session = Depends(get_db)):
+@limiter.limit("5/minute")
+def login(
+    request: Request,  # 👈 ΑΠΑΡΑΙΤΗΤΟ: Το slowapi χρειάζεται αυτή την παράμετρο!
+    user_credentials: schemas.UserLogin, 
+    db: Session = Depends(get_db)
+):
     # 1. Ψάχνουμε τον χρήστη με βάση το email
     user = db.query(models.User).filter(models.User.email == user_credentials.email).first()
     
@@ -169,6 +181,7 @@ def login(user_credentials: schemas.UserLogin, db: Session = Depends(get_db)):
     if not user or not verify_password(user_credentials.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
         
+    # 3. ΕΛΕΓΧΟΣ: Έχει επιβεβαιώσει το email του;
     if not user.is_verified:
         raise HTTPException(status_code=403, detail="Please verify your email to log in. Check your inbox.")
         
@@ -417,3 +430,28 @@ def delete_user_account(
     db.commit()
     
     return {"message": "Account and all associated documents deleted successfully"}
+
+@app.post("/api/support")
+async def receive_support_ticket(ticket: SupportTicket):
+    # Φτιάχνουμε το μήνυμα με ωραία μορφοποίηση (emojis)
+    telegram_msg = (
+        f"🚨 <b>Νέο Support Ticket | FastSign</b>\n\n"
+        f"👤 <b>Από:</b> {ticket.email}\n"
+        f"🔗 <b>Link:</b> {ticket.doc_link if ticket.doc_link else 'Δεν δόθηκε'}\n\n"
+        f"💬 <b>Μήνυμα:</b>\n{ticket.message}"
+    )
+
+    telegram_url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    
+    # Στέλνουμε το μήνυμα στο Telegram μέσω HTTP Request
+    async with httpx.AsyncClient() as client:
+        response = await client.post(telegram_url, data={
+            "chat_id": TELEGRAM_CHAT_ID,
+            "text": telegram_msg,
+            "parse_mode": "HTML"
+        })
+
+    if response.status_code != 200:
+        raise HTTPException(status_code=500, detail="Failed to send message.")
+
+    return {"message": "Support ticket sent successfully!"}

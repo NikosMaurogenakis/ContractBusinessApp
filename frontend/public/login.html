@@ -63,10 +63,8 @@
             const urlParams = new URLSearchParams(window.location.search);
             
             if (urlParams.get('already_verified') === 'true') {
-                // Καθαρίζουμε το URL για να είναι όμορφο
                 window.history.replaceState({}, document.title, window.location.pathname);
 
-                // Δημιουργούμε ένα πράσινο κουτάκι επιτυχίας
                 const successBox = document.createElement('div');
                 successBox.className = "bg-green-50 border border-green-200 rounded-xl p-3 flex items-start mb-5";
                 successBox.innerHTML = `
@@ -76,7 +74,6 @@
                     <p class="text-sm font-medium text-green-700">Your account is already activated. Please log in.</p>
                 `;
 
-                // Το προσθέτουμε ακριβώς πάνω από τη φόρμα
                 const form = document.getElementById('loginForm');
                 form.parentElement.insertBefore(successBox, form);
             }
@@ -86,18 +83,23 @@
         const errorContainer = document.getElementById('error-container');
         const errorText = document.getElementById('error-text');
 
+        // Βοηθητική συνάρτηση για εμφάνιση σφαλμάτων στο κόκκινο πλαίσιο
+        function showLoginError(message) {
+            errorText.textContent = message;
+            errorContainer.classList.remove('hidden');
+        }
+
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
             
-            const email = document.getElementById('email').value;
+            const email = document.getElementById('email').value.trim();
             const password = document.getElementById('password').value;
             const submitBtn = form.querySelector('button[type="submit"]');
             
-            // UI Update: Φόρτωση
             const originalBtnText = submitBtn.textContent;
             submitBtn.textContent = 'Logging in...';
             submitBtn.disabled = true;
-            errorContainer.classList.add('hidden'); // Κρύβουμε παλιά σφάλματα
+            errorContainer.classList.add('hidden');
 
             try {
                 const response = await fetch('/api/auth/login', {
@@ -109,27 +111,26 @@
                 if (response.ok) {
                     const data = await response.json();
                     
-                    // Αποθήκευση Token (7 ημερών) & Ονόματος για μηδενικό flash
                     localStorage.setItem('fastsign_token', data.access_token);
                     localStorage.setItem('fastsign_user_name', data.full_name);
-                    
-                    // Καθαρίζουμε το email της προσωρινής εγγραφής (αν υπήρχε)
                     sessionStorage.removeItem('pending_email');
                     
-                    // Μαγική μεταφορά στο Dashboard
                     window.location.href = 'dashboard.html';
                 } else {
-                    const errorData = await response.json();
-                    errorText.textContent = errorData.detail || "Login failed. Please try again.";
-                    errorContainer.classList.remove('hidden');
+                    // 🛑 ΕΛΕΓΧΟΣ 429: Too Many Requests
+                    if (response.status === 429) {
+                        showLoginError("Too many unsuccessful attempts. Please try again in 1 minute.");
+                    } else {
+                        const errorData = await response.json();
+                        showLoginError(errorData.detail || "Login failed. Please try again.");
+                    }
                     
                     submitBtn.textContent = originalBtnText;
                     submitBtn.disabled = false;
                 }
             } catch (error) {
                 console.error("Network error:", error);
-                errorText.textContent = "Network error. Make sure the backend is running.";
-                errorContainer.classList.remove('hidden');
+                showLoginError("Network error. Make sure the backend is running.");
                 
                 submitBtn.textContent = originalBtnText;
                 submitBtn.disabled = false;

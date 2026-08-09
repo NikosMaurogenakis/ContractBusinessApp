@@ -451,14 +451,24 @@
         
         // Ο αυστηρός έλεγχος για σωστό email (π.χ. prepei_na_exei@kati.com)
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        const nonAsciiRegex = /[^\x00-\x7F]/;
         
-        // Έλεγχος εγκυρότητας (Validation)
+        // ΕΛΕΓΧΟΣ 1: Υπάρχουν μη-αγγλικοί χαρακτήρες;
+        if (nonAsciiRegex.test(emailInput)) {
+            errorMsg.textContent = "The email address must contain only standard English characters.";
+            errorMsg.classList.remove('hidden'); 
+            successMsg.classList.add('hidden');
+            return;
+        }
+
+        // ΕΛΕΓΧΟΣ 2: Είναι σωστή η μορφή του (π.χ. @company.com);
         if (!emailRegex.test(emailInput)) {
-            errorMsg.classList.remove('hidden'); // Δείχνει το κόκκινο σφάλμα
+            errorMsg.textContent = "Please enter a valid email address (e.g., name@company.com).";
+            errorMsg.classList.remove('hidden'); 
             successMsg.classList.add('hidden');
             return;
         } else {
-            errorMsg.classList.add('hidden'); // Κρύβει το σφάλμα αν είναι όλα οκ
+            errorMsg.classList.add('hidden'); 
         }
         
         const token = localStorage.getItem('fastsign_token');

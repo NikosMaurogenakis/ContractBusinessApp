@@ -222,10 +222,19 @@
             const verifyInput = document.getElementById('verify-email-input');
 
             verifyBtn.addEventListener('click', async () => {
-                const email = verifyInput.value.trim();
-                if (!email) {
-                    gateError.textContent = "Please enter your email address.";
+                const emailVal = emailInput.value.trim();
+                const nonAsciiRegex = /[^\x00-\x7F]/;
+
+                // ΝΕΟΣ ΕΛΕΓΧΟΣ: Μη-αγγλικοί χαρακτήρες στο Email
+                if (nonAsciiRegex.test(emailVal)) {
+                    gateError.textContent = "The email address must contain only standard English characters.";
                     gateError.classList.remove('hidden');
+                    return;
+                }
+
+                if (!emailVal) {
+                    errorText.textContent = "Please enter your email address.";
+                    errorBox.classList.remove('hidden');
                     return;
                 }
 
@@ -375,6 +384,16 @@
                 const nameValue = nameInput.value.trim();
                 const emailValue = emailInput.value.trim();
                 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+                const nonAsciiRegex = /[^\x00-\x7F]/;
+                
+                if (nonAsciiRegex.test(emailValue)) {
+                    signatureError.textContent = "The email address must contain only standard English characters.";
+                    signatureError.classList.remove('hidden');
+                    
+                    submitBtn.classList.add('animate-pulse');
+                    setTimeout(() => submitBtn.classList.remove('animate-pulse'), 500);
+                    return; // Σταματάει εδώ την υποβολή
+                }
                 
                 let detailsValid = true;
                 if (!nameValue || nameValue.length < 2 || !emailRegex.test(emailValue)) {
