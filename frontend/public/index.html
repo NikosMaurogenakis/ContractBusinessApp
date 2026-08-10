@@ -294,6 +294,24 @@
                         </div>
                     `;
 
+                    // 1. Φτιάχνουμε "προσωρινά" το κουμπί του Admin στη μνήμη. 
+                    // Αν ο user.is_admin είναι αλήθεια, του βάζουμε τον κώδικα. Αν είναι ψέμα, το αφήνουμε κενό ('').
+                    const adminLinkHTML = (user.is_admin) ? `
+                        <div class="border-t border-[#E8E4D9]"></div>
+                        <div class="py-1">
+                            <a href="admin.html" class="block px-4 py-2 text-sm font-bold text-blue-600 hover:bg-blue-50 transition">Admin Panel</a>
+                        </div>
+                    ` : '';
+
+                    // 2. Βρίσκουμε ολόκληρο το Dropdown μενού
+                    const dropdownMenu = document.getElementById('avatar-dropdown');
+
+                    // 3. Βρίσκουμε το συγκεκριμένο "κουτάκι" που περιέχει το link των Settings
+                    const settingsDiv = dropdownMenu.querySelector('.py-1'); 
+
+                    // 4. Λέμε στη JavaScript: "Πάρε το κουμπί του Admin που φτιάξαμε και κόλλησέ το ακριβώς ΜΕΤΑ το Settings"
+                    settingsDiv.insertAdjacentHTML('afterend', adminLinkHTML);
+
                     // Logic για το Dropdown
                     const avatarBtn = document.getElementById('avatar-btn');
                     const dropdown = document.getElementById('avatar-dropdown');

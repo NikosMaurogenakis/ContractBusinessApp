@@ -65,6 +65,8 @@
                             Settings
                         </a>
                     </div>
+
+                    <div id="admin-menu-container"></div>
                     
                     <div class="border-t border-[#E8E4D9]"></div>
                     
@@ -361,6 +363,21 @@
                 
                 // 3. Ενημερώνουμε το UI (στην περίπτωση που το όνομα άλλαξε)
                 updateDashboardUI(userData);
+
+                if (userData.is_admin) {
+                    // 1. Βρίσκουμε το κενό κουτί που φτιάξαμε στο HTML
+                    const adminContainer = document.getElementById('admin-menu-container');
+                    
+                    // 2. Αν υπάρχει, του βάζουμε μέσα τον κώδικα για το κουμπί
+                    if (adminContainer) {
+                        adminContainer.innerHTML = `
+                            <div class="border-t border-[#E8E4D9]"></div>
+                            <div class="py-1">
+                                <a href="admin.html" class="block px-4 py-2 text-sm font-bold text-blue-600 hover:bg-blue-50 transition">Admin Panel</a>
+                            </div>
+                        `;
+                    }
+                }
                 
                 // 4. Αποθηκεύουμε το όνομα στη μνήμη για το ΕΠΟΜΕΝΟ refresh!
                 localStorage.setItem('fastsign_user_name', userData.full_name);

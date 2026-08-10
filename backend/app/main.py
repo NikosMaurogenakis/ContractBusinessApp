@@ -22,6 +22,7 @@ load_dotenv()
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
+SUPER_ADMIN_EMAIL = os.getenv("SUPER_ADMIN_EMAIL")
 
 class SupportTicket(BaseModel):
     email: str
@@ -194,8 +195,6 @@ def login(
         "full_name": user.full_name
     }
 
-# --- ENDPOINT: ΠΟΙΟΣ ΕΙΜΑΙ; ---
-@app.get("/api/auth/me")
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
 
     credentials_exception = HTTPException(
@@ -223,6 +222,16 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         raise HTTPException(status_code=403, detail="Email not verified")
         
     return user
+
+@app.get("/api/auth/me")
+def get_current_user_info(current_user: models.User = Depends(get_current_user)):
+    return {
+        "id": current_user.id,
+        "full_name": current_user.full_name,
+        "email": current_user.email,
+        "is_verified": current_user.is_verified,
+        "is_admin": current_user.email == SUPER_ADMIN_EMAIL # Στέλνει το True/False στο Frontend
+    }
 
 # --- ENDPOINT: ΕΠΑΛΗΘΕΥΣΗ EMAIL ---
 from app import documents
@@ -432,7 +441,8 @@ def delete_user_account(
     return {"message": "Account and all associated documents deleted successfully"}
 
 @app.post("/api/support")
-async def receive_support_ticket(ticket: SupportTicket):
+@limiter.limit("3/hour")
+async def receive_support_ticket(request: Request,ticket: SupportTicket):
     # Φτιάχνουμε το μήνυμα με ωραία μορφοποίηση (emojis)
     telegram_msg = (
         f"🚨 <b>Νέο Support Ticket | FastSign</b>\n\n"
@@ -455,3 +465,49 @@ async def receive_support_ticket(ticket: SupportTicket):
         raise HTTPException(status_code=500, detail="Failed to send message.")
 
     return {"message": "Support ticket sent successfully!"}
+
+@app.get("/api/admin/data")
+async def get_admin_data(
+    db: Session = Depends(get_db), 
+    current_user: models.User = Depends(get_current_user)
+):
+    # 1. Security Check
+    if current_user.email != SUPER_ADMIN_EMAIL:
+        raise HTTPException(status_code=403, detail="Access Forbidden. Admins only.")
+    
+    users = db.query(models.User).order_by(models.User.id.desc()).all()
+    total_users = len(users)
+    verified_users = sum(1 for user in users if user.is_verified)
+    total_documents = db.query(models.Document).count()
+    
+    # 2. Προετοιμασία λίστας χρηστών ΜΑΖΙ με τα έγγραφά τους
+    users_data = []
+    for user in users:
+        # Φέρνουμε τα έγγραφα του συγκεκριμένου χρήστη
+        user_docs = db.query(models.Document).filter(models.Document.owner_id == user.id).order_by(models.Document.id.desc()).all()
+        
+        docs_list = []
+        for doc in user_docs:
+            docs_list.append({
+                "title": doc.title,
+                "status": doc.status,
+                "signer_email": doc.signer_email,
+                "created_at": doc.created_at.isoformat() if doc.created_at else None
+            })
+            
+        users_data.append({
+            "id": user.id, 
+            "email": user.email, 
+            "full_name": user.full_name, 
+            "is_verified": user.is_verified,
+            "documents": docs_list # 🚀 Προσθέσαμε τον φάκελο με τα έγγραφα εδώ!
+        })
+    
+    return {
+        "stats": {
+            "total_users": total_users,
+            "verified_users": verified_users,
+            "total_documents": total_documents
+        },
+        "users": users_data
+    }
