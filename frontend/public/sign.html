@@ -222,35 +222,54 @@
             const verifyInput = document.getElementById('verify-email-input');
 
             verifyBtn.addEventListener('click', async () => {
-                const emailVal = emailInput.value.trim();
-                const nonAsciiRegex = /[^\x00-\x7F]/;
+                const emailInput = document.getElementById('verify-email-input');
+                const email = emailInput.value.trim();
+                const gateError = document.getElementById('gate-error');
 
-                // ΝΕΟΣ ΕΛΕΓΧΟΣ: Μη-αγγλικοί χαρακτήρες στο Email
-                if (nonAsciiRegex.test(emailVal)) {
+                // Έλεγχος για Ελληνικά / Μη-Αγγλικούς χαρακτήρες
+                const nonAsciiRegex = /[^\x00-\x7F]/;
+                if (nonAsciiRegex.test(email)) {
                     gateError.textContent = "The email address must contain only standard English characters.";
                     gateError.classList.remove('hidden');
                     return;
                 }
 
-                if (!emailVal) {
-                    errorText.textContent = "Please enter your email address.";
-                    errorBox.classList.remove('hidden');
+                if (!email) {
+                    gateError.textContent = "Please enter your email.";
+                    gateError.classList.remove('hidden');
                     return;
                 }
 
-                const originalText = verifyBtn.innerHTML;
-                verifyBtn.innerHTML = "Verifying...";
+                // Οπτικό εφέ φόρτωσης
+                const originalText = verifyBtn.textContent;
+                verifyBtn.textContent = "Verifying...";
                 verifyBtn.disabled = true;
 
-                const hasAccess = await checkAccess(email);
-                
-                if (!hasAccess) {
-                    gateError.textContent = "Incorrect email address. You do not have access to this document.";
-                    gateError.classList.remove('hidden');
-                }
+                try {
+                    const vRes = await fetch(`http://localhost:8000/documents/verify-access/${token}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email: email })
+                    });
 
-                verifyBtn.innerHTML = originalText;
-                verifyBtn.disabled = false;
+                    if (vRes.ok) {
+                        // 🚀 Η ΜΑΓΙΚΗ ΛΥΣΗ ΕΔΩ:
+                        // Αν το backend πει "ΟΚ", τρέχουμε ξανά την κεντρική συνάρτηση.
+                        // Εκείνη θα αναλάβει να κρύψει τον Τοίχο, να φέρει το PDF, 
+                        // να εμφανίσει τα πεδία και να κλειδώσει το email, όλα αυτόματα!
+                        await checkAccess(email);
+                    } else {
+                        gateError.textContent = "Access Denied: This email is not authorized to sign this document.";
+                        gateError.classList.remove('hidden');
+                        verifyBtn.textContent = originalText;
+                        verifyBtn.disabled = false;
+                    }
+                } catch (err) {
+                    gateError.textContent = "Network error. Please try again.";
+                    gateError.classList.remove('hidden');
+                    verifyBtn.textContent = originalText;
+                    verifyBtn.disabled = false;
+                }
             });
         });
 
