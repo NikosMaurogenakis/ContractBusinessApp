@@ -29,6 +29,9 @@ class SupportTicket(BaseModel):
     doc_link: str = None
     message: str
 
+class SettingsUpdate(BaseModel):
+    email_notifications: bool
+
 # 2. Τα στοιχεία του Telegram (Αντικατάστησε με τα δικά σου)
 
 subscribers: dict[int, list[asyncio.Queue]] = {}
@@ -129,7 +132,7 @@ def send_real_email(receiver_email: str, verify_url: str):
 
 # --- ΤΟ ENDPOINT ΤΟΥ REGISTER ---
 @app.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
-@limiter.limit("3/hour")  # 🛑 ΝΕΟ: Προστασία από spam εγγραφές (3 εγγραφές / ώρα ανά IP)
+@limiter.limit("100/hour")  # @ Αλλαγη σε 3/hour
 def register_user(request: Request, user: schemas.UserCreate, db: Session = Depends(get_db)):
     existing_user = db.query(models.User).filter(models.User.email == user.email).first()
     if existing_user:
@@ -188,6 +191,9 @@ def login(
         
     # 4. Δημιουργούμε το Token
     access_token = create_access_token(data={"sub": user.email})
+
+    user.last_login = datetime.now(timezone.utc)
+    db.commit()
     
     return {
         "access_token": access_token,
@@ -230,7 +236,8 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "full_name": current_user.full_name,
         "email": current_user.email,
         "is_verified": current_user.is_verified,
-        "is_admin": current_user.email == SUPER_ADMIN_EMAIL # Στέλνει το True/False στο Frontend
+        "is_admin": current_user.email == SUPER_ADMIN_EMAIL,
+        "email_notifications": current_user.email_notifications
     }
 
 # --- ENDPOINT: ΕΠΑΛΗΘΕΥΣΗ EMAIL ---
@@ -479,6 +486,9 @@ async def get_admin_data(
     total_users = len(users)
     verified_users = sum(1 for user in users if user.is_verified)
     total_documents = db.query(models.Document).count()
+
+    active_limit = datetime.now(timezone.utc) - timedelta(days=7)
+    active_users = sum(1 for user in users if user.last_login and user.last_login >= active_limit)
     
     # 2. Προετοιμασία λίστας χρηστών ΜΑΖΙ με τα έγγραφά τους
     users_data = []
@@ -507,7 +517,14 @@ async def get_admin_data(
         "stats": {
             "total_users": total_users,
             "verified_users": verified_users,
-            "total_documents": total_documents
+            "total_documents": total_documents,
+            "active_users": active_users
         },
         "users": users_data
     }
+
+@app.put("/api/auth/settings")
+async def update_settings(settings: SettingsUpdate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    current_user.email_notifications = settings.email_notifications
+    db.commit()
+    return {"message": "Settings updated"}

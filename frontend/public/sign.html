@@ -167,7 +167,13 @@
                         fetchUrl += `?email=${encodeURIComponent(emailToVerify)}`; // Στέλνει το email που πληκτρολόγησε
                     }
 
-                    const response = await fetch(fetchUrl);
+                    const headers = {};
+                    const localToken = localStorage.getItem('fastsign_token');
+                    if (localToken) {
+                        headers['Authorization'] = `Bearer ${localToken}`; 
+                    }
+
+                    const response = await fetch(fetchUrl, { headers: headers });
                     
                     if (!response.ok) {
                         unavailableScreen.classList.remove('hidden');

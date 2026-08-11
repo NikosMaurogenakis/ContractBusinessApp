@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request
+from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request, Header
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
@@ -388,6 +388,18 @@ async def sign_document(
     db.commit()
     await notify_user(document.owner_id, {"type": "updated"})
 
+    # 6. Ενημέρωση Βάσης
+    document.status = "signed"
+    document.signed_file_url = signed_file_path
+    document.signer_email = signer_email
+    document.signed_at = datetime.now(timezone.utc)
+    db.commit()
+    await notify_user(document.owner_id, {"type": "updated"})
+
+    # 🛑 ΝΕΟ: Ειδοποίηση Υπογραφής
+    if document.owner and document.owner.email_notifications:
+        print(f"\n📧 EMAIL NOTIFICATION: [{signer_email}] signed [{document.title}]\n")
+
     download_url = f"http://localhost:8000/documents/view-signed/{secure_token}"
 
     print(f"\n{'='*60}")
@@ -415,12 +427,34 @@ def view_signed_document(secure_token: str, db: Session = Depends(get_db)):
     )
 
 @router.get("/{secure_token}/status")
-def get_document_status(secure_token: str, email: Optional[str] = None, magic: Optional[str] = None, db: Session = Depends(get_db)):
+def get_document_status(secure_token: str, email: Optional[str] = None, magic: Optional[str] = None, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
     document = db.query(Document).filter(Document.secure_token == secure_token).first()
-    
+
+    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+
     if not document:
         raise HTTPException(status_code=404, detail="Document not found or deleted")
-        
+
+    # 1. Έλεγχος: Είναι ο ιδιοκτήτης αυτός που το ανοίγει;
+    is_owner = False
+    if authorization and authorization.startswith("Bearer "):
+        jwt_token = authorization.split(" ")[1]
+        try:
+            payload = jwt.decode(jwt_token, SECRET_KEY, algorithms=[ALGORITHM])
+            token_email = payload.get("sub")
+            if document.owner and document.owner.email == token_email:
+                is_owner = True
+        except JWTError:
+            pass
+
+    # 2. Ειδοποίηση Προβολής (ΜΟΝΟ την πρώτη φορά ΚΑΙ αν ΔΕΝ είναι ο ιδιοκτήτης)
+    if not is_owner and not document.is_viewed:
+        document.is_viewed = True
+        db.commit()
+        if document.owner and document.owner.email_notifications:
+            client_identifier = document.signer_email if document.signer_email else "An unknown client"
+            print(f"\n📧 EMAIL NOTIFICATION: [{client_identifier}] opened [{document.title}]\n")
+    
     # Έλεγχος Ταυτοποίησης (Είτε με κανονικό email, είτε με Magic Link)
     is_verified = False
     if document.signer_email:

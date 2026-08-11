@@ -37,6 +37,7 @@
                     <div class="py-1">
                         <a href="settings.html" class="block px-4 py-2 text-sm text-[#5C5952] bg-gray-50 text-black transition">Settings</a>
                     </div>
+                    <div id="admin-menu-container"></div>
                     <div class="border-t border-[#E8E4D9]"></div>
                     <div class="py-1">
                         <button id="logout-btn" class="w-full text-left block px-4 py-2 text-sm text-red-600 hover:bg-red-50 font-medium transition">Log out</button>
@@ -263,6 +264,10 @@
                 document.getElementById('dropdown-email').textContent = userData.email;
                 document.getElementById('profile-email').value = userData.email;
             }
+
+            if (userData.email_notifications !== undefined) {
+                document.getElementById('notification-toggle').checked = userData.email_notifications;
+            }
         }
 
         // Fetch User Data
@@ -278,6 +283,20 @@
                 if (response.ok) {
                     const data = await response.json();
                     updateUI(data);
+                    
+                    // 👑 ΝΕΟ: Έλεγχος Admin & Εμφάνιση Κουμπιού
+                    if (data.is_admin) {
+                        const adminContainer = document.getElementById('admin-menu-container');
+                        if (adminContainer) {
+                            adminContainer.innerHTML = `
+                                <div class="border-t border-[#E8E4D9]"></div>
+                                <div class="py-1">
+                                    <a href="admin.html" class="block px-4 py-2 text-sm font-bold text-blue-600 hover:bg-blue-50 transition">Admin Panel</a>
+                                </div>
+                            `;
+                        }
+                    }
+
                     localStorage.setItem('fastsign_user_name', data.full_name);
                 } else {
                     localStorage.clear();
@@ -327,6 +346,30 @@
             } finally {
                 btn.textContent = originalText;
                 btn.disabled = false;
+            }
+        });
+
+        // --- ΑΛΛΑΓΗ ΔΙΑΚΟΠΤΗ NOTIFICATIONS ---
+        document.getElementById('notification-toggle').addEventListener('change', async (e) => {
+            const isEnabled = e.target.checked;
+            try {
+                const response = await fetch('http://localhost:8000/api/auth/settings', {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${localStorage.getItem('fastsign_token')}`
+                    },
+                    body: JSON.stringify({ email_notifications: isEnabled })
+                });
+                
+                if (response.ok) {
+                    showToast(isEnabled ? "Email notifications enabled" : "Email notifications disabled", "success");
+                } else {
+                    throw new Error("Failed to update");
+                }
+            } catch (err) {
+                showToast("Failed to update setting.", "error");
+                e.target.checked = !isEnabled; // Αν αποτύχει, γυρνάει τον διακόπτη πίσω
             }
         });
 
@@ -405,7 +448,7 @@
                 return;
             }
 
-            const btn = e.target.querySelector('button');
+            const btn = e.target.querySelector('button[type="submit"]');
             const originalText = btn.textContent;
             btn.textContent = "Updating...";
             btn.disabled = true;

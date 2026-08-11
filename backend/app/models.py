@@ -11,6 +11,8 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
     is_verified = Column(Boolean, default=False)
+    last_login = Column(DateTime(timezone=True), nullable=True)
+    email_notifications = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.now(timezone.utc))
 
     documents = relationship("Document", back_populates="owner")
@@ -28,6 +30,7 @@ class Document(Base):
     signer_email = Column(String, nullable=True)        # Το email του πελάτη που πρέπει να υπογράψει
     status = Column(String, default="pending")          # 'pending' ή 'signed'
     secure_token = Column(String, unique=True, index=True, nullable=False) # Μοναδικό token στο URL
+    is_viewed = Column(Boolean, default=False)
     
     created_at = Column(DateTime, default=datetime.now(timezone.utc))
     signed_at = Column(DateTime, nullable=True)         # Ημερομηνία & ώρα υπογραφής

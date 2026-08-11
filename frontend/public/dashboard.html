@@ -179,44 +179,71 @@
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
             </button>
 
-            <!-- Επικεφαλίδα & Εικονίδιο Επιτυχίας -->
-            <div class="text-center mb-7">
-                <div class="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+            <!-- 🚀 Τίτλος με Μπλε Εικονίδιο Σαΐτας -->
+            <div class="flex items-center gap-3 mb-7">
+                <div class="w-10 h-10 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 flex-shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                    </svg>
                 </div>
-                <h2 class="text-2xl font-extrabold text-[#1A1A1A]">Link Generated!</h2>
-                <p class="text-sm text-[#5C5952] mt-2">Send it directly to your client or copy the link.</p>
+                <div class="text-left">
+                    <h2 class="text-xl font-extrabold text-[#1A1A1A] leading-tight">Share Agreement</h2>
+                    <p class="text-xs text-[#5C5952] mt-0.5">Send it directly to your client via email.</p>
+                </div>
             </div>
 
-            <!-- Φόρμα Email (Η Κύρια Ενέργεια) -->
+            <!-- Φόρμα Email -->
             <div class="space-y-4">
                 <div>
-                    <label class="block text-sm font-semibold text-[#1A1A1A] mb-1">Client's Email</label>
+                    <label class="block text-sm font-semibold text-[#1A1A1A] mb-1 text-left">Client's Email</label>
                     <input type="email" id="client-email-input" placeholder="client@company.com" class="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black transition-all">
                     <p id="email-error-msg" class="text-red-500 text-xs font-semibold mt-2 hidden text-left">Please enter a valid email address (e.g., name@company.com).</p>
                     <p id="email-success-msg" class="text-green-600 text-xs font-semibold mt-2 hidden text-left">Document sent securely! ✓</p>
                 </div>
                 <button id="send-email-btn" class="w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
-                        Send via Email
-                </button>
-            </div>
-
-            <!-- Διαχωριστικό -->
-            <div class="mt-6 mb-6 flex items-center justify-between">
-                <hr class="w-full border-gray-100">
-                <span class="px-3 text-xs font-bold text-gray-300 uppercase tracking-wider">or</span>
-                <hr class="w-full border-gray-100">
-            </div>
-
-            <!-- Αντιγραφή Link (Η Γρήγορη Εναλλακτική) -->
-            <div>
-                <button id="modal-copy-btn" class="w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
-                    Copy Link
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                    Send via Email
                 </button>
             </div>
             
+        </div>
+    </div>
+
+    <!-- Upload Success & Share Modal -->
+    <div id="upload-share-modal" class="fixed inset-0 z-50 flex items-center justify-center pointer-events-none opacity-0 transition-opacity duration-300">
+        <div id="upload-share-modal-backdrop" class="absolute inset-0 bg-black/30 backdrop-blur-sm"></div>
+        
+        <div id="upload-share-modal-content" class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md p-8 transform scale-95 transition-transform duration-300">
+            <button id="close-upload-modal-btn" class="absolute top-5 right-5 text-gray-400 hover:text-black transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+
+            <!-- 🟢 Τίτλος με Πράσινο Εικονίδιο Επιτυχίας -->
+            <div class="flex items-center gap-3 mb-7">
+                <div class="w-10 h-10 bg-green-50 rounded-2xl flex items-center justify-center text-green-600 flex-shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
+                    </svg>
+                </div>
+                <div class="text-left">
+                    <h2 class="text-xl font-extrabold text-[#1A1A1A] leading-tight">Document Uploaded!</h2>
+                    <p class="text-xs text-[#5C5952] mt-0.5">Send it directly to your client via email.</p>
+                </div>
+            </div>
+
+            <!-- Φόρμα Email -->
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-semibold text-[#1A1A1A] mb-1 text-left">Client's Email</label>
+                    <input type="email" id="upload-client-email-input" placeholder="client@company.com" class="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black transition-all">
+                    <p id="upload-email-error-msg" class="text-red-500 text-xs font-semibold mt-2 hidden text-left">Please enter a valid email address (e.g., name@company.com).</p>
+                    <p id="upload-email-success-msg" class="text-green-600 text-xs font-semibold mt-2 hidden text-left">Document sent securely! ✓</p>
+                </div>
+                <button id="upload-send-email-btn" class="w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                    Send via Email
+                </button>
+            </div>
         </div>
     </div>
 
@@ -395,6 +422,103 @@
         }
     }
 
+    // ==========================================
+    // ΛΟΓΙΚΗ ΓΙΑ ΤΟ ΝΕΟ "UPLOAD SUCCESS" MODAL
+    // ==========================================
+    const uploadShareModal = document.getElementById('upload-share-modal');
+    const uploadShareModalContent = document.getElementById('upload-share-modal-content');
+    const closeUploadModalBtn = document.getElementById('close-upload-modal-btn');
+    const uploadSendEmailBtn = document.getElementById('upload-send-email-btn');
+
+    function openUploadShareModal(secureToken) {
+        currentDocumentUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
+        document.getElementById('upload-client-email-input').value = ""; 
+        document.getElementById('upload-email-error-msg').classList.add('hidden');
+        document.getElementById('upload-email-success-msg').classList.add('hidden');
+        
+        uploadShareModal.classList.remove('pointer-events-none', 'opacity-0');
+        uploadShareModalContent.classList.remove('scale-95');
+        uploadShareModalContent.classList.add('scale-100');
+    }
+
+    function closeUploadShareModal() {
+        uploadShareModal.classList.add('pointer-events-none', 'opacity-0');
+        uploadShareModalContent.classList.remove('scale-100');
+        uploadShareModalContent.classList.add('scale-95');
+    }
+
+    closeUploadModalBtn.addEventListener('click', closeUploadShareModal);
+
+    uploadSendEmailBtn.addEventListener('click', async function() {
+        const emailInput = document.getElementById('upload-client-email-input').value.trim();
+        const errorMsg = document.getElementById('upload-email-error-msg');
+        const successMsg = document.getElementById('upload-email-success-msg');
+        const btnOriginalText = uploadSendEmailBtn.innerHTML;
+        
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        const nonAsciiRegex = /[^\x00-\x7F]/;
+        
+        if (nonAsciiRegex.test(emailInput)) {
+            errorMsg.textContent = "The email address must contain only standard English characters.";
+            errorMsg.classList.remove('hidden'); 
+            successMsg.classList.add('hidden');
+            return;
+        }
+
+        if (!emailRegex.test(emailInput)) {
+            errorMsg.textContent = "Please enter a valid email address (e.g., name@company.com).";
+            errorMsg.classList.remove('hidden'); 
+            successMsg.classList.add('hidden');
+            return;
+        } else {
+            errorMsg.classList.add('hidden'); 
+        }
+        
+        const token = localStorage.getItem('fastsign_token');
+        const secureToken = currentDocumentUrl.split('token=')[1];
+
+        try {
+            uploadSendEmailBtn.innerHTML = "Sending...";
+            uploadSendEmailBtn.disabled = true;
+            uploadSendEmailBtn.classList.add('opacity-80', 'cursor-not-allowed');
+
+            await fetch(`http://localhost:8000/documents/set-signer/${secureToken}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ signer_email: emailInput })
+            });
+
+            uploadSendEmailBtn.innerHTML = "Sent! ✓";
+            uploadSendEmailBtn.classList.remove('bg-black');
+            uploadSendEmailBtn.classList.add('bg-green-600', 'border-green-600', 'text-white');
+            successMsg.classList.remove('hidden');
+
+            setTimeout(() => {
+                closeUploadShareModal();
+                
+                setTimeout(() => {
+                    uploadSendEmailBtn.innerHTML = btnOriginalText;
+                    uploadSendEmailBtn.disabled = false;
+                    uploadSendEmailBtn.className = "w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2";
+                    successMsg.classList.add('hidden');
+                    document.getElementById('upload-client-email-input').value = "";
+                }, 300);
+
+            }, 1500);
+
+        } catch (e) {
+            console.error(e);
+            uploadSendEmailBtn.innerHTML = btnOriginalText;
+            uploadSendEmailBtn.disabled = false;
+            uploadSendEmailBtn.classList.remove('opacity-80', 'cursor-not-allowed');
+            errorMsg.textContent = "Failed to send document. Please try again.";
+            errorMsg.classList.remove('hidden');
+        }
+    });
+
     // Εκτελούμε τη συνάρτηση loadUserData() με το που φορτώσει η σελίδα
     document.addEventListener('DOMContentLoaded', loadUserData);
 
@@ -427,7 +551,6 @@
     const shareModal = document.getElementById('share-modal');
     const shareModalContent = document.getElementById('share-modal-content');
     const closeModalBtn = document.getElementById('close-modal-btn');
-    const modalCopyBtn = document.getElementById('modal-copy-btn');
     const sendEmailBtn = document.getElementById('send-email-btn');
     
     let currentDocumentUrl = ""; // Εδώ θα αποθηκεύουμε το link του τρέχοντος PDF
@@ -452,11 +575,6 @@
 
     // Event Listeners για το Modal
     closeModalBtn.addEventListener('click', closeShareModal);
-    
-    // Copy Link μέσα από το Modal
-    modalCopyBtn.addEventListener('click', function() {
-        copyToClipboard(currentDocumentUrl, this);
-    });
 
     // Send Email (Προσωρινή λειτουργία μέχρι να φτιάξουμε το Backend)
     // Στο dashboard.html -> Send Email Button στο Modal
@@ -713,7 +831,7 @@
             const data = await response.json();
             
             // 1. Ανοίγουμε το Modal με το νέο Token
-            openShareModal(data.secure_token);
+            openUploadShareModal(data.secure_token);
 
             // 2. Ζητάμε καθαρή ανανέωση όλης της λίστας (αντί να σφηνώνουμε κώδικα χειροκίνητα)
             refreshCurrentList();

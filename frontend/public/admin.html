@@ -26,7 +26,7 @@
             <a href="dashboard.html" class="text-sm font-semibold text-blue-600 hover:text-blue-800 transition">Back to App</a>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10" id="stats-container">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-10" id="stats-container">
             <div class="bg-white p-6 rounded-2xl border border-[#E8E4D9] shadow-sm flex items-center justify-between">
                 <div>
                     <p class="text-sm font-medium text-[#8A857A] mb-1">Total Users</p>
@@ -34,6 +34,15 @@
                 </div>
                 <div class="w-12 h-12 bg-blue-50 rounded-full flex items-center justify-center text-blue-600">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                </div>
+            </div>
+            <div class="bg-white p-6 rounded-2xl border border-[#E8E4D9] shadow-sm flex items-center justify-between">
+                <div>
+                    <p class="text-sm font-medium text-[#8A857A] mb-1">Active Users (7d)</p>
+                    <p id="stat-active-users" class="text-3xl font-extrabold text-[#1A1A1A]">-</p>
+                </div>
+                <div class="w-12 h-12 bg-indigo-50 rounded-full flex items-center justify-center text-indigo-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
                 </div>
             </div>
             <div class="bg-white p-6 rounded-2xl border border-[#E8E4D9] shadow-sm flex items-center justify-between">
@@ -211,6 +220,7 @@
                     document.getElementById('admin-content').classList.remove('hidden');
 
                     document.getElementById('stat-total-users').textContent = data.stats.total_users;
+                    document.getElementById('stat-active-users').textContent = data.stats.active_users;
                     document.getElementById('stat-verified-users').textContent = data.stats.verified_users;
                     document.getElementById('stat-total-documents').textContent = data.stats.total_documents;
 
