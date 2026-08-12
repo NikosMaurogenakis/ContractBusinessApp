@@ -282,7 +282,8 @@
             }
         });
         document.getElementById('logout-btn').addEventListener('click', () => {
-            localStorage.clear();
+            localStorage.removeItem('fastsign_token');
+            localStorage.removeItem('fastsign_user_name');
             window.location.href = 'login.html';
         });
 
@@ -522,7 +523,7 @@
                     window.location.replace('login.html');
                     return;
                 }
-                loadRecentAgreements();
+                loadAllAgreements();
             }
         });
         
@@ -730,7 +731,7 @@
                 sseSource = new EventSource(`http://localhost:8000/documents/stream?token=${token}`);
                 sseSource.onmessage = () => {
                     // Ενημερώνει τη λίστα όποια συνάρτηση κι αν υπάρχει στο τρέχον αρχείο
-                    if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
+                    //if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
                     if (typeof loadAllAgreements === 'function') loadAllAgreements();
                 };
             }
@@ -754,7 +755,7 @@
             } else {
                 // Όταν επιστρέψει, ξανασυνδεόμαστε ΚΑΙ κάνουμε ένα manual refresh για σιγουριά!
                 startSSE();
-                if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
+                //if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
                 if (typeof loadAllAgreements === 'function') loadAllAgreements();
             }
         });

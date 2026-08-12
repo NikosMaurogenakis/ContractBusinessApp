@@ -105,6 +105,27 @@
     <script>
         let globalUsers = [];
 
+        if (!localStorage.getItem('fastsign_token')) {
+            window.location.replace('login.html'); // Χρησιμοποιούμε replace για να μην μείνει στο ιστορικό
+            throw new Error("Security Guard: No token found. Stopping execution."); // Σταματάει όλη την υπόλοιπη JS
+        }
+
+        // Ανανεωσει σελιδας με το που γινει logout.
+        window.addEventListener('storage', function(event) {
+            if (event.key === 'fastsign_token' && !event.newValue) {
+                window.location.replace('login.html');
+            }
+        });
+
+        window.addEventListener('pageshow', function(event) {
+            // Αν η σελίδα ανασύρθηκε από τη μνήμη (πίσω/μπροστά βελάκι)[cite: 1, 8]
+            if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
+                if (!localStorage.getItem('fastsign_token')) {
+                    window.location.replace('login.html');
+                }
+            }
+        });
+
         // Συνάρτηση για να ανοίγει/κλείνει το συρτάρι των εγγράφων
         function toggleDocs(userId) {
             const docsRow = document.getElementById(`docs-row-${userId}`);

@@ -1093,7 +1093,7 @@
                 sseSource.onmessage = () => {
                     // Ενημερώνει τη λίστα όποια συνάρτηση κι αν υπάρχει στο τρέχον αρχείο
                     if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
-                    if (typeof loadAllAgreements === 'function') loadAllAgreements();
+                    //if (typeof loadAllAgreements === 'function') loadAllAgreements();
                 };
             }
         }
@@ -1117,7 +1117,7 @@
                 // Όταν επιστρέψει, ξανασυνδεόμαστε ΚΑΙ κάνουμε ένα manual refresh για σιγουριά!
                 startSSE();
                 if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
-                if (typeof loadAllAgreements === 'function') loadAllAgreements();
+                //if (typeof loadAllAgreements === 'function') loadAllAgreements();
             }
         });
 

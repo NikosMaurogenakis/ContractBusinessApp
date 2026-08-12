@@ -169,12 +169,15 @@
     window.addEventListener('storage', function(event) {
         if (event.key === 'fastsign_token' && !event.newValue) {
             location.reload(); // ή updateAuthUI() αν έχεις τέτοια συνάρτηση
+            //window.location.replace('login.html');
         }
     });
 
+     // Ανανεωσει σελιδας με το που γινει login.
     window.addEventListener('storage', function(event) {
         if (event.key === 'fastsign_token' && event.newValue) {
             location.reload();
+            //window.location.replace('login.html');
         }
     });
 

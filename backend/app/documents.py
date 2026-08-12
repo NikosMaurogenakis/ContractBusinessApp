@@ -350,7 +350,7 @@ async def sign_document(
                 fitz.Point(170, y), 
                 str(val), 
                 fontsize=10, 
-                fontname="helv", 
+                fontname="hebo", 
                 color=(0, 0, 0)
             )
         y += 25
@@ -366,7 +366,7 @@ async def sign_document(
     page.insert_text(
         fitz.Point(50, 780), 
         "This document was electronically signed via FastSign in compliance with eIDAS & global regulations.", 
-        fontsize=8, fontname="helv", color=(0.5, 0.5, 0.5)
+        fontsize=8, fontname="hebo", color=(0.5, 0.5, 0.5)
     )
 
     # 5. Αποθήκευση Υπογεγραμμένου PDF

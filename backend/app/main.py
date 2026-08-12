@@ -215,7 +215,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         email: str = payload.get("sub")
         if email is None:
             raise HTTPException(status_code=401, detail="Invalid token")
-    except JWTError:
+    except (JWTError, Exception):
         raise credentials_exception
         
     # Βρίσκουμε τον χρήστη στη βάση

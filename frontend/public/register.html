@@ -117,6 +117,17 @@
 
     <!-- Interactive Logic -->
     <script>
+
+        if (localStorage.getItem('fastsign_token')) {
+            window.location.replace('dashboard.html');
+        }
+        
+        window.addEventListener('storage', function(event) {
+            if (event.key === 'fastsign_token' && event.newValue) {
+                window.location.replace('dashboard.html');
+            }
+        });
+
         const passwordInput = document.getElementById('password');
         const togglePasswordBtn = document.getElementById('togglePassword');
         const eyeIcon = document.getElementById('eyeIcon');

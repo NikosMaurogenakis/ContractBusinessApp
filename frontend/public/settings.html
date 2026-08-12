@@ -95,6 +95,10 @@
                     <div>
                         <label class="block text-sm font-bold text-gray-900 mb-2">Current Password</label>
                         <input type="password" id="current-password" autocomplete="current-password" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-black outline-none transition">
+                        <!-- 🚀 ΝΕΟ: Forgot Current Password Link -->
+                        <div class="mt-2 text-right">
+                            <button type="button" id="forgot-current-password-btn" class="text-xs font-semibold text-blue-600 hover:text-black transition-colors">Forgot your current password?</button>
+                        </div>
                     </div>
                     
                     <div>
@@ -217,6 +221,15 @@
         window.addEventListener('storage', function(event) {
             if (event.key === 'fastsign_token' && !event.newValue) {
                 window.location.replace('login.html');
+            }
+        });
+
+        window.addEventListener('pageshow', function(event) {
+            // Αν η σελίδα ανασύρθηκε από τη μνήμη (πίσω/μπροστά βελάκι)[cite: 1, 8]
+            if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
+                if (!localStorage.getItem('fastsign_token')) {
+                    window.location.replace('login.html');
+                }
             }
         });
 
@@ -483,6 +496,51 @@
             }
         });
 
+        // --- 🚀 ΕΙΔΙΚΗ ΡΟΗ: ΞΕΧΑΣΕ ΤΟΝ ΤΡΕΧΟΝΤΑ ΚΩΔΙΚΟ ---
+        document.getElementById('forgot-current-password-btn').addEventListener('click', async function() {
+            // Παίρνουμε το email από το πεδίο του προφίλ που είναι ήδη συμπληρωμένο!
+            const userEmail = document.getElementById('profile-email').value;
+            const btn = this;
+            const originalText = btn.textContent;
+            
+            if (!userEmail || userEmail === "Loading...") {
+                showToast("Please wait for your profile to load.", "error");
+                return;
+            }
+
+            btn.textContent = "Sending...";
+            btn.classList.add("opacity-50", "pointer-events-none");
+
+            try {
+                // Χτυπάμε το endpoint του forgot password που ήδη έχεις!
+                const response = await fetch('http://localhost:8000/api/auth/forgot-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: userEmail })
+                });
+
+                if (response.ok) {
+                    showToast("A reset link has been sent to your email!", "success");
+                    
+                    // Κάνουμε τον χρήστη Log Out μετά από 2.5 δευτερόλεπτα (για λόγους ασφαλείας)
+                    setTimeout(() => {
+                        localStorage.removeItem('fastsign_token');
+                        localStorage.removeItem('fastsign_user_name');
+                        window.location.replace('login.html');
+                    }, 2500);
+                } else {
+                    const errorData = await response.json();
+                    showToast(errorData.detail || "Failed to send reset link.", "error");
+                    btn.textContent = originalText;
+                    btn.classList.remove("opacity-50", "pointer-events-none");
+                }
+            } catch (error) {
+                showToast("Network error. Please try again.", "error");
+                btn.textContent = originalText;
+                btn.classList.remove("opacity-50", "pointer-events-none");
+            }
+        });
+
         document.addEventListener('DOMContentLoaded', verifyUser);
 
         // Dropdown Logic
@@ -500,17 +558,9 @@
 
         // Logout
         document.getElementById('logout-btn').addEventListener('click', () => {
-            localStorage.clear();
+            localStorage.removeItem('fastsign_token');
+            localStorage.removeItem('fastsign_user_name');
             window.location.href = 'login.html';
-        });
-
-        // Αποτροπή Ghost Session με το Back Button
-        window.addEventListener('pageshow', function(event) {
-            if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
-                if (!localStorage.getItem('fastsign_token')) {
-                    window.location.replace('login.html');
-                }
-            }
         });
 
         // --- 4. ΔΙΑΓΡΑΦΗ ΛΟΓΑΡΙΑΣΜΟΥ (DANGER ZONE) ---
