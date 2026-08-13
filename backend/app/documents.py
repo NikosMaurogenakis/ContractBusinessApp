@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request, Header
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from app.database import get_db
 from app.models import Document, User
 from app.main import get_current_user, subscribers, notify_user, SECRET_KEY, ALGORITHM
@@ -11,6 +11,7 @@ from typing import Optional
 import fitz, asyncio, json, os, uuid, shutil
 from PIL import Image, ImageDraw
 from jose import jwt, JWTError
+import unicodedata
 
 # Schema για την αποστολή του email παραλήπτη
 class AssignSignerRequest(BaseModel):
@@ -27,6 +28,20 @@ SIGNED_DIR = "signed_documents"
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(SIGNED_DIR, exist_ok=True)
+
+def normalize_text(text: str) -> str:
+    if not text:
+        return ""
+    # 1. Αφαιρεί τόνους/σύμβολα από ΟΛΕΣ τις γλώσσες
+    text = ''.join(c for c in unicodedata.normalize('NFD', text) if unicodedata.category(c) != 'Mn')
+    
+    # 2. Μετατροπή σε πεζά
+    text = text.lower()
+    
+    # 3. Το κρατάμε για τα Ελληνικά (εξίσωση του τελικού "ς" με το "σ")
+    text = text.replace('ς', 'σ')
+    
+    return text
 
 @router.post("/upload")
 async def upload_document(
@@ -118,26 +133,29 @@ async def stream_documents(token: str, db: Session = Depends(get_db)):
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 @router.get("/all")
-def get_all_documents(
-    skip: int = 0,
-    limit: int = 6, 
-    search: str = "",
-    db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
-):
-    query = db.query(Document).filter(Document.owner_id == current_user.id)
+def get_all_documents(skip: int = 0, limit: int = 6, search: str = "", current_user = Depends(get_current_user), db: Session = Depends(get_db)):
     
+    # 1. Φέρνουμε όλα τα έγγραφα του συγκεκριμένου χρήστη
+    all_docs = db.query(Document).filter(
+        Document.owner_id == current_user.id
+    ).order_by(Document.created_at.desc()).all()
+
+    # 2. Αν ο χρήστης έχει γράψει κάτι στην αναζήτηση, κάνουμε το "Έξυπνο Φιλτράρισμα"
     if search:
-        # 👈 ΑΛΛΑΓΗ: Χρησιμοποιούμε το icontains αντί για contains
-        query = query.filter(Document.title.icontains(search))
-        
-    total_count = query.count()
-    docs = query.order_by(Document.created_at.desc()).offset(skip).limit(limit).all()
-    
-    return {
-        "total": total_count,
-        "items": docs
-    }
+        normalized_search = normalize_text(search)
+        filtered_docs = [
+            doc for doc in all_docs
+            # Ελέγχουμε αν η κανονικοποιημένη αναζήτηση υπάρχει στον κανονικοποιημένο τίτλο
+            if normalized_search in normalize_text(doc.title)
+        ]
+    else:
+        filtered_docs = all_docs
+
+    # 3. Εφαρμόζουμε το Pagination (skip & limit) πάνω στα φιλτραρισμένα αποτελέσματα
+    total_docs = len(filtered_docs)
+    paginated_docs = filtered_docs[skip : skip + limit]
+
+    return {"total": total_docs, "items": paginated_docs}
 
 @router.get("/view/{secure_token}")
 def view_document(secure_token: str, db: Session = Depends(get_db)):
@@ -195,8 +213,16 @@ async def set_signer_email(
     # 🚀 ΝΕΟ: Στέλνουμε ακαριαίο σήμα στο SSE για να ανανεωθεί το UI την ίδια στιγμή!
     await notify_user(current_user.id, {"type": "updated"})
     
-    # --- ΠΡΟΣΟΜΟΙΩΣΗ ΑΠΟΣΤΟΛΗΣ EMAIL ΣΤΟ ΤΕΡΜΑΤΙΚΟ ---
-    magic_link = f"http://localhost:8080/sign.html?token={secure_token}&magic=true"
+   # Φτιάχνουμε ένα μοναδικό JWT μόνο για αυτό το έγγραφο (Λήγει σε 30 μέρες)
+    expire = datetime.now(timezone.utc) + timedelta(days=30)
+    magic_token = jwt.encode(
+        {"sub": document.signer_email, "doc": secure_token, "exp": expire}, 
+        SECRET_KEY, 
+        algorithm=ALGORITHM
+    )
+    
+    # Το νέο, αδιαπέραστο link
+    magic_link = f"http://localhost:8080/sign.html?token={secure_token}&magic={magic_token}"
     
     print(f"\n{'='*60}")
     print(f"📧 [SIMULATED EMAIL] SENT TO: {document.signer_email}")
@@ -455,13 +481,27 @@ def get_document_status(secure_token: str, email: Optional[str] = None, magic: O
             client_identifier = document.signer_email if document.signer_email else "An unknown client"
             print(f"\n📧 EMAIL NOTIFICATION: [{client_identifier}] opened [{document.title}]\n")
     
-    # Έλεγχος Ταυτοποίησης (Είτε με κανονικό email, είτε με Magic Link)
+    # 🛑 Ο ΝΕΟΣ ΑΔΙΑΠΕΡΑΣΤΟΣ ΕΛΕΓΧΟΣ ΤΑΥΤΟΠΟΙΗΣΗΣ
     is_verified = False
     if document.signer_email:
+        # Αν έβαλε το email του με το χέρι
         if email and document.signer_email.lower().strip() == email.lower().strip():
             is_verified = True
-        elif magic == "true":  # 👈 Η ΛΟΓΙΚΗ MAGIC=TRUE ΕΠΕΣΤΡΕΨΕ!
-            is_verified = True
+        
+        # Αν ήρθε από Magic Link
+        elif magic and magic != "true":
+            try:
+                # 1. Αποκωδικοποιούμε το Token
+                payload = jwt.decode(magic, SECRET_KEY, algorithms=[ALGORITHM])
+                token_email = payload.get("sub")
+                token_doc = payload.get("doc")
+                
+                # 2. Πρέπει να ταιριάζει ΚΑΙ το email ΚΑΙ το ID του εγγράφου!
+                if token_email == document.signer_email and token_doc == secure_token:
+                    is_verified = True
+            except JWTError:
+                # Αν το token είναι ληγμένο, παραποιημένο ή μαντεμένο (π.χ. magic=true), αποτυγχάνει σιωπηλά!
+                pass
 
     sender_name = document.owner.full_name if document.owner else "Secure Sender"
     sender_email = document.owner.email if document.owner else ""

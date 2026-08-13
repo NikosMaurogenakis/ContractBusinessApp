@@ -13,6 +13,7 @@ class User(Base):
     is_verified = Column(Boolean, default=False)
     last_login = Column(DateTime(timezone=True), nullable=True)
     email_notifications = Column(Boolean, default=True)
+    reset_token_version = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.now(timezone.utc))
 
     documents = relationship("Document", back_populates="owner")

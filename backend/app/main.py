@@ -152,7 +152,7 @@ def register_user(request: Request, user: schemas.UserCreate, db: Session = Depe
 
     verification_token = create_access_token(
         data={"sub": new_user.email},
-        expires_delta=timedelta(minutes=30)
+        expires_delta=timedelta(minutes=1) # Να γινει 30 αντι για 1
     )
 
     verify_url = f"http://localhost:8000/api/auth/verify?token={verification_token}"
@@ -263,22 +263,20 @@ def verify_email(token: str, db: Session = Depends(get_db)):
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
         
-    except ExpiredSignatureError:
+    except Exception:
         # Το token έληξε! Ας δούμε όμως ποιανού ήταν, παρακάμπτοντας τον έλεγχο λήξης
         try:
-            payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"verify_exp": False})
+            payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"verify_signature": False, "verify_exp": False})
             email = payload.get("sub")
-            user = db.query(models.User).filter(models.User.email == email).first()
-            # Αν ο χρήστης είναι ΗΔΗ verified, τον στέλνουμε στο login με ειδικό μήνυμα!
-            if user and user.is_verified:
-                return RedirectResponse(url=f"{FRONTEND_URL}/login.html?already_verified=true")
-        except JWTError:
+            if email:
+                user = db.query(models.User).filter(models.User.email == email).first()
+                # Αν ο χρήστης είναι ΗΔΗ verified, τον στέλνουμε στο login με ειδικό μήνυμα!
+                if user and user.is_verified:
+                    return RedirectResponse(url=f"{FRONTEND_URL}/login.html?already_verified=true")
+        except Exception:
             pass
             
         # Αν δεν ήταν verified και απλά έληξε, πάει στο error page
-        return RedirectResponse(url=f"{FRONTEND_URL}/email_error.html")
-        
-    except JWTError:
         return RedirectResponse(url=f"{FRONTEND_URL}/email_error.html")
     
     if email is None:
@@ -320,9 +318,17 @@ def forgot_password(request: Request, body: schemas.ForgotPasswordRequest, db: S
         return {"message": "If an account exists, a reset link has been sent."}
     
     # Δημιουργούμε Token 15 λεπτών (Security Standard)
+    # 1. Αυξάνουμε το version, άρα ΑΚΥΡΩΝΟΥΜΕ τα παλιά links ακαριαία!
+    user.reset_token_version += 1
+    db.commit()
+    
+    # 2. Φτιάχνουμε το νέο Token (Βάζουμε το version μέσα!)
     reset_token = create_access_token(
-        data={"sub": user.email},
-        expires_delta=timedelta(minutes=1) # ΕΔΩ ΘΑ ΓΙΝΕΙ 15
+        data={
+            "sub": user.email,
+            "version": user.reset_token_version # 🛑 ΝΕΟ
+        },
+        expires_delta=timedelta(minutes=1)
     )
     
     # Φτιάχνουμε το Link (αργότερα θα βάλουμε το κανονικό domain σου)
@@ -375,51 +381,68 @@ def reset_password(request: schemas.ResetPasswordRequest, db: Session = Depends(
         # 1. Αποκωδικοποιούμε το Token για να δούμε σε ποιο email ανήκει
         payload = jwt.decode(request.token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
+        token_version: int = payload.get("version")
         
         if email is None:
             raise HTTPException(status_code=400, detail="Invalid token.")
             
-    except JWTError:
+    except (JWTError, Exception):
         # Αν το token έληξε (πέρασαν τα 15 λεπτά) ή είναι παραποιημένο
         raise HTTPException(status_code=400, detail="The reset link has expired or is invalid.")
 
     # 2. Βρίσκουμε τον χρήστη
     user = db.query(models.User).filter(models.User.email == email).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found.")
+
+    if not user or token_version != user.reset_token_version:
+        raise HTTPException(status_code=400, detail="The reset link has expired or is invalid.")
 
     # 3. Κρυπτογραφούμε τον ΝΕΟ κωδικό και τον αποθηκεύουμε
     user.hashed_password = hash_password(request.new_password)
+
+    user.reset_token_version += 1
+    
     db.commit()
 
     return {"message": "Password has been reset successfully."}
 
 @app.get("/api/auth/reset-password/verify")
-def verify_reset_link(token: str):
+def verify_reset_link(token: str, db: Session = Depends(get_db)):
     FRONTEND_URL = "http://localhost:8080"
     
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
+        token_version: int = payload.get("version") # 🛑 ΝΕΟ
         if email is None:
-            # Λάθος token -> Πίσω στο forgot_password
             return RedirectResponse(url=f"{FRONTEND_URL}/forgot_password.html?expired=true")
-    except JWTError:
-        # Έληξε το token (πέρασαν 15 λεπτά) -> Πίσω στο forgot_password!
+
+        user = db.query(models.User).filter(models.User.email == email).first()
+
+        if not user or token_version != user.reset_token_version:
+            return RedirectResponse(url=f"{FRONTEND_URL}/forgot_password.html?expired=true")
+        
+    except ExpiredSignatureError:
+        # 🛑 Το token έληξε (πέρασε το 1 λεπτό / 15 λεπτά)
+        return RedirectResponse(url=f"{FRONTEND_URL}/forgot_password.html?expired=true")
+        
+    except (JWTError, Exception):
+        # 🛑 Το token είναι άκυρο, κομμένο ή παραποιημένο
         return RedirectResponse(url=f"{FRONTEND_URL}/forgot_password.html?expired=true")
     
     # Αν όλα είναι ΟΚ, πάμε για αλλαγή κωδικού
     return RedirectResponse(url=f"{FRONTEND_URL}/reset_password.html?token={token}")
 
 @app.post("/api/auth/resend-verification")
-def resend_verification(request: schemas.ResendVerificationRequest, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.email == request.email).first()
+@limiter.limit("3/15minutes") # 🛑 ΝΕΟ: Το όριο για το spam!
+def resend_verification(request: Request, body: schemas.ResendVerificationRequest, db: Session = Depends(get_db)):
+    # 🛑 ΠΡΟΣΟΧΗ: Αλλάξαμε το request.email σε body.email γιατί προσθέσαμε το Request object για τον limiter!
+    user = db.query(models.User).filter(models.User.email == body.email).first()
     
     if user and not user.is_verified:
         # Δημιουργούμε νέο Token 30 λεπτών
         verification_token = create_access_token(
             data={"sub": user.email},
-            expires_delta=timedelta(minutes=1) # ΕΔΩ ΘΑ ΓΙΝΕΙ 30
+            expires_delta=timedelta(minutes=1) # Θα γίνει 30 αντί για 1
         )
         verify_url = f"http://localhost:8000/api/auth/verify?token={verification_token}"
         

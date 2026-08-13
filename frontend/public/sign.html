@@ -143,7 +143,7 @@
         document.addEventListener('DOMContentLoaded', async () => {
             const urlParams = new URLSearchParams(window.location.search);
             const token = urlParams.get('token');
-            const isMagic = urlParams.get('magic'); // 👈 Διαβάζει το magic από το URL
+            const magicToken = urlParams.get('magic');
 
             const gate = document.getElementById('security-gate'); 
             const unavailableScreen = document.getElementById('unavailable-screen');
@@ -161,10 +161,10 @@
                     // Χτίζουμε το URL ανάλογα με το αν έχουμε magic link ή typed email
                     let fetchUrl = `http://localhost:8000/documents/${token}/status`;
                     
-                    if (isMagic === 'true' && !emailToVerify) {
-                        fetchUrl += `?magic=true`; // Στέλνει το μαγικό κλειδί
+                    if (magicToken && !emailToVerify) {
+                        fetchUrl += `?magic=${magicToken}`; // Στέλνει το ΠΡΑΓΜΑΤΙΚΟ κρυπτογραφημένο κλειδί
                     } else if (emailToVerify) {
-                        fetchUrl += `?email=${encodeURIComponent(emailToVerify)}`; // Στέλνει το email που πληκτρολόγησε
+                        fetchUrl += `?email=${encodeURIComponent(emailToVerify)}`;
                     }
 
                     const headers = {};

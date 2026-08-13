@@ -128,6 +128,26 @@
             }
         });
 
+        window.addEventListener('pageshow', function(event) {
+            // Α. Επαναφορά του UI (Ξεπάγωμα του κουμπιού & καθαρισμός κωδικού)
+            const submitBtn = document.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.textContent = 'Create Account';
+                submitBtn.disabled = false;
+            }
+            const passwordInput = document.getElementById('password');
+            if (passwordInput) {
+                passwordInput.value = ''; // Αδειάζουμε τον κωδικό για ασφάλεια
+            }
+
+            // Β. Έλεγχος Ασφαλείας: Αν έχει Token, στείλε τον στο Dashboard
+            if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
+                if (localStorage.getItem('fastsign_token')) {
+                    window.location.replace('dashboard.html');
+                }
+            }
+        });
+        
         const passwordInput = document.getElementById('password');
         const togglePasswordBtn = document.getElementById('togglePassword');
         const eyeIcon = document.getElementById('eyeIcon');
