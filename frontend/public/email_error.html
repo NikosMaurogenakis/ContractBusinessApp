@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Link Expired | FastSign.</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="icon" type="image/png" href="favicon/img.png">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -71,6 +72,33 @@
     </div>
 
     <script>
+
+        // ==========================================
+        // 🛡️ ΑΣΠΙΔΑ ΑΠΟΤΡΟΠΗΣ (AUTH PAGES)
+        // ==========================================
+
+        // 1. ROUTE GUARD: Αν έχει ΉΔΗ Token, διώξ' τον στο Dashboard
+        if (localStorage.getItem('fastsign_token')) {
+            window.location.replace('dashboard.html');
+            throw new Error("Auth Guard: User already logged in. Stopping execution.");
+        }
+
+        // 2. CROSS-TAB SYNC: Αν συνδεθεί από άλλο tab, φέρ' τον στο Dashboard
+        window.addEventListener('storage', function(event) {
+            if (event.key === 'fastsign_token' && event.newValue) {
+                window.location.replace('dashboard.html');
+            }
+        });
+
+        // 3. BACK BUTTON SHIELD: Αν πατήσει "πίσω" από το Dashboard
+        window.addEventListener('pageshow', function(event) {
+            if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
+                if (localStorage.getItem('fastsign_token')) {
+                    window.location.replace('dashboard.html');
+                }
+            }
+        });
+
         const resendForm = document.getElementById('resendForm');
         const resendEmail = document.getElementById('resendEmail');
         const resendFormState = document.getElementById('resendFormState');
