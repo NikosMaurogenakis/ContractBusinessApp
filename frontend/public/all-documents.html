@@ -13,7 +13,6 @@
 </head>
 <body class="bg-[#F5F2EB] text-gray-900 antialiased selection:bg-black selection:text-white min-h-screen flex flex-col">
 
-    <!-- Header -->
     <header class="bg-white border-b border-[#E8E4D9] sticky top-0 z-10">
         <div class="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
             <a href="index.html" class="font-extrabold text-xl tracking-tight text-[#1A1A1A] hover:opacity-80 transition">
@@ -38,7 +37,6 @@
         </div>
     </header>
 
-    <!-- Main Content -->
     <main class="flex-grow max-w-5xl mx-auto px-6 py-12 w-full">
         
         <div class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -50,7 +48,6 @@
                 <h1 class="text-3xl font-extrabold text-[#1A1A1A] tracking-tight">All Agreements</h1>
             </div>
 
-            <!-- Search Bar -->
             <div class="relative w-full md:w-72">
                 <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                     <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
@@ -59,7 +56,6 @@
             </div>
         </div>
 
-        <!-- The List Container -->
         <div class="bg-white rounded-2xl shadow-sm border border-gray-100 flex flex-col">
             <div id="all-agreements-list" class="flex flex-col min-h-[300px] relative">
                 <div id="loading-state" class="p-12 text-center flex-grow flex items-center justify-center text-gray-500 font-medium">
@@ -67,7 +63,6 @@
                 </div>
             </div>
             
-            <!-- Pagination Controls -->
             <div id="pagination-controls" class="px-6 py-4 border-t border-gray-100 flex items-center justify-between bg-gray-50 rounded-b-2xl hidden">
                 <button id="prev-page" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-[#1A1A1A] bg-white hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
                     Previous
@@ -144,15 +139,12 @@
         </div>
     </div>
 
-    <!-- PDF Preview Modal -->
     <div id="preview-modal" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none opacity-0 transition-opacity duration-300">
-        <!-- Σκοτεινό Backdrop (πατώντας το κλείνει το modal) -->
+
         <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" onclick="closePreviewModal()"></div>
         
-        <!-- Το παράθυρο του εγγράφου (ΧΩΡΙΣ το pointer-events-auto) -->
         <div id="preview-modal-content" class="relative bg-white rounded-2xl shadow-2xl w-full max-w-5xl h-[85vh] m-4 flex flex-col transform scale-95 transition-transform duration-300 overflow-hidden">
             
-            <!-- Header του Modal -->
             <div class="flex justify-between items-center p-4 border-b border-gray-200 bg-gray-50">
                 <h3 id="preview-modal-title" class="font-bold text-lg text-[#1A1A1A] flex items-center gap-2">
                     <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
@@ -163,7 +155,6 @@
                 </button>
             </div>
             
-            <!-- Εδώ θα φορτώνει το PDF (Iframe) -->
             <div class="flex-grow w-full bg-gray-200 relative">
                 <div class="absolute inset-0 flex items-center justify-center text-gray-400">
                     <span class="font-medium animate-pulse">Loading Document...</span>
@@ -173,15 +164,13 @@
         </div>
     </div>
 
-    <!-- Auth & Header UI Logic -->
     <script>
 
         if (!localStorage.getItem('fastsign_token')) {
             window.location.replace('login.html');
-            throw new Error("No token found. Stopping script execution."); // Σταματάει όλη την υπόλοιπη JS!
+            throw new Error("No token found. Stopping script execution.");
         }
 
-        // --- ΑΥΤΟΜΑΤΟΣ ΣΥΓΧΡΟΝΙΣΜΟΣ LOGOUT ΣΕ ΟΛΑ ΤΑ TABS ---
         window.addEventListener('storage', function(event) {
             if (event.key === 'fastsign_token' && !event.newValue) {
                 window.location.replace('login.html');
@@ -206,7 +195,6 @@
         function getInitials(fullName) {
             if (!fullName) return 'U';
             
-            // Αφαιρούμε ειδικά σύμβολα κρατώντας γράμματα και κενά
             const cleanName = fullName.replace(/[^a-zA-Zα-ωΑ-ΩάέήίόύώΆΈΉΊΌΎΏ\s]/g, '').trim();
             if (!cleanName) return 'U';
             
@@ -257,16 +245,14 @@
                             </div>
                         `;
                         const dropdownMenu = document.getElementById('avatar-dropdown');
-                        // Βρίσκουμε το div που περιέχει τα Settings (είναι το πρώτο .py-1)
                         const settingsDiv = dropdownMenu.querySelector('.py-1'); 
-                        // Κολλάμε το Admin Panel ακριβώς από κάτω του
                         settingsDiv.insertAdjacentHTML('afterend', adminLinkHTML);
                     }
 
                     localStorage.setItem('fastsign_user_name', data.full_name);
                 } else {
                     localStorage.clear();
-                    window.location.href = 'login.html';
+                    window.location.href = 'login.html?expired=true';
                 }
             } catch (e) { console.error(e); }
         }
@@ -288,11 +274,9 @@
             window.location.href = 'login.html';
         });
 
-        // --- 🚀 MODALS ΓΙΑ RENAME & DELETE ---
         let currentTokenToRename = null;
         let currentTokenToDelete = null;
 
-        // Συνάρτηση που "καταλαβαίνει" σε ποια σελίδα είμαστε για να κάνει σωστό refresh!
         function refreshCurrentList() {
             if (typeof fetchRecentDocuments === 'function') {
                 fetchRecentDocuments(); // Refresh για dashboard
@@ -301,7 +285,6 @@
             }
         }
 
-        // --- RENAME LOGIC ---
         function renameDocument(token, currentTitle) {
             currentTokenToRename = token;
             document.getElementById('rename-input').value = currentTitle;
@@ -313,7 +296,6 @@
             document.getElementById('rename-modal').classList.add('hidden');
         }
 
-        // --- INSTANT RENAME LOGIC ---
         document.getElementById('confirm-rename-btn').addEventListener('click', async function() {
             if (!currentTokenToRename) return;
             const newTitle = document.getElementById('rename-input').value.trim();
@@ -348,7 +330,6 @@
             }
         });
 
-        // --- INSTANT DELETE LOGIC ---
         document.getElementById('confirm-delete-btn').addEventListener('click', async function() {
             if (!currentTokenToDelete) return;
             
@@ -377,7 +358,6 @@
             }
         });
 
-        // --- DELETE LOGIC ---
         function deleteDocument(token) {
             currentTokenToDelete = token;
             document.getElementById('delete-modal').classList.remove('hidden');
@@ -388,15 +368,12 @@
             document.getElementById('delete-modal').classList.add('hidden');
         }
 
-        // --- SHARE & COPY LOGIC ---
         let currentDocumentUrl = "";
 
-        // Συνάρτηση για άνοιγμα του Modal Αποστολής
         function openShareModal(token) {
             currentDocumentUrl = `http://localhost:8080/sign.html?token=${token}`;
             document.getElementById('share-modal').classList.remove('hidden');
             
-            // Καθαρισμός πεδίων
             document.getElementById('client-email-input').value = "";
             document.getElementById('email-error-msg').classList.add('hidden');
             document.getElementById('email-success-msg').classList.add('hidden');
@@ -406,7 +383,6 @@
             document.getElementById('share-modal').classList.add('hidden');
         }
 
-        // Συνάρτηση για Αντιγραφή στο Clipboard (με εφέ "Copied!")
         function copyToClipboard(text, btnElement) {
             navigator.clipboard.writeText(text).then(() => {
                 const originalHTML = btnElement.innerHTML;
@@ -417,7 +393,6 @@
                 setTimeout(() => {
                     btnElement.innerHTML = originalHTML;
                     btnElement.classList.remove('bg-green-50', 'text-green-600', 'border-green-600');
-                    // Επαναφορά χρωμάτων ανάλογα με το αν ήταν μαύρο ή λευκό κουμπί
                     if (originalHTML.includes('Copy Open Link')) {
                         btnElement.classList.add('border-gray-200', 'text-black');
                     } else {
@@ -429,7 +404,6 @@
             });
         }
 
-        // Event Listener για το Copy από μέσα από το Modal
         const modalCopyBtn = document.getElementById('modal-copy-btn');
         if (modalCopyBtn) {
             modalCopyBtn.addEventListener('click', function() {
@@ -437,7 +411,6 @@
             });
         }
 
-        // Event Listener για το "Send via Email"
         const sendEmailBtn = document.getElementById('send-email-btn');
         if (sendEmailBtn) {
             sendEmailBtn.addEventListener('click', async function() {
@@ -449,7 +422,6 @@
                 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
                 const nonAsciiRegex = /[^\x00-\x7F]/;
         
-                // ΕΛΕΓΧΟΣ 1: Υπάρχουν μη-αγγλικοί χαρακτήρες;
                 if (nonAsciiRegex.test(emailInput)) {
                     errorMsg.textContent = "The email address must contain only standard English characters.";
                     errorMsg.classList.remove('hidden'); 
@@ -457,7 +429,6 @@
                     return;
                 }
 
-                // ΕΛΕΓΧΟΣ 2: Είναι σωστή η μορφή του (π.χ. @company.com);
                 if (!emailRegex.test(emailInput)) {
                     errorMsg.textContent = "Please enter a valid email address (e.g., name@company.com).";
                     errorMsg.classList.remove('hidden'); 
@@ -484,7 +455,6 @@
                         body: JSON.stringify({ signer_email: emailInput })
                     });
 
-                    // Εφέ επιτυχίας
                     sendEmailBtn.innerHTML = "Sent! ✓";
                     sendEmailBtn.classList.remove('bg-black');
                     sendEmailBtn.classList.add('bg-green-600', 'border-green-600', 'text-white');
@@ -493,7 +463,6 @@
                     setTimeout(() => {
                         closeShareModal();
                         
-                        // Επαναφορά Modal στην αρχική του μορφή
                         setTimeout(() => {
                             sendEmailBtn.innerHTML = btnOriginalText;
                             sendEmailBtn.disabled = false;
@@ -501,7 +470,6 @@
                             successMsg.classList.add('hidden');
                             document.getElementById('client-email-input').value = "";
                             
-                            // Ανανέωση λίστας για να φανεί το email του πελάτη στη γραμμή!
                             refreshCurrentList(); 
                         }, 300);
 
@@ -530,13 +498,11 @@
         
     </script>
 
-    <!-- Search, Pagination & Fetch Logic -->
     <script>
 
         window.openPreviewModal = function(pdfUrl, docTitle) {
             document.getElementById('preview-iframe').src = pdfUrl;
             
-            // ΝΕΟ: Ενημέρωση του τίτλου δυναμικά
             const titleElement = document.getElementById('preview-modal-title');
             if (titleElement && docTitle) {
                 titleElement.innerHTML = `
@@ -576,15 +542,14 @@
         const pageInfo = document.getElementById("page-info");
         const searchInput = document.getElementById("search-input");
 
-        // Search Input Listener (Me Debounce για να μην ζαλίζει τον server)
         searchInput.addEventListener('input', (e) => {
             searchQuery = e.target.value.trim();
-            currentPage = 1; // Όταν ψάχνουμε, ξεκινάμε πάλι από την πρώτη σελίδα
+            currentPage = 1;
             
             clearTimeout(searchTimeout);
             searchTimeout = setTimeout(() => {
                 loadAllAgreements();
-            }, 300); // Περιμένει 300ms αφού σταματήσεις να πληκτρολογείς
+            }, 300);
         });
 
         // Pagination Listeners
@@ -643,7 +608,6 @@
             <button onclick="deleteDocument('${docData.secure_token}')" title="Delete" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>
             `;
 
-            // ΠΡΟΣΘΕΣΑΜΕ ID ΣΤΟ CONTAINER ΚΑΙ ΣΤΟ H4
             return `
                 <div id="doc-row-${docData.secure_token}" class="border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
                     <div class="flex-grow min-w-0">
@@ -672,12 +636,18 @@
             listContainer.innerHTML = `<div class="p-12 text-center flex-grow flex items-center justify-center text-gray-500 font-medium">Loading agreements...</div>`;
             
             try {
-                // Χτυπάμε το backend με query parameters (skip, limit, search)
                 const url = `http://localhost:8000/documents/all?skip=${skip}&limit=${limitPerPage}&search=${encodeURIComponent(searchQuery)}`;
                 const response = await fetch(url, {
                     method: 'GET',
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
+
+                if (response.status === 401) {
+                    localStorage.removeItem('fastsign_token');
+                    localStorage.removeItem('fastsign_user_name');
+                    window.location.href = 'login.html?expired=true';
+                    return;
+                }
 
                 if (!response.ok) throw new Error("Failed to fetch documents");
                 
@@ -707,7 +677,6 @@
                 });
                 listContainer.innerHTML = finalHtml;
 
-                // Ενημέρωση των Pagination Controls
                 paginationControls.classList.remove("hidden");
                 pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
                 
@@ -721,7 +690,6 @@
             }
         }
 
-        // Φόρτωση δεδομένων με την εκκίνηση
         loadAllAgreements();
 
         let sseSource = null;
@@ -731,8 +699,6 @@
             if (token && !sseSource) {
                 sseSource = new EventSource(`http://localhost:8000/documents/stream?token=${token}`);
                 sseSource.onmessage = () => {
-                    // Ενημερώνει τη λίστα όποια συνάρτηση κι αν υπάρχει στο τρέχον αρχείο
-                    //if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
                     if (typeof loadAllAgreements === 'function') loadAllAgreements();
                 };
             }
@@ -745,23 +711,17 @@
             }
         }
 
-        // 1. Ξεκινάμε τη σύνδεση αμέσως
         startSSE();
 
-        // 2. Έξυπνη διαχείριση: Ακούμε πότε ο χρήστης αλλάζει Tab
         document.addEventListener("visibilitychange", () => {
             if (document.hidden) {
-                // Αν αλλάξει Tab, κλείνουμε το SSE για εξοικονόμηση πόρων
                 stopSSE();
             } else {
-                // Όταν επιστρέψει, ξανασυνδεόμαστε ΚΑΙ κάνουμε ένα manual refresh για σιγουριά!
                 startSSE();
-                //if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
                 if (typeof loadAllAgreements === 'function') loadAllAgreements();
             }
         });
 
-        // 3. Η Λύση για το Ghosting: Σκοτώνουμε τη σύνδεση ΠΡΙΝ το Refresh
         window.addEventListener("beforeunload", () => {
             stopSSE();
         });

@@ -29,7 +29,6 @@
         <div id="unavailable-screen" class="hidden min-h-screen flex flex-col items-center justify-center px-6 relative z-50">
             <div class="bg-white p-10 rounded-3xl shadow-xl max-w-md w-full text-center border border-gray-100">
                 <div class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                    <!-- Εικονίδιο Λουκέτου / Απαγόρευσης -->
                     <svg class="w-8 h-8 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
                 </div>
                 <h2 class="text-2xl font-extrabold text-[#1A1A1A] mb-3">Link Unavailable</h2>
@@ -140,7 +139,6 @@
     </footer>
 
     <script>
-        // 1. Βασικές Μεταβλητές & Fetch Logic
         document.addEventListener('DOMContentLoaded', async () => {
             const urlParams = new URLSearchParams(window.location.search);
             const token = urlParams.get('token');
@@ -159,11 +157,10 @@
 
             window.checkAccess = async function(emailToVerify) {
                 try {
-                    // Χτίζουμε το URL ανάλογα με το αν έχουμε magic link ή typed email
                     let fetchUrl = `http://localhost:8000/documents/${token}/status`;
                     
                     if (magicToken && !emailToVerify) {
-                        fetchUrl += `?magic=${magicToken}`; // Στέλνει το ΠΡΑΓΜΑΤΙΚΟ κρυπτογραφημένο κλειδί
+                        fetchUrl += `?magic=${magicToken}`;
                     } else if (emailToVerify) {
                         fetchUrl += `?email=${encodeURIComponent(emailToVerify)}`;
                     }
@@ -222,7 +219,6 @@
                 }
             };
 
-            // Ξεκινάει τον έλεγχο αυτόματα (θα περάσει την πύλη αν το isMagic είναι true)
             await checkAccess();
 
             const verifyBtn = document.getElementById('verify-email-btn');
@@ -233,7 +229,6 @@
                 const email = emailInput.value.trim();
                 const gateError = document.getElementById('gate-error');
 
-                // Έλεγχος για Ελληνικά / Μη-Αγγλικούς χαρακτήρες
                 const nonAsciiRegex = /[^\x00-\x7F]/;
                 if (nonAsciiRegex.test(email)) {
                     gateError.textContent = "The email address must contain only standard English characters.";
@@ -247,7 +242,6 @@
                     return;
                 }
 
-                // Οπτικό εφέ φόρτωσης
                 const originalText = verifyBtn.textContent;
                 verifyBtn.textContent = "Verifying...";
                 verifyBtn.disabled = true;
@@ -260,10 +254,6 @@
                     });
 
                     if (vRes.ok) {
-                        // 🚀 Η ΜΑΓΙΚΗ ΛΥΣΗ ΕΔΩ:
-                        // Αν το backend πει "ΟΚ", τρέχουμε ξανά την κεντρική συνάρτηση.
-                        // Εκείνη θα αναλάβει να κρύψει τον Τοίχο, να φέρει το PDF, 
-                        // να εμφανίσει τα πεδία και να κλειδώσει το email, όλα αυτόματα!
                         await checkAccess(email);
                     } else {
                         gateError.textContent = "Access Denied: This email is not authorized to sign this document.";
@@ -286,7 +276,6 @@
             if (iframe) iframe.src = pdfUrl;
         }
 
-        // 2. Vector Signature Logic
         const canvas = document.getElementById('signature-pad');
         const ctx = canvas.getContext('2d');
         const clearBtn = document.getElementById('clear-btn');
@@ -390,10 +379,7 @@
             ctx.clearRect(0, 0, canvas.width, canvas.height);
         });
         
-        // Initial setup
-        //setTimeout(resizeCanvas, 100);
 
-        // 3. Validation & Submit Logic
         const submitBtn = document.getElementById('submit-btn');
         const legalCheckbox = document.getElementById('legal-checkbox');
         const signatureError = document.getElementById('signature-error');
@@ -403,7 +389,6 @@
                 const isSignatureEmpty = paths.length === 0 && currentPath.length === 0;
                 const isChecked = legalCheckbox.checked;
 
-                // Παίρνουμε πάντα τις τιμές, ανεξάρτητα από το αν το container φαίνεται κρυφό στον κώδικα
                 const nameInput = document.getElementById('signer-name-input');
                 const emailInput = document.getElementById('signer-email-input');
                 
@@ -418,7 +403,7 @@
                     
                     submitBtn.classList.add('animate-pulse');
                     setTimeout(() => submitBtn.classList.remove('animate-pulse'), 500);
-                    return; // Σταματάει εδώ την υποβολή
+                    return;
                 }
                 
                 let detailsValid = true;
@@ -439,7 +424,7 @@
                     
                     submitBtn.classList.add('animate-pulse');
                     setTimeout(() => submitBtn.classList.remove('animate-pulse'), 500);
-                    return; // Σταματάει ΕΔΩ αν δεν υπάρχει όνομα!
+                    return;
                 }
 
                 signatureError.classList.add('hidden');
@@ -449,7 +434,6 @@
                 submitBtn.disabled = true;
                 submitBtn.classList.add('opacity-80', 'cursor-not-allowed');
 
-                // Timestamp
                 const now = new Date();
                 const timeZoneName = Intl.DateTimeFormat().resolvedOptions().timeZone;
                 const localTimeString = now.toLocaleString('el-GR', { 
@@ -459,7 +443,6 @@
                 });
                 const clientFormattedTimestamp = `${localTimeString} (${timeZoneName})`;
 
-                // Payload (Αφαιρέσαμε το || null για να είμαστε σίγουροι ότι στέλνει string)
                 const payload = {
                     signature_data: paths,
                     signer_name: nameValue,

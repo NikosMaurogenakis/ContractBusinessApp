@@ -20,7 +20,6 @@
                 <a href="index.html#features" class="hover:text-black transition">Features</a>
                 <a href="index.html#pricing" class="hover:text-black transition">Pricing</a>
                 
-                <!-- ΕΔΩ ΜΠΑΙΝΕΙ ΤΟ ID ΓΙΑ ΝΑ ΤΟ ΒΡΕΙ Η JAVASCRIPT -->
                 <div id="nav-auth-section" class="flex items-center space-x-4">
                     <a href="login.html" class="hover:text-black transition font-semibold">Log in</a>
                 </div>
@@ -76,23 +75,32 @@
         </div>
     </footer>
 
-    <!-- Dynamic UI & Auth Sync Logic -->
     <script>
-        // 1. Ανανέωση σελίδας με το που γίνει Login/Logout από άλλο tab
         window.addEventListener('storage', function(event) {
             if (event.key === 'fastsign_token') {
                 location.reload(); 
             }
         });
 
-        // 2. Աνανέωση όταν ο χρήστης πατάει το κουμπί 'Back' του Browser
         window.addEventListener('pageshow', function(event) {
             if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
                 location.reload();
             }
         });
 
-        // 3. Η συνάρτηση δημιουργίας αρχικών
+        function showToast(message) {
+            const toast = document.createElement("div");
+            toast.className = `fixed bottom-5 left-1/2 transform -translate-x-1/2 bg-blue-500 text-white px-6 py-3.5 rounded-xl shadow-2xl transition-all duration-300 translate-y-[200%] opacity-0 z-50 flex items-center gap-3`;
+            toast.innerHTML = `<svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> <span class="font-bold text-sm tracking-wide">${message}</span>`;
+            document.body.appendChild(toast);
+
+            setTimeout(() => toast.classList.remove("translate-y-[200%]", "opacity-0"), 10);
+            setTimeout(() => {
+                toast.classList.add("translate-y-[200%]", "opacity-0");
+                setTimeout(() => toast.remove(), 300);
+            }, 4500);
+        }
+
         function getInitials(fullName) {
             if (!fullName) return 'U';
             const cleanName = fullName.replace(/[^a-zA-Zα-ωΑ-ΩάέήίόύώΆΈΉΊΌΎΏ\s]/g, '').trim();
@@ -105,18 +113,15 @@
             return cleanName.toUpperCase() || 'U';
         }
 
-        // 4. Η Κύρια Λογική (Anti-Flash Optimistic UI)
         async function checkAuthAndModifyUI() {
             const token = localStorage.getItem('fastsign_token'); 
-            if (!token) return; // Αν είναι επισκέπτης, δεν κάνουμε τίποτα.
+            if (!token) return;
 
-            // --- OPTIMISTIC UPDATE: Αστραπιαία εμφάνιση ---
             const cachedName = localStorage.getItem('fastsign_user_name') || 'User';
             const initials = getInitials(cachedName);
             const navSection = document.getElementById('nav-auth-section');
 
             if (navSection) {
-                // Αντικαθιστούμε το "Log in" με το Dashboard link και το κυκλάκι Profile
                 navSection.innerHTML = `
                     <a href="dashboard.html" class="text-sm font-semibold text-[#1A1A1A] hover:text-blue-600 transition mr-4">Dashboard</a>
                     
@@ -141,7 +146,6 @@
                     </div>
                 `;
 
-                // Logic για το Dropdown και Logout
                 const avatarBtn = document.getElementById('avatar-btn');
                 const dropdown = document.getElementById('avatar-dropdown');
                 const logoutBtn = document.getElementById('logout-btn');
@@ -164,7 +168,6 @@
                 });
             }
 
-            // --- BACKGROUND FETCH: Επιβεβαίωση Δεδομένων ---
             try {
                 const response = await fetch('http://localhost:8000/api/auth/me', {
                     headers: { 'Authorization': `Bearer ${token}` }
@@ -173,13 +176,10 @@
                 if (response.ok) {
                     const user = await response.json();
                     
-                    // Ενημέρωση με τα πραγματικά δεδομένα
                     document.getElementById('dropdown-name').textContent = user.full_name;
                     document.getElementById('dropdown-email').textContent = user.email;
                     document.getElementById('avatar-btn').textContent = getInitials(user.full_name);
                     
-                    // 👑 ΝΕΟ: Έλεγχος Admin & Εμφάνιση Κουμπιού
-                    // Βάζουμε ένα id "admin-menu-added" για να είμαστε 100% σίγουροι ότι δεν θα μπει 2 φορές
                     if (user.is_admin && !document.getElementById('admin-menu-added')) {
                         const adminLinkHTML = `
                             <div id="admin-menu-added">
@@ -190,13 +190,10 @@
                             </div>
                         `;
                         const dropdownMenu = document.getElementById('avatar-dropdown');
-                        // Βρίσκουμε το div που περιέχει τα Settings (είναι το πρώτο .py-1)
-                        const settingsDiv = dropdownMenu.querySelector('.py-1'); 
-                        // Κολλάμε το Admin Panel ακριβώς από κάτω του
+                        const settingsDiv = dropdownMenu.querySelector('.py-1');
                         settingsDiv.insertAdjacentHTML('afterend', adminLinkHTML);
                     }
 
-                    // (Ειδικά για το support.html: Αν υπάρχει το πεδίο email, το γεμίζουμε)
                     const emailInput = document.getElementById('email');
                     if (emailInput) {
                         emailInput.value = user.email;
@@ -206,17 +203,25 @@
                     
                     localStorage.setItem('fastsign_user_name', user.full_name);
                 } else {
-                    // Αν το token λήξει/ακυρωθεί, τον αποσυνδέουμε
                     localStorage.removeItem('fastsign_token');
                     localStorage.removeItem('fastsign_user_name');
-                    window.location.reload();
+                    window.location.replace(window.location.pathname + '?expired=true');
                 }
             } catch (error) {
                 console.error("Auth check failed:", error);
             }
         }
 
-        document.addEventListener('DOMContentLoaded', checkAuthAndModifyUI);
+        document.addEventListener('DOMContentLoaded', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            
+            if (urlParams.get('expired') === 'true') {
+                window.history.replaceState({}, document.title, window.location.pathname);
+                showToast("For your security, your session has expired after 7 days. Please log in again.");
+            }
+            
+            checkAuthAndModifyUI();
+        });
     </script>
 </body>
 </html>

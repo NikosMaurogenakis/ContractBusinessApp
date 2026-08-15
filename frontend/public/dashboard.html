@@ -10,7 +10,6 @@
     <style>
         body { font-family: 'Inter', sans-serif; }
         
-        /* Το μαγικό εφέ της αντανάκλασης */
         @keyframes shine {
             0% { left: -100%; }
             20% { left: 125%; }
@@ -36,31 +35,23 @@
 <body class="bg-[#F5F2EB] text-gray-900 antialiased selection:bg-black selection:text-white min-h-screen flex flex-col">
 
     <header class="bg-white border-b border-[#E8E4D9] sticky top-0 z-10">
-        <!-- Container που κρατάει το Logo αριστερά και το Menu δεξιά -->
         <div class="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
             
-            <!-- Logo FastSign -->
             <a href="index.html" class="font-extrabold text-xl tracking-tight text-[#1A1A1A] hover:opacity-80 transition">
                 FastSign<span class="text-blue-600">.</span>
             </a>
 
-            <!-- User Menu Dropdown (Πάνω Δεξιά) -->
             <div class="relative inline-block text-left">
-                <!-- Το Avatar Button -->
                 <button id="avatar-btn" class="flex items-center justify-center w-10 h-10 rounded-full bg-black text-[#F5F2EB] font-bold text-sm focus:outline-none hover:ring-2 hover:ring-offset-2 hover:ring-black transition shadow-sm" aria-expanded="false" aria-haspopup="true">
-                    <!-- Εδώ μπαίνουν τα αρχικά -->
                 </button>
 
-                <!-- Το Dropdown Menu -->
                 <div id="avatar-dropdown" class="hidden origin-top-right absolute right-0 mt-2 w-56 rounded-2xl shadow-lg bg-white border border-[#E8E4D9] ring-1 ring-black ring-opacity-5 focus:outline-none z-50 overflow-hidden transform transition-all">
                     
-                    <!-- Header του Dropdown -->
                     <div class="px-4 py-3 bg-gray-50 border-b border-[#E8E4D9]">
                         <p id="dropdown-name" class="text-sm font-semibold text-[#1A1A1A] truncate"></p>
                         <p id="dropdown-email" class="text-xs text-[#5C5952] truncate mt-0.5"></p>
                     </div>
 
-                    <!-- ΜΟΝΑΔΙΚΗ Επιλογή Μενού: Settings -->
                     <div class="py-1">
                         <a href="settings.html" class="block px-4 py-2 text-sm text-[#5C5952] hover:bg-gray-50 hover:text-black transition">
                             Settings
@@ -71,7 +62,6 @@
                     
                     <div class="border-t border-[#E8E4D9]"></div>
                     
-                    <!-- Κουμπί Log out -->
                     <div class="py-1">
                         <button id="logout-btn" class="w-full text-left block px-4 py-2 text-sm text-red-600 hover:bg-red-50 font-medium transition">
                             Log out
@@ -106,12 +96,10 @@
 
             <div id="action-container" class="max-h-0 opacity-0 overflow-hidden transition-all duration-700 ease-out flex flex-col items-center mt-0 pt-3 pb-3">
                 
-                <!-- ΝΕΟ: Πεδίο Μετονομασίας -->
                 <div class="w-full max-w-md mb-4 relative">
                     <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5 text-left pl-1">Agreement Name</label>
                     <div class="relative">
                         <input type="text" id="custom-filename-input" class="w-full px-4 py-3.5 bg-white rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black transition-all text-[#1A1A1A] font-bold shadow-sm" placeholder="e.g. Partnership Agreement">
-                        <!-- Διακοσμητικό εικονίδιο μολυβιού -->
                         <div class="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                         </div>
@@ -132,7 +120,6 @@
                 </div>
             </div>
 
-            <!-- Το νέο κουμπί View All -->
             <div class="mt-4 text-center">
                 <a href="all-documents.html" class="inline-block text-sm font-bold text-[#8A857A] hover:text-black transition-colors duration-200">
                     View All Agreements &rarr;
@@ -167,20 +154,15 @@
         </div>
     </div>
 
-    <!-- Share Document Modal -->
     <div id="share-modal" class="fixed inset-0 z-50 flex items-center justify-center pointer-events-none opacity-0 transition-opacity duration-300">
-        <!-- Σκοτεινό Backdrop με θόλωμα (Blur) -->
         <div id="share-modal-backdrop" class="absolute inset-0 bg-black/30 backdrop-blur-sm"></div>
         
-        <!-- Το λευκό κουτί του Modal -->
         <div id="share-modal-content" class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md p-8 transform scale-95 transition-transform duration-300">
             
-            <!-- Κουμπί Κλεισίματος (Χ) -->
             <button id="close-modal-btn" class="absolute top-5 right-5 text-gray-400 hover:text-black transition-colors">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
             </button>
 
-            <!-- 🚀 Τίτλος με Μπλε Εικονίδιο Σαΐτας -->
             <div class="flex items-center gap-3 mb-7">
                 <div class="w-10 h-10 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 flex-shrink-0">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -193,7 +175,6 @@
                 </div>
             </div>
 
-            <!-- Φόρμα Email -->
             <div class="space-y-4">
                 <div>
                     <label class="block text-sm font-semibold text-[#1A1A1A] mb-1 text-left">Client's Email</label>
@@ -210,7 +191,6 @@
         </div>
     </div>
 
-    <!-- Upload Success & Share Modal -->
     <div id="upload-share-modal" class="fixed inset-0 z-50 flex items-center justify-center pointer-events-none opacity-0 transition-opacity duration-300">
         <div id="upload-share-modal-backdrop" class="absolute inset-0 bg-black/30 backdrop-blur-sm"></div>
         
@@ -219,7 +199,6 @@
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
             </button>
 
-            <!-- 🟢 Τίτλος με Πράσινο Εικονίδιο Επιτυχίας -->
             <div class="flex items-center gap-3 mb-7">
                 <div class="w-10 h-10 bg-green-50 rounded-2xl flex items-center justify-center text-green-600 flex-shrink-0">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -232,7 +211,6 @@
                 </div>
             </div>
 
-            <!-- Φόρμα Email -->
             <div class="space-y-4">
                 <div>
                     <label class="block text-sm font-semibold text-[#1A1A1A] mb-1 text-left">Client's Email</label>
@@ -248,15 +226,11 @@
         </div>
     </div>
 
-    <!-- PDF Preview Modal -->
     <div id="preview-modal" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none opacity-0 transition-opacity duration-300">
-        <!-- Σκοτεινό Backdrop (πατώντας το κλείνει το modal) -->
         <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" onclick="closePreviewModal()"></div>
         
-        <!-- Το παράθυρο του εγγράφου -->
         <div id="preview-modal-content" class="relative bg-white rounded-2xl shadow-2xl w-full max-w-5xl h-[85vh] m-4 flex flex-col transform scale-95 transition-transform duration-300 overflow-hidden">
             
-            <!-- Header του Modal -->
             <div class="flex justify-between items-center p-4 border-b border-gray-200 bg-gray-50">
                 <h3 id="preview-modal-title" class="font-bold text-lg text-[#1A1A1A] flex items-center gap-2">
                     <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
@@ -267,9 +241,7 @@
                 </button>
             </div>
             
-            <!-- Εδώ θα φορτώνει το PDF (Iframe) -->
             <div class="flex-grow w-full bg-gray-200 relative">
-                <!-- Loader όσο περιμένουμε το PDF -->
                 <div class="absolute inset-0 flex items-center justify-center text-gray-400">
                     <span class="font-medium animate-pulse">Loading Document...</span>
                 </div>
@@ -285,24 +257,20 @@
         throw new Error("No token found. Stopping script execution."); // Σταματάει όλη την υπόλοιπη JS!
     }
 
-    // --- ΑΥΤΟΜΑΤΟΣ ΣΥΓΧΡΟΝΙΣΜΟΣ LOGOUT ΣΕ ΟΛΑ ΤΑ TABS ---
     window.addEventListener('storage', function(event) {
         if (event.key === 'fastsign_token' && !event.newValue) {
             window.location.replace('login.html');
         }
     });
 
-    // Συνάρτηση για αντιγραφή στο πρόχειρο (Clipboard)
     window.copyToClipboard = function(text, btnElement) {
         navigator.clipboard.writeText(text).then(() => {
             const originalHtml = btnElement.innerHTML;
             
-            // Αλλάζουμε το κουμπί σε πράσινο "Copied!"
             btnElement.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Copied!`;
             btnElement.classList.remove("bg-black", "hover:bg-gray-800");
             btnElement.classList.add("bg-green-600", "hover:bg-green-700");
             
-            // Επαναφορά μετά από 2 δευτερόλεπτα
             setTimeout(() => {
                 btnElement.innerHTML = originalHtml;
                 btnElement.classList.remove("bg-green-600", "hover:bg-green-700");
@@ -313,28 +281,23 @@
         });
     };
 
-    // 1. Συνάρτηση που φτιάχνει τα 2 αρχικά
     function getInitials(fullName) {
         if (!fullName) return 'U';
 
-        // Αφαιρούμε όλους τους αριθμούς και τα ειδικά σύμβολα, κρατώντας ΜΟΝΟ γράμματα και κενά
         const cleanName = fullName.replace(/[^a-zA-Zα-ωΑ-ΩάέήίόύώΆΈΉΊΌΎΏ\s]/g, '').trim();
         if (!cleanName) return 'U';
 
         const parts = cleanName.split(/\s+/);
 
-        // 1. Περίπτωση με κενό (π.χ. "Nikos Mavrogenakis" -> "NM")
         if (parts.length >= 2) {
             return (parts[0][0] + parts[1][0]).toUpperCase();
         }
 
-        // 2. Περίπτωση CamelCase (π.χ. "NikosMavrogenakis" -> "NM")
         const capitalLetters = cleanName.match(/[A-ZΆΈΉΊΌΎΏΑ-Ω]/g);
         if (capitalLetters && capitalLetters.length >= 2) {
             return (capitalLetters[0] + capitalLetters[1]).toUpperCase();
         }
 
-        // 3. Σε κάθε άλλη περίπτωση (π.χ. "Nikos" -> "NI")
         if (cleanName.length >= 2) {
             return cleanName.substring(0, 2).toUpperCase();
         }
@@ -342,26 +305,20 @@
         return cleanName.toUpperCase() || 'U';
     }
 
-    // 2. Συνάρτηση που ενημερώνει το UI
     function updateDashboardUI(userData) {
-    // Αν δώσεις string (από την cache), το φτιάχνουμε object για να δουλέψει ο ίδιος κώδικας
     const user = typeof userData === 'string' ? { full_name: userData, email: '' } : userData;
     
-    // Ενημέρωση του Welcome text (στο κέντρο)
     document.getElementById('welcome-message').textContent = `Welcome, ${user.full_name}`;
     
-    // Ενημέρωση των αρχικών στο νέο κουμπί
     const initials = getInitials(user.full_name);
     document.getElementById('avatar-btn').textContent = initials;
     
-    // Ενημέρωση του Dropdown Header
     document.getElementById('dropdown-name').textContent = user.full_name;
     if (user.email) {
         document.getElementById('dropdown-email').textContent = user.email;
     }
     }
 
-    // 3. Η κύρια συνάρτηση που μιλάει με το Backend
     async function loadUserData() {
         const token = localStorage.getItem('fastsign_token');
 
@@ -370,15 +327,12 @@
             return;
         }
 
-        // --- ΝΕΟ: OPTIMISTIC UI ---
-        // 1. Διαβάζουμε το όνομα από την τοπική μνήμη και το δείχνουμε ακαριαία! (Μηδενικό Flash)
         const cachedName = localStorage.getItem('fastsign_user_name');
         if (cachedName) {
             updateDashboardUI(cachedName);
         }
 
         try {
-            // 2. Ρωτάμε το backend στο παρασκήνιο για επιβεβαίωση
             const response = await fetch('http://localhost:8000/api/auth/me', {
                 method: 'GET',
                 headers: {
@@ -389,14 +343,11 @@
             if (response.ok) {
                 const userData = await response.json();
                 
-                // 3. Ενημερώνουμε το UI (στην περίπτωση που το όνομα άλλαξε)
                 updateDashboardUI(userData);
 
                 if (userData.is_admin) {
-                    // 1. Βρίσκουμε το κενό κουτί που φτιάξαμε στο HTML
                     const adminContainer = document.getElementById('admin-menu-container');
                     
-                    // 2. Αν υπάρχει, του βάζουμε μέσα τον κώδικα για το κουμπί
                     if (adminContainer) {
                         adminContainer.innerHTML = `
                             <div class="border-t border-[#E8E4D9]"></div>
@@ -407,25 +358,20 @@
                     }
                 }
                 
-                // 4. Αποθηκεύουμε το όνομα στη μνήμη για το ΕΠΟΜΕΝΟ refresh!
                 localStorage.setItem('fastsign_user_name', userData.full_name);
             } else {
                 localStorage.removeItem('fastsign_token');
-                localStorage.removeItem('fastsign_user_name'); // Καθαρίζουμε και το όνομα
-                window.location.href = 'login.html';
+                localStorage.removeItem('fastsign_user_name');
+                window.location.href = 'login.html?expired=true';
             }
         } catch (error) {
             console.error("Network error:", error);
-            // Αν πέσει το ίντερνετ αλλά έχουμε το όνομα στην cache, δεν κάνουμε τίποτα (το δείχνει ήδη)
             if (!cachedName) {
                 document.getElementById('welcome-message').textContent = "Welcome!";
             }
         }
     }
 
-    // ==========================================
-    // ΛΟΓΙΚΗ ΓΙΑ ΤΟ ΝΕΟ "UPLOAD SUCCESS" MODAL
-    // ==========================================
     const uploadShareModal = document.getElementById('upload-share-modal');
     const uploadShareModalContent = document.getElementById('upload-share-modal-content');
     const closeUploadModalBtn = document.getElementById('close-upload-modal-btn');
@@ -520,45 +466,36 @@
         }
     });
 
-    // Εκτελούμε τη συνάρτηση loadUserData() με το που φορτώσει η σελίδα
     document.addEventListener('DOMContentLoaded', loadUserData);
 
-    // --- Dropdown Logic ---
     const avatarBtn = document.getElementById('avatar-btn');
     const avatarDropdown = document.getElementById('avatar-dropdown');
 
-    // Ανοιγοκλείνει το dropdown όταν πατάμε το κυκλάκι
     avatarBtn.addEventListener('click', (e) => {
-        e.stopPropagation(); // Αποτρέπει το event να πάει στο document
+        e.stopPropagation();
         avatarDropdown.classList.toggle('hidden');
     });
 
-    // Κλείνει το dropdown αν κάνουμε κλικ οπουδήποτε αλλού στην οθόνη
     document.addEventListener('click', (e) => {
         if (!avatarDropdown.contains(e.target) && !avatarBtn.contains(e.target)) {
             avatarDropdown.classList.add('hidden');
         }
     });
 
-    // Λειτουργία Logout
     document.getElementById('logout-btn').addEventListener('click', () => {
-        // Καθαρίζουμε την τοπική μνήμη και πετάμε τον χρήστη στο login
         localStorage.removeItem('fastsign_token');
         localStorage.removeItem('fastsign_user_name');
         window.location.href = 'login.html';
     });
 
-    // Μεταβλητές για το Modal
     const shareModal = document.getElementById('share-modal');
     const shareModalContent = document.getElementById('share-modal-content');
     const closeModalBtn = document.getElementById('close-modal-btn');
     const sendEmailBtn = document.getElementById('send-email-btn');
     
-    let currentDocumentUrl = ""; // Εδώ θα αποθηκεύουμε το link του τρέχοντος PDF
+    let currentDocumentUrl = "";
 
-    // Συνάρτηση για άνοιγμα του Modal
     function openShareModal(secureToken) {
-        // ΑΛΛΑΞΑΜΕ ΤΟ /sign/ σε /documents/view/ για να βλέπουμε το PDF
         currentDocumentUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
         document.getElementById('client-email-input').value = ""; 
         
@@ -567,29 +504,22 @@
         shareModalContent.classList.add('scale-100');
     }
 
-    // Συνάρτηση για κλείσιμο του Modal
     function closeShareModal() {
         shareModal.classList.add('pointer-events-none', 'opacity-0');
         shareModalContent.classList.remove('scale-100');
         shareModalContent.classList.add('scale-95');
     }
 
-    // Event Listeners για το Modal
     closeModalBtn.addEventListener('click', closeShareModal);
-
-    // Send Email (Προσωρινή λειτουργία μέχρι να φτιάξουμε το Backend)
-    // Στο dashboard.html -> Send Email Button στο Modal
     sendEmailBtn.addEventListener('click', async function() {
         const emailInput = document.getElementById('client-email-input').value.trim();
         const errorMsg = document.getElementById('email-error-msg');
         const successMsg = document.getElementById('email-success-msg');
-        const btnOriginalText = sendEmailBtn.innerHTML; // Κρατάμε το αρχικό κείμενο του κουμπιού
+        const btnOriginalText = sendEmailBtn.innerHTML;
         
-        // Ο αυστηρός έλεγχος για σωστό email (π.χ. prepei_na_exei@kati.com)
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         const nonAsciiRegex = /[^\x00-\x7F]/;
         
-        // ΕΛΕΓΧΟΣ 1: Υπάρχουν μη-αγγλικοί χαρακτήρες;
         if (nonAsciiRegex.test(emailInput)) {
             errorMsg.textContent = "The email address must contain only standard English characters.";
             errorMsg.classList.remove('hidden'); 
@@ -597,7 +527,6 @@
             return;
         }
 
-        // ΕΛΕΓΧΟΣ 2: Είναι σωστή η μορφή του (π.χ. @company.com);
         if (!emailRegex.test(emailInput)) {
             errorMsg.textContent = "Please enter a valid email address (e.g., name@company.com).";
             errorMsg.classList.remove('hidden'); 
@@ -611,12 +540,10 @@
         const secureToken = currentDocumentUrl.split('token=')[1];
 
         try {
-            // Οπτικό εφέ: Το κουμπί δείχνει ότι φορτώνει
             sendEmailBtn.innerHTML = "Sending...";
             sendEmailBtn.disabled = true;
             sendEmailBtn.classList.add('opacity-80', 'cursor-not-allowed');
 
-            // Στέλνουμε το αίτημα στο Backend
             await fetch(`http://localhost:8000/documents/set-signer/${secureToken}`, {
                 method: 'POST',
                 headers: {
@@ -626,24 +553,21 @@
                 body: JSON.stringify({ signer_email: emailInput })
             });
 
-            // Οπτικό εφέ Επιτυχίας!
             sendEmailBtn.innerHTML = "Sent! ✓";
             sendEmailBtn.classList.remove('bg-black');
             sendEmailBtn.classList.add('bg-green-600', 'border-green-600', 'text-white');
             successMsg.classList.remove('hidden');
 
-            // Κλείνουμε το modal απαλά μετά από 1.5 δευτερόλεπτο
             setTimeout(() => {
                 closeShareModal();
                 
-                // Επαναφέρουμε το modal στην αρχική του μορφή για το επόμενο έγγραφο
                 setTimeout(() => {
                     sendEmailBtn.innerHTML = btnOriginalText;
                     sendEmailBtn.disabled = false;
                     sendEmailBtn.className = "w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2";
                     successMsg.classList.add('hidden');
                     document.getElementById('client-email-input').value = "";
-                }, 300); // Περιμένουμε να ολοκληρωθεί το animation κλεισίματος
+                }, 300);
 
             }, 1500);
 
@@ -669,7 +593,6 @@
     
     let selectedFile = null;
 
-    // --- ΝΕΑ ΛΕΙΤΟΥΡΓΙΑ: Μοντέρνο Toast Notification ---
     function showToast(message, type = "error") {
         const toast = document.createElement("div");
         const bgColor = type === "error" ? "bg-red-500" : "bg-green-500";
@@ -683,20 +606,16 @@
         toast.innerHTML = `${icon} <span class="font-medium text-lg">${message}</span>`;
         document.body.appendChild(toast);
 
-        // Εμφάνιση με animation
         setTimeout(() => toast.classList.remove("translate-y-[-100%]", "opacity-0"), 10);
 
-        // Εξαφάνιση μετά από 3.5 δευτερόλεπτα
         setTimeout(() => {
             toast.classList.add("translate-y-[-100%]", "opacity-0");
             setTimeout(() => toast.remove(), 300);
         }, 3500);
     }
 
-    // Διαχείριση επιλογής αρχείου
     fileInput.addEventListener("change", (e) => handleFile(e.target.files[0]));
 
-    // Drag & Drop events
     dropzone.addEventListener("dragover", (e) => {
         e.preventDefault();
         dropzone.classList.add("border-black", "bg-gray-50");
@@ -747,19 +666,16 @@
         uploadTitle.classList.replace("text-[#1A1A1A]", "text-green-600");
         uploadDesc.innerHTML = `<span class="text-xs text-gray-500 mt-1 block">(Click to change file)</span>`;
 
-        // 1. Καθαρίζουμε την κατάληξη .pdf για να φαίνεται όμορφο στο Input
         const nameWithoutExt = filename.replace(/\.pdf$/i, "");
         document.getElementById("custom-filename-input").value = nameWithoutExt;
 
         actionContainer.classList.remove("max-h-0", "opacity-0");
-        actionContainer.classList.add("max-h-64", "opacity-100", "mt-4"); // Αλλάξαμε το ύψος σε max-h-64 για να χωρέσει το input
+        actionContainer.classList.add("max-h-64", "opacity-100", "mt-4");
     }
 
-    // Συναρτήσεις για το Document Preview Modal (Τώρα είναι Global)
     window.openPreviewModal = function(pdfUrl, docTitle) {
             document.getElementById('preview-iframe').src = pdfUrl;
             
-            // ΝΕΟ: Ενημέρωση του τίτλου δυναμικά
             const titleElement = document.getElementById('preview-modal-title');
             if (titleElement && docTitle) {
                 titleElement.innerHTML = `
@@ -782,7 +698,6 @@
         content.classList.remove('scale-100');
         content.classList.add('scale-95');
         
-        // Καθαρίζουμε το iframe μετά το animation για να μην παίζει στο background
         setTimeout(() => {
             document.getElementById('preview-iframe').src = "";
         }, 300);
@@ -799,20 +714,16 @@
         generateBtn.disabled = true;
         generateBtn.classList.add("opacity-75", "cursor-not-allowed");
 
-        // --- 🚀 ΤΟ ΚΟΛΠΟ ΜΕ ΤΟ RENAME ΣΤΟ FRONTEND ---
-        // 1. Παίρνουμε το όνομα που έγραψε ο χρήστης
         let customName = document.getElementById("custom-filename-input").value.trim() || selectedFile.name;
         
-        // 2. Σιγουρευόμαστε ότι το αρχείο θα έχει πάντα την κατάληξη .pdf
         if (!customName.toLowerCase().endsWith('.pdf')) {
             customName += '.pdf';
         }
 
-        // 3. Δημιουργούμε ένα ΝΕΟ αρχείο στη μνήμη με το καινούργιο όνομα
         const finalRenamedFile = new File([selectedFile], customName, { type: selectedFile.type });
 
         const formData = new FormData();
-        formData.append("file", finalRenamedFile); // Ανεβάζουμε το μετονομασμένο αρχείο!
+        formData.append("file", finalRenamedFile);
 
         const token = localStorage.getItem('fastsign_token');
 
@@ -831,13 +742,10 @@
 
             const data = await response.json();
             
-            // 1. Ανοίγουμε το Modal με το νέο Token
             openUploadShareModal(data.secure_token);
 
-            // 2. Ζητάμε καθαρή ανανέωση όλης της λίστας (αντί να σφηνώνουμε κώδικα χειροκίνητα)
             refreshCurrentList();
 
-            // Προαιρετικό: Επαναφορά του dropzone για το επόμενο αρχείο
             setTimeout(() => {
                 fileInput.value = "";
                 selectedFile = null;
@@ -865,7 +773,6 @@
     });
 });
 
-    // 1. Συνάρτηση που χτίζει το HTML ενός εγγράφου (για να μην γράφουμε τον ίδιο κώδικα 2 φορές)
     function generateAgreementHTML(docData) {
         const isSigned = docData.status === 'signed';
         
@@ -909,7 +816,6 @@
             <button onclick="deleteDocument('${docData.secure_token}')" title="Delete" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>
         `;
 
-        // ΠΡΟΣΘΕΣΑΜΕ ID ΣΤΟ CONTAINER ΚΑΙ ΣΤΟ H4
         return `
             <div id="doc-row-${docData.secure_token}" class="border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
                 <div class="flex-grow min-w-0">
@@ -931,7 +837,6 @@
         `;
     }
 
-    // 2. Η συνάρτηση που τραβάει τα δεδομένα από το Backend
     async function loadRecentAgreements() {
         const listContainer = document.getElementById("agreements-list");
 
@@ -945,11 +850,17 @@
                 }
             });
 
+            if (response.status === 401) {
+                localStorage.removeItem('fastsign_token');
+                localStorage.removeItem('fastsign_user_name');
+                window.location.href = 'login.html?expired=true';
+                return;
+            }
+
             if (!response.ok) throw new Error("Αποτυχία φόρτωσης εγγράφων");
             
             const documents = await response.json();
             
-            // Καθαρίζουμε το loading state
             listContainer.innerHTML = "";
             
             if (documents.length === 0) {
@@ -960,7 +871,6 @@
 
             listContainer.classList.remove("flex", "flex-col", "items-center", "justify-center");
 
-            // Φτιάχνουμε το HTML για κάθε έγγραφο και το βάζουμε στη λίστα
             let finalHtml = "";
             documents.forEach(doc => {
                 finalHtml += generateAgreementHTML(doc);
@@ -973,20 +883,17 @@
         }
     }
 
-    // --- 🚀 MODALS ΓΙΑ RENAME & DELETE ---
         let currentTokenToRename = null;
         let currentTokenToDelete = null;
 
-        // Συνάρτηση που "καταλαβαίνει" σε ποια σελίδα είμαστε για να κάνει σωστό refresh!
         function refreshCurrentList() {
             if (typeof loadRecentAgreements === 'function') {
-                loadRecentAgreements(); // Refresh για dashboard
+                loadRecentAgreements();
             } else if (typeof loadRecentAgreements === 'function') {
-                loadRecentAgreements(); // Refresh για all-documents
+                loadRecentAgreements();
             }
         }
 
-        // --- RENAME LOGIC ---
         function renameDocument(token, currentTitle) {
             currentTokenToRename = token;
             document.getElementById('rename-input').value = currentTitle;
@@ -1032,7 +939,6 @@
             }
         });
 
-        // --- DELETE LOGIC ---
         function deleteDocument(token) {
             currentTokenToDelete = token;
             document.getElementById('delete-modal').classList.remove('hidden');
@@ -1071,7 +977,6 @@
             }
         });
 
-        // Ανανέωση της λίστας όταν επιστρέφεις με το βελάκι Back του browser
         window.addEventListener('pageshow', function(event) {
             if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
                 if (!localStorage.getItem('fastsign_token')) {
@@ -1082,7 +987,6 @@
             }
         });
 
-    // 3. Καλούμε τη συνάρτηση αμέσως μόλις φορτώσει η σελίδα!
     loadRecentAgreements();
 
     let sseSource = null;
@@ -1092,9 +996,7 @@
             if (token && !sseSource) {
                 sseSource = new EventSource(`http://localhost:8000/documents/stream?token=${token}`);
                 sseSource.onmessage = () => {
-                    // Ενημερώνει τη λίστα όποια συνάρτηση κι αν υπάρχει στο τρέχον αρχείο
                     if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
-                    //if (typeof loadAllAgreements === 'function') loadAllAgreements();
                 };
             }
         }
@@ -1106,23 +1008,17 @@
             }
         }
 
-        // 1. Ξεκινάμε τη σύνδεση αμέσως
         startSSE();
 
-        // 2. Έξυπνη διαχείριση: Ακούμε πότε ο χρήστης αλλάζει Tab
         document.addEventListener("visibilitychange", () => {
             if (document.hidden) {
-                // Αν αλλάξει Tab, κλείνουμε το SSE για εξοικονόμηση πόρων
                 stopSSE();
             } else {
-                // Όταν επιστρέψει, ξανασυνδεόμαστε ΚΑΙ κάνουμε ένα manual refresh για σιγουριά!
                 startSSE();
                 if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
-                //if (typeof loadAllAgreements === 'function') loadAllAgreements();
             }
         });
 
-        // 3. Η Λύση για το Ghosting: Σκοτώνουμε τη σύνδεση ΠΡΙΝ το Refresh
         window.addEventListener("beforeunload", () => {
             stopSSE();
         });

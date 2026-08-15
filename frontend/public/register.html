@@ -31,7 +31,6 @@
                 <label for="email" class="block text-sm font-semibold text-[#1A1A1A] mb-2">Work Email</label>
                 <input type="email" id="email" name="email" autocomplete="username" placeholder="you@company.com" required class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm">
                 
-                <!-- Inline Error Message (Κρυμμένο από προεπιλογή) -->
                 <p id="email-error" class="hidden mt-2 text-sm text-red-600 font-medium flex items-center">
                     <svg class="w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
                         <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path>
@@ -45,17 +44,14 @@
                 <div class="relative">
                     <input type="password" id="password" name="password" autocomplete="new-password" placeholder="••••••••" required class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm pr-12">
                     
-                    <!-- Toggle Password Visibility Button -->
                     <button type="button" id="togglePassword" class="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-black transition focus:outline-none" aria-label="Toggle password visibility">
                         <svg id="eyeIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <!-- Default: Eye -->
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
                         </svg>
                     </button>
                 </div>
                 
-                <!-- Password Rules -->
                 <div class="mt-4 space-y-2 text-xs font-medium">
                     <p id="rule-length" class="flex items-center text-gray-400 transition-colors duration-200">
                         <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle></svg>
@@ -88,7 +84,6 @@
         </form>
     </div>
 
-    <!-- Success State (Hidden by default) -->
     <div id="successState" class="hidden text-center py-6">
         <div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-5">
             <svg class="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -116,7 +111,6 @@
         <a href="login.html" class="text-black font-bold hover:underline transition">Log in</a>
     </p>
 
-    <!-- Interactive Logic -->
     <script>
 
         if (localStorage.getItem('fastsign_token')) {
@@ -130,7 +124,6 @@
         });
 
         window.addEventListener('pageshow', function(event) {
-            // Α. Επαναφορά του UI (Ξεπάγωμα του κουμπιού & καθαρισμός κωδικού)
             const submitBtn = document.querySelector('button[type="submit"]');
             if (submitBtn) {
                 submitBtn.textContent = 'Create Account';
@@ -138,10 +131,9 @@
             }
             const passwordInput = document.getElementById('password');
             if (passwordInput) {
-                passwordInput.value = ''; // Αδειάζουμε τον κωδικό για ασφάλεια
+                passwordInput.value = '';
             }
 
-            // Β. Έλεγχος Ασφαλείας: Αν έχει Token, στείλε τον στο Dashboard
             if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
                 if (localStorage.getItem('fastsign_token')) {
                     window.location.replace('dashboard.html');
@@ -154,11 +146,9 @@
         const eyeIcon = document.getElementById('eyeIcon');
         const form = document.getElementById('registerForm');
         
-        // Ορίζουμε τα containers για να τα κρύβουμε/εμφανίζουμε
-        const formContainer = form.parentElement; // Το λευκό κουτί που περιέχει τη φόρμα
+        const formContainer = form.parentElement;
         const successState = document.getElementById('successState');
 
-        // Toggle Password Visibility
         togglePasswordBtn.addEventListener('click', () => {
             if (passwordInput.type === 'password') {
                 passwordInput.type = 'text';
@@ -169,7 +159,6 @@
             }
         });
 
-        // Validation Rules
         const rules = {
             length: { regex: /.{8,}/, element: document.getElementById('rule-length') },
             upper: { regex: /[A-Z]/, element: document.getElementById('rule-upper') },
@@ -194,7 +183,6 @@
             }
         }
 
-        // Live validation while typing
         passwordInput.addEventListener('input', (e) => {
             const val = e.target.value;
             Object.keys(rules).forEach(key => {
@@ -207,7 +195,6 @@
         const emailError = document.getElementById('email-error');
         const emailErrorText = document.getElementById('email-error-text');
 
-        // Εμφανίζει το σφάλμα κάτω από το email
         function showEmailError(message) {
             emailErrorText.textContent = message;
             emailError.classList.remove('hidden');
@@ -222,7 +209,6 @@
             emailInput.classList.add('border-gray-300', 'focus:ring-black');
         });
 
-        // Prevent submission if invalid
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
             
@@ -268,17 +254,14 @@
                     const data = await response.json();
                     sessionStorage.setItem('pending_email', data.pending_email);
                     
-                    // ΝΕΟ: Εμφανίζουμε το email που μόλις έγραψε
                     document.getElementById('displaySentEmail').textContent = emailVal;
                     
-                    // Κρύβουμε τη φόρμα και εμφανίζουμε το μήνυμα επιτυχίας
                     formContainer.classList.add('hidden');
                     successState.classList.remove('hidden');
                     
                 } else {
                     const errorData = await response.json();
                     
-                    // Αν υπάρχει error (π.χ. email already exists)
                     showEmailError(errorData.detail || "Registration failed. Please try again.");
                     
                     submitBtn.textContent = originalText;

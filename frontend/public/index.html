@@ -20,7 +20,6 @@
                 <a href="#features" class="hover:text-black transition">Features</a>
                 <a href="#pricing" class="hover:text-black transition">Pricing</a>
                 
-                <!-- ΕΔΩ ΜΠΑΙΝΕΙ ΤΟ ID ΓΙΑ ΝΑ ΤΟ ΒΡΕΙ Η JAVASCRIPT -->
                 <div id="nav-auth-section" class="flex items-center space-x-4">
                     <a href="login.html" class="hover:text-black transition font-semibold">Log in</a>
                 </div>
@@ -40,7 +39,6 @@
             Start 7-Day Free Trial
         </a>
 
-        <!-- Κείμενα για ΑΠΟΣΥΝΔΕΔΕΜΕΝΟ χρήστη -->
         <div id="logged-out-subtexts" class="mt-6 space-y-2">
             <p class="text-sm text-[#8A857A] font-medium flex items-center justify-center">
                 No credit card required. Upload in seconds.
@@ -50,7 +48,6 @@
             </p>
         </div>
 
-        <!-- Κείμενο για ΣΥΝΔΕΔΕΜΕΝΟ χρήστη (Κρυφό από προεπιλογή) -->
         <p id="logged-in-subtext" class="hidden mt-6 text-sm text-[#8A857A] font-medium flex items-center justify-center"></p>
     </section>
 
@@ -136,12 +133,10 @@
                 <a href="register.html" id="pricing-cta-button" class="block text-center w-full bg-black text-[#F5F2EB] py-4 rounded-xl font-bold text-lg hover:bg-gray-800 transition">Get Started Now</a>
                 
                 <div class="mt-6 flex items-center justify-center gap-3">
-                    <!-- Stripe Icon (flex-shrink-0 για να μην παραμορφώνεται) -->
                     <svg class="w-5 h-5 text-[#8A857A] flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
                         <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15v-2H9v-2h2v-2H9V9h2V7h2v2h2v2h-2v2h2v2h-2v2h-2z"/>
                     </svg>
 
-                    <!-- Στοιχισμένα Κείμενα -->
                     <div class="flex flex-col items-start text-left text-[#8A857A] text-[10px] md:text-xs font-bold uppercase tracking-wider leading-snug">
                         <span>Cancel anytime in 1-click.</span>
                         <span>Guaranteed safe checkout powered by Stripe.</span>
@@ -165,7 +160,6 @@
         </div>
     </footer>
 
-    <!-- Back to Top Button -->
     <button id="back-to-top" class="fixed bottom-6 right-6 z-50 bg-black text-[#F5F2EB] p-3 rounded-full shadow-xl opacity-0 pointer-events-none transition-all duration-300 hover:bg-gray-800 focus:outline-none flex items-center justify-center" aria-label="Back to top">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 15l7-7 7 7"></path>
@@ -174,25 +168,18 @@
 
     <script>
 
-    // Ανανεωσει σελιδας με το που γινει logout.
     window.addEventListener('storage', function(event) {
         if (event.key === 'fastsign_token' && !event.newValue) {
-            location.reload(); // ή updateAuthUI() αν έχεις τέτοια συνάρτηση
-            //window.location.replace('login.html');
+            location.reload();
         }
     });
 
-     // Ανανεωσει σελιδας με το που γινει login.
     window.addEventListener('storage', function(event) {
         if (event.key === 'fastsign_token' && event.newValue) {
             location.reload();
-            //window.location.replace('login.html');
         }
     });
 
-    // ==========================================
-    // 1. ΛΕΙΤΟΥΡΓΙΑ BACK-TO-TOP
-    // ==========================================
     const backToTopBtn = document.getElementById('back-to-top');
 
     if (backToTopBtn) {
@@ -211,11 +198,24 @@
         });
     }
 
-    // ==========================================
-    // 2. ΛΕΙΤΟΥΡΓΙΑ DYNAMIC UI (ΕΛΕΓΧΟΣ LOGIN & ANTI-FLASH)
-    // ==========================================
-    
-    // Η έξυπνη συνάρτηση δημιουργίας αρχικών
+    function showToast(message) {
+        const toast = document.createElement("div");
+        
+        toast.className = `fixed bottom-5 left-1/2 transform -translate-x-1/2 bg-blue-500 text-white px-6 py-3.5 rounded-xl shadow-2xl transition-all duration-300 translate-y-[200%] opacity-0 z-50 flex items-center gap-3`;
+        
+        const icon = `<svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+        toast.innerHTML = `${icon} <span class="font-bold text-sm tracking-wide">${message}</span>`;
+        
+        document.body.appendChild(toast);
+
+        setTimeout(() => toast.classList.remove("translate-y-[200%]", "opacity-0"), 10);
+        
+        setTimeout(() => {
+            toast.classList.add("translate-y-[200%]", "opacity-0");
+            setTimeout(() => toast.remove(), 300);
+        }, 4500);
+    }
+
     function getInitials(fullName) {
         if (!fullName) return 'U';
         const cleanName = fullName.replace(/[^a-zA-Zα-ωΑ-ΩάέήίόύώΆΈΉΊΌΎΏ\s]/g, '').trim();
@@ -228,39 +228,29 @@
         return cleanName.toUpperCase() || 'U';
     }
 
-    // ==========================================
-    // 2. ΛΕΙΤΟΥΡΓΙΑ DYNAMIC UI (ΕΛΕΓΧΟΣ LOGIN & ANTI-FLASH)
-    // ==========================================
     async function checkAuthAndModifyUI() {
         const token = localStorage.getItem('fastsign_token'); 
         
-        if (!token) return; // Αν δεν υπάρχει, αφήνει την αρχική οθόνη του επισκέπτη
+        if (!token) return;
 
-        // --- ΒΗΜΑ 1: OPTIMISTIC UPDATE (Αποτροπή του Flash) ---
-        // Αλλάζουμε τα κουμπιά και τα κείμενα αστραπιαία ΠΡΙΝ μιλήσουμε με το Backend!
-        
-        // Αλλάζουμε το κεντρικό κουμπί
         const heroBtn = document.getElementById('hero-cta-button');
         if (heroBtn) {
             heroBtn.textContent = 'Go to Dashboard ➔';
             heroBtn.href = 'dashboard.html';
         }
 
-        // Αλλάζουμε το κουμπί του Pricing
         const pricingBtn = document.getElementById('pricing-cta-button');
         if (pricingBtn) {
             pricingBtn.textContent = 'Upgrade Now';
             pricingBtn.href = 'dashboard.html';
         }
 
-        // Κρύβουμε τα κείμενα του επισκέπτη και εμφανίζουμε του συνδεδεμένου (έστω και κενό προς το παρόν)
         const loggedOutTexts = document.getElementById('logged-out-subtexts');
         const loggedInText = document.getElementById('logged-in-subtext');
         
         if (loggedOutTexts) loggedOutTexts.classList.add('hidden');
         if (loggedInText) loggedInText.classList.remove('hidden');
 
-        // --- ΒΗΜΑ 2: BACKGROUND FETCH (Για το Όνομα & το Avatar) ---
         try {
             const response = await fetch('/api/auth/me', {
                 headers: { 'Authorization': `Bearer ${token}` }
@@ -269,16 +259,13 @@
             if (response.ok) {
                 const user = await response.json();
                 
-                // Χρησιμοποιούμε πλέον την έξυπνη συνάρτηση!
                 const initials = getInitials(user.full_name);
                 const firstName = user.full_name.split(' ')[0];
 
-                // Φορτώνουμε το προσωπικό μήνυμα "Welcome back..."
                 if (loggedInText) {
                     loggedInText.innerHTML = `Welcome back, ${firstName}! Ready to send your next agreement?`;
                 }
 
-                // Εμφανίζουμε το Avatar & το Dropdown πάνω δεξιά
                 const navSection = document.getElementById('nav-auth-section');
                 if (navSection) {
                     navSection.innerHTML = `
@@ -306,8 +293,6 @@
                         </div>
                     `;
 
-                    // 1. Φτιάχνουμε "προσωρινά" το κουμπί του Admin στη μνήμη. 
-                    // Αν ο user.is_admin είναι αλήθεια, του βάζουμε τον κώδικα. Αν είναι ψέμα, το αφήνουμε κενό ('').
                     const adminLinkHTML = (user.is_admin) ? `
                         <div class="border-t border-[#E8E4D9]"></div>
                         <div class="py-1">
@@ -315,16 +300,12 @@
                         </div>
                     ` : '';
 
-                    // 2. Βρίσκουμε ολόκληρο το Dropdown μενού
                     const dropdownMenu = document.getElementById('avatar-dropdown');
 
-                    // 3. Βρίσκουμε το συγκεκριμένο "κουτάκι" που περιέχει το link των Settings
                     const settingsDiv = dropdownMenu.querySelector('.py-1'); 
 
-                    // 4. Λέμε στη JavaScript: "Πάρε το κουμπί του Admin που φτιάξαμε και κόλλησέ το ακριβώς ΜΕΤΑ το Settings"
                     settingsDiv.insertAdjacentHTML('afterend', adminLinkHTML);
 
-                    // Logic για το Dropdown
                     const avatarBtn = document.getElementById('avatar-btn');
                     const dropdown = document.getElementById('avatar-dropdown');
                     const logoutBtn = document.getElementById('logout-btn');
@@ -340,16 +321,14 @@
                         }
                     });
 
-                    // Logic για το Logout
                     logoutBtn.addEventListener('click', () => {
                         localStorage.removeItem('fastsign_token');
                         window.location.reload(); 
                     });
                 }
             } else {
-                // Αν το token δεν ήταν έγκυρο, το σβήνουμε και κάνουμε refresh για να δει τα αρχικά κουμπιά
                 localStorage.removeItem('fastsign_token');
-                window.location.reload();
+                window.location.replace(window.location.pathname + '?expired=true');
             }
         } catch (error) {
             console.error("Auth check failed:", error);
@@ -362,7 +341,16 @@
         }
     });
 
-    document.addEventListener('DOMContentLoaded', checkAuthAndModifyUI);
+    document.addEventListener('DOMContentLoaded', () => {
+        const urlParams = new URLSearchParams(window.location.search);
+        
+        if (urlParams.get('expired') === 'true') {
+            window.history.replaceState({}, document.title, window.location.pathname);
+            showToast("For your security, your session has expired after 7 days. Please log in again.");
+        }
+
+        checkAuthAndModifyUI()
+    });
     </script>
 
 </body>

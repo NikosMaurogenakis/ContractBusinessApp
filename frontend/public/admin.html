@@ -92,7 +92,6 @@
                         </tr>
                     </thead>
                     <tbody id="users-table-body" class="divide-y divide-[#E8E4D9]">
-                        <!-- Data will be injected here -->
                     </tbody>
                 </table>
                 <div id="no-results" class="hidden p-8 text-center text-gray-400 font-medium">
@@ -102,16 +101,14 @@
         </div>
     </div>
 
-    <!-- ⚡ Advanced Logic -->
     <script>
         let globalUsers = [];
 
         if (!localStorage.getItem('fastsign_token')) {
-            window.location.replace('login.html'); // Χρησιμοποιούμε replace για να μην μείνει στο ιστορικό
-            throw new Error("Security Guard: No token found. Stopping execution."); // Σταματάει όλη την υπόλοιπη JS
+            window.location.replace('login.html');
+            throw new Error("Security Guard: No token found. Stopping execution.");
         }
 
-        // Ανανεωσει σελιδας με το που γινει logout.
         window.addEventListener('storage', function(event) {
             if (event.key === 'fastsign_token' && !event.newValue) {
                 window.location.replace('login.html');
@@ -119,7 +116,6 @@
         });
 
         window.addEventListener('pageshow', function(event) {
-            // Αν η σελίδα ανασύρθηκε από τη μνήμη (πίσω/μπροστά βελάκι)[cite: 1, 8]
             if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
                 if (!localStorage.getItem('fastsign_token')) {
                     window.location.replace('login.html');
@@ -127,7 +123,6 @@
             }
         });
 
-        // Συνάρτηση για να ανοίγει/κλείνει το συρτάρι των εγγράφων
         function toggleDocs(userId) {
             const docsRow = document.getElementById(`docs-row-${userId}`);
             if (docsRow) {
@@ -152,7 +147,6 @@
                     ? `<span class="px-2.5 py-1 rounded-full bg-green-100 text-green-700 font-semibold text-xs border border-green-200">Verified</span>`
                     : `<span class="px-2.5 py-1 rounded-full bg-yellow-100 text-yellow-700 font-semibold text-xs border border-yellow-200">Pending</span>`;
 
-                // 📄 Χτίσιμο της λίστας εγγράφων (Mini-Table)
                 let docsHtml = '';
                 if (user.documents.length === 0) {
                     docsHtml = `<p class="text-sm text-gray-500 italic text-center py-4">No documents uploaded yet.</p>`;
@@ -179,7 +173,6 @@
                     docsHtml += `</div>`;
                 }
 
-                // Το Main Row του Χρήστη
                 const mainRow = `
                     <tr class="hover:bg-gray-50 transition cursor-pointer" onclick="toggleDocs(${user.id})">
                         <td class="px-6 py-4 font-bold text-[#1A1A1A]">#${user.id}</td>
@@ -193,7 +186,6 @@
                     </tr>
                 `;
 
-                // Το Κρυφό Row των Εγγράφων
                 const docsRow = `
                     <tr id="docs-row-${user.id}" class="hidden bg-[#F5F2EB]/30">
                         <td colspan="6" class="px-6 py-4">
@@ -224,7 +216,7 @@
             const syncIcon = document.getElementById('sync-icon');
             
             if (!token) {
-                window.location.replace('login.html');
+                window.location.replace('login.html?expired=true');
                 return;
             }
 
