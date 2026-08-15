@@ -252,9 +252,24 @@
 
     <script>
 
+    function checkTokenExp() {
+        const token = localStorage.getItem('fastsign_token');
+        if (!token) return false;
+        try {
+            const exp = JSON.parse(atob(token.split('.')[1])).exp;
+            if (Date.now() >= exp * 1000) {
+                localStorage.removeItem('fastsign_token');
+                localStorage.removeItem('fastsign_user_name');
+                window.location.replace('login.html?expired=true');
+                return false;
+            }
+            return true;
+        } catch(e) { return false; }
+    }
+
     if (!localStorage.getItem('fastsign_token')) {
         window.location.replace('login.html');
-        throw new Error("No token found. Stopping script execution."); // Σταματάει όλη την υπόλοιπη JS!
+        throw new Error("No token found. Stopping script execution.");
     }
 
     window.addEventListener('storage', function(event) {
@@ -263,7 +278,19 @@
         }
     });
 
+    window.addEventListener('pageshow', function(event) {
+            if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
+                if (!localStorage.getItem('fastsign_token')) {
+                    window.location.replace('login.html');
+                    return;
+                }
+                location.reload();
+                loadRecentAgreements();
+            }
+        });
+
     window.copyToClipboard = function(text, btnElement) {
+        if (!checkTokenExp()) return;
         navigator.clipboard.writeText(text).then(() => {
             const originalHtml = btnElement.innerHTML;
             
@@ -378,6 +405,7 @@
     const uploadSendEmailBtn = document.getElementById('upload-send-email-btn');
 
     function openUploadShareModal(secureToken) {
+        if (!checkTokenExp()) return;
         currentDocumentUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
         document.getElementById('upload-client-email-input').value = ""; 
         document.getElementById('upload-email-error-msg').classList.add('hidden');
@@ -389,6 +417,7 @@
     }
 
     function closeUploadShareModal() {
+        if (!checkTokenExp()) return;
         uploadShareModal.classList.add('pointer-events-none', 'opacity-0');
         uploadShareModalContent.classList.remove('scale-100');
         uploadShareModalContent.classList.add('scale-95');
@@ -397,6 +426,7 @@
     closeUploadModalBtn.addEventListener('click', closeUploadShareModal);
 
     uploadSendEmailBtn.addEventListener('click', async function() {
+        if (!checkTokenExp()) return;
         const emailInput = document.getElementById('upload-client-email-input').value.trim();
         const errorMsg = document.getElementById('upload-email-error-msg');
         const successMsg = document.getElementById('upload-email-success-msg');
@@ -429,7 +459,7 @@
             uploadSendEmailBtn.disabled = true;
             uploadSendEmailBtn.classList.add('opacity-80', 'cursor-not-allowed');
 
-            await fetch(`http://localhost:8000/documents/set-signer/${secureToken}`, {
+            const response = await fetch(`http://localhost:8000/documents/set-signer/${secureToken}`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -437,6 +467,14 @@
                 },
                 body: JSON.stringify({ signer_email: emailInput })
             });
+
+            if (response.status === 401) {
+                localStorage.removeItem('fastsign_token');
+                window.location.replace('login.html?expired=true');
+                return;
+            }
+            
+            if (!response.ok) throw new Error("Failed to send");
 
             uploadSendEmailBtn.innerHTML = "Sent! ✓";
             uploadSendEmailBtn.classList.remove('bg-black');
@@ -496,6 +534,7 @@
     let currentDocumentUrl = "";
 
     function openShareModal(secureToken) {
+        if (!checkTokenExp()) return;
         currentDocumentUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
         document.getElementById('client-email-input').value = ""; 
         
@@ -505,6 +544,7 @@
     }
 
     function closeShareModal() {
+        if (!checkTokenExp()) return;
         shareModal.classList.add('pointer-events-none', 'opacity-0');
         shareModalContent.classList.remove('scale-100');
         shareModalContent.classList.add('scale-95');
@@ -512,6 +552,7 @@
 
     closeModalBtn.addEventListener('click', closeShareModal);
     sendEmailBtn.addEventListener('click', async function() {
+        if (!checkTokenExp()) return;
         const emailInput = document.getElementById('client-email-input').value.trim();
         const errorMsg = document.getElementById('email-error-msg');
         const successMsg = document.getElementById('email-success-msg');
@@ -635,6 +676,7 @@
     });
 
     function handleFile(file) {
+        if (!checkTokenExp()) return;
         if (!file) return;
 
         if (file.size > 5 * 1024 * 1024) {
@@ -674,6 +716,7 @@
     }
 
     window.openPreviewModal = function(pdfUrl, docTitle) {
+        if (!checkTokenExp()) return;
             document.getElementById('preview-iframe').src = pdfUrl;
             
             const titleElement = document.getElementById('preview-modal-title');
@@ -692,6 +735,7 @@
     };
 
     window.closePreviewModal = function() {
+        if (!checkTokenExp()) return;
         const modal = document.getElementById('preview-modal');
         const content = document.getElementById('preview-modal-content');
         modal.classList.add('pointer-events-none', 'opacity-0');
@@ -704,6 +748,7 @@
     };
 
     generateBtn.addEventListener("click", async () => {
+        if (!checkTokenExp()) return;
         if (!selectedFile) {
             showToast("Please first select a valid PDF file.", "error");
             return;
@@ -895,17 +940,20 @@
         }
 
         function renameDocument(token, currentTitle) {
+            if (!checkTokenExp()) return;
             currentTokenToRename = token;
             document.getElementById('rename-input').value = currentTitle;
             document.getElementById('rename-modal').classList.remove('hidden');
         }
 
         function closeRenameModal() {
+            if (!checkTokenExp()) return;
             currentTokenToRename = null;
             document.getElementById('rename-modal').classList.add('hidden');
         }
 
         document.getElementById('confirm-rename-btn').addEventListener('click', async function() {
+            if (!checkTokenExp()) return;
             if (!currentTokenToRename) return;
             const newTitle = document.getElementById('rename-input').value.trim();
             if (!newTitle) return;
@@ -925,6 +973,12 @@
                     body: JSON.stringify({ new_title: newTitle })
                 });
 
+                if (res.status === 401) {
+                    localStorage.removeItem('fastsign_token');
+                    window.location.replace('login.html?expired=true');
+                    return;
+                }
+
                 if (res.ok) {
                     document.getElementById(`doc-title-${currentTokenToRename}`).textContent = newTitle;
                     closeRenameModal();
@@ -940,16 +994,19 @@
         });
 
         function deleteDocument(token) {
+            if (!checkTokenExp()) return;
             currentTokenToDelete = token;
             document.getElementById('delete-modal').classList.remove('hidden');
         }
 
         function closeDeleteModal() {
+            if (!checkTokenExp()) return;
             currentTokenToDelete = null;
             document.getElementById('delete-modal').classList.add('hidden');
         }
 
         document.getElementById('confirm-delete-btn').addEventListener('click', async function() {
+            if (!checkTokenExp()) return;
             if (!currentTokenToDelete) return;
             
             const authToken = localStorage.getItem('fastsign_token');
@@ -963,6 +1020,12 @@
                     headers: { 'Authorization': `Bearer ${authToken}` }
                 });
 
+                if (res.status === 401) {
+                    localStorage.removeItem('fastsign_token');
+                    window.location.replace('login.html?expired=true');
+                    return;
+                }
+
                 if (res.ok) {
                     document.getElementById(`doc-row-${currentTokenToDelete}`).remove();
                     closeDeleteModal();
@@ -974,16 +1037,6 @@
                 console.error(err);
             } finally {
                 btn.innerHTML = originalText;
-            }
-        });
-
-        window.addEventListener('pageshow', function(event) {
-            if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
-                if (!localStorage.getItem('fastsign_token')) {
-                    window.location.replace('login.html');
-                    return;
-                }
-                loadRecentAgreements();
             }
         });
 

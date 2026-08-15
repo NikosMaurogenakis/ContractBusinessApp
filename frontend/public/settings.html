@@ -197,6 +197,23 @@
     </main>
 
     <script>
+
+        function checkTokenExp() {
+            const token = localStorage.getItem('fastsign_token');
+            if (!token) return false;
+            try {
+                // Διαβάζει την ημερομηνία λήξης (exp) απευθείας από το Token
+                const exp = JSON.parse(atob(token.split('.')[1])).exp;
+                if (Date.now() >= exp * 1000) {
+                    localStorage.removeItem('fastsign_token');
+                    localStorage.removeItem('fastsign_user_name');
+                    window.location.replace('login.html?expired=true');
+                    return false;
+                }
+                return true;
+            } catch(e) { return false; }
+        }
+
         if (!localStorage.getItem('fastsign_token')) {
             window.location.replace('login.html');
             throw new Error("No token found. Stopping script execution.");
@@ -213,6 +230,7 @@
                 if (!localStorage.getItem('fastsign_token')) {
                     window.location.replace('login.html');
                 }
+                location.reload();
             }
         });
 
@@ -289,8 +307,9 @@
 
                     localStorage.setItem('fastsign_user_name', data.full_name);
                 } else {
-                    localStorage.clear();
-                    window.location.replace('login.html?expired=true');
+                    localStorage.removeItem('fastsign_token');
+                    localStorage.removeItem('fastsign_user_name');
+                    window.location.href = 'login.html?expired=true';
                 }
             } catch (e) { 
                 console.error(e); 
@@ -299,6 +318,7 @@
 
         document.getElementById('profile-form').addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (!checkTokenExp()) return;
             const newName = document.getElementById('profile-name').value.trim();
             const btn = e.target.querySelector('button');
             const originalText = btn.textContent;
@@ -315,6 +335,12 @@
                     },
                     body: JSON.stringify({ full_name: newName })
                 });
+
+                if (response.status === 401) {
+                    localStorage.removeItem('fastsign_token');
+                    window.location.replace('login.html?expired=true');
+                    return;
+                }
 
                 if (response.ok) {
                     const data = await response.json();
@@ -337,6 +363,7 @@
         });
 
         document.getElementById('notification-toggle').addEventListener('change', async (e) => {
+            if (!checkTokenExp()) return;
             const isEnabled = e.target.checked;
             try {
                 const response = await fetch('http://localhost:8000/api/auth/settings', {
@@ -347,6 +374,12 @@
                     },
                     body: JSON.stringify({ email_notifications: isEnabled })
                 });
+
+                if (response.status === 401) {
+                    localStorage.removeItem('fastsign_token');
+                    window.location.replace('login.html?expired=true');
+                    return;
+                }
                 
                 if (response.ok) {
                     showToast(isEnabled ? "Email notifications enabled" : "Email notifications disabled", "success");
@@ -364,6 +397,7 @@
         const eyeIcon = document.getElementById('eyeIcon');
 
         togglePasswordBtn.addEventListener('click', () => {
+            if (!checkTokenExp()) return;
             if (newPasswordInput.type === 'password') {
                 newPasswordInput.type = 'text';
                 eyeIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path>`;
@@ -407,6 +441,7 @@
 
         document.getElementById('password-form').addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (!checkTokenExp()) return;
             const currentPassword = document.getElementById('current-password').value;
             const newPassword = newPasswordInput.value;
             const confirmPassword = document.getElementById('confirm-password').value;
@@ -445,6 +480,12 @@
                     })
                 });
 
+                if (response.status === 401) {
+                    localStorage.removeItem('fastsign_token');
+                    window.location.replace('login.html?expired=true');
+                    return;
+                }
+
                 if (response.ok) {
                     showToast("Password updated successfully!", "success");
                     document.getElementById('password-form').reset();
@@ -462,6 +503,7 @@
         });
 
         document.getElementById('forgot-current-password-btn').addEventListener('click', async function() {
+            if (!checkTokenExp()) return;
             const userEmail = document.getElementById('profile-email').value;
             const btn = this;
             const originalText = btn.textContent;
@@ -480,6 +522,12 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email: userEmail })
                 });
+
+                if (response.status === 401) {
+                    localStorage.removeItem('fastsign_token');
+                    window.location.replace('login.html?expired=true');
+                    return;
+                }
 
                 if (response.ok) {
                     showToast("A reset link has been sent to your email!", "success");
@@ -523,14 +571,17 @@
         });
 
         function openDeleteAccountModal() {
+            if (!checkTokenExp()) return;
             document.getElementById('delete-account-modal').classList.remove('hidden');
         }
 
         function closeDeleteAccountModal() {
+            if (!checkTokenExp()) return;
             document.getElementById('delete-account-modal').classList.add('hidden');
         }
 
         document.getElementById('confirm-delete-account-btn').addEventListener('click', async function() {
+            if (!checkTokenExp()) return;
             const btn = this;
             const originalText = btn.textContent;
             btn.textContent = "Deleting...";

@@ -1,12 +1,15 @@
 import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # Παίρνουμε τους κωδικούς από το περιβάλλον του Docker (ή βάζουμε τους default)
-DB_USER = os.getenv("POSTGRES_USER", "fastsign_admin")
-DB_PASSWORD = os.getenv("POSTGRES_PASSWORD", "super_secure_password_123")
-DB_NAME = os.getenv("POSTGRES_DB", "fastsign_db")
-DB_HOST = "db" # Το όνομα του database container στο docker-compose
+DB_USER = os.getenv("POSTGRES_USER")
+DB_PASSWORD = os.getenv("POSTGRES_PASSWORD")
+DB_NAME = os.getenv("POSTGRES_DB_NAME")
+DB_HOST = os.getenv("POSTGRES_DB_HOST")
 
 SQLALCHEMY_DATABASE_URL = f"postgresql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:5432/{DB_NAME}"
 
