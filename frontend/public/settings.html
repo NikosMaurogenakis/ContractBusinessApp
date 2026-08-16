@@ -161,7 +161,7 @@
                             <p class="text-lg font-extrabold text-gray-900">7-Day Free Trial</p>
                         </div>
                     </div>
-                    <button type="button" class="px-5 py-2.5 bg-white border border-gray-300 text-sm font-bold text-gray-700 rounded-xl shadow-sm hover:bg-gray-100 transition flex items-center justify-center gap-2">
+                    <button type="button" id="upgrade-btn" class="px-5 py-2.5 bg-white border border-gray-300 text-sm font-bold text-gray-700 rounded-xl shadow-sm hover:bg-gray-100 transition flex items-center justify-center gap-2">
                         Manage Billing
                         <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
                     </button>
@@ -436,6 +436,22 @@
                 const isValid = rules[key].regex.test(val);
                 updateRuleUI(rules[key].element, isValid);
             });
+        });
+
+        document.getElementById('upgrade-btn').addEventListener('click', async () => {
+            const token = localStorage.getItem('fastsign_token');
+            
+            const response = await fetch('http://localhost:8000/api/stripe/create-checkout-session', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                window.location.href = data.url; 
+            } else {
+                showToast("Something went wrong with the payment.", "error");
+            }
         });
 
         document.getElementById('password-form').addEventListener('submit', async (e) => {

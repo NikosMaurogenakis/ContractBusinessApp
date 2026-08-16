@@ -14,7 +14,7 @@ from jose import jwt, JWTError, ExpiredSignatureError
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
-import asyncio, json, httpx, os, re, smtplib, jwt
+import asyncio, json, httpx, os, re, smtplib, jwt, stripe
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
@@ -23,6 +23,8 @@ load_dotenv()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 SUPER_ADMIN_EMAIL = os.getenv("SUPER_ADMIN_EMAIL")
+FRONTEND_URL = os.getenv("FRONTEND_URL")
+stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 
 class SupportTicket(BaseModel):
     email: str
@@ -492,3 +494,61 @@ async def update_settings(settings: SettingsUpdate, db: Session = Depends(get_db
     current_user.email_notifications = settings.email_notifications
     db.commit()
     return {"message": "Settings updated"}
+
+@app.post("/api/stripe/create-checkout-session")
+def create_checkout_session(current_user: models.User = Depends(get_current_user)):
+    try:
+        session = stripe.checkout.Session.create(
+            payment_method_types=['card'],
+            mode='subscription',
+            customer_email=current_user.email,
+            line_items=[{
+                'price': os.getenv("STRIPE_PRICE_ID"),
+                'quantity': 1,
+            }],
+            success_url=f"{FRONTEND_URL}/dashboard.html?session_id={{CHECKOUT_SESSION_ID}}",
+            cancel_url=f"{FRONTEND_URL}/settings.html",
+            client_reference_id=str(current_user.id)
+        )
+        return {"url": session.url}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.post("/api/stripe/create-portal-session")
+def create_portal_session(current_user: models.User = Depends(get_current_user)):
+    if not current_user.stripe_customer_id:
+        raise HTTPException(status_code=400, detail="No active subscription was found.")
+        
+    session = stripe.billing_portal.Session.create(
+        customer=current_user.stripe_customer_id,
+        return_url=f"{FRONTEND_URL}/settings.html"
+    )
+    return {"url": session.url}
+
+@app.post("/api/stripe/webhook")
+async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
+    payload = await request.body()
+    sig_header = request.headers.get("stripe-signature")
+    webhook_secret = os.getenv("STRIPE_WEBHOOK_SECRET")
+
+    try:
+        event = stripe.Webhook.construct_event(payload, sig_header, webhook_secret)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail="Invalid payload")
+    except stripe.error.SignatureVerificationError as e:
+        raise HTTPException(status_code=400, detail="Invalid signature")
+
+    if event['type'] == 'checkout.session.completed':
+        session = event['data']['object']
+        
+        user_id = session.client_reference_id
+        stripe_customer_id = session.customer
+        
+        user = db.query(models.User).filter(models.User.id == int(user_id)).first()
+        if user:
+            user.stripe_customer_id = stripe_customer_id
+            user.subscription_plan = "pro"
+            db.commit()
+            print(f"The user {user.email} has been upgraded to PRO!")
+
+    return {"status": "success"}

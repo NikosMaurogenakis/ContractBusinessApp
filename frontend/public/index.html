@@ -341,6 +341,22 @@
         }
     });
 
+    document.getElementById('pricing-cta-button').addEventListener('click', async () => {
+        const token = localStorage.getItem('fastsign_token');
+        
+        const response = await fetch('http://localhost:8000/api/stripe/create-checkout-session', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            window.location.href = data.url; 
+        } else {
+            showToast("Something went wrong with the payment.", "error");
+        }
+    });
+
     document.addEventListener('DOMContentLoaded', () => {
         const urlParams = new URLSearchParams(window.location.search);
         

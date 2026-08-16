@@ -14,6 +14,9 @@ class User(Base):
     last_login = Column(DateTime(timezone=True), nullable=True)
     email_notifications = Column(Boolean, default=True)
     reset_token_version = Column(Integer, default=0)
+    stripe_customer_id = Column(String, unique=True, index=True, nullable=True)
+    subscription_plan = Column(String, default="free") # "free" ή "pro"
+    subscription_end_date = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime, default=datetime.now(timezone.utc))
 
     documents = relationship("Document", back_populates="owner")
