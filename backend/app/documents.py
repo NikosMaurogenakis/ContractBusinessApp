@@ -8,7 +8,8 @@ from app.main import get_current_user, subscribers, notify_user, SECRET_KEY, ALG
 from urllib.parse import quote
 from pydantic import BaseModel, EmailStr
 from typing import Optional
-import fitz, asyncio, json, os, uuid, shutil, unicodedata
+import pymupdf as fitz
+import asyncio, json, os, uuid, shutil, unicodedata
 from PIL import Image, ImageDraw
 from jose import jwt, JWTError
 
