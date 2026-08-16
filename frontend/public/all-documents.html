@@ -307,9 +307,9 @@
 
         function refreshCurrentList() {
             if (typeof fetchRecentDocuments === 'function') {
-                fetchRecentDocuments(); // Refresh για dashboard
+                fetchRecentDocuments();
             } else if (typeof fetchDocuments === 'function') {
-                fetchDocuments(); // Refresh για all-documents
+                fetchDocuments();
             }
         }
 

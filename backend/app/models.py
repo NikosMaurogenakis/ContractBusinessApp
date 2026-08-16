@@ -25,15 +25,15 @@ class Document(Base):
     owner_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     
     title = Column(String, nullable=False)
-    file_url = Column(String, nullable=False)           # Το αρχικό PDF
-    signed_file_url = Column(String, nullable=True)     # Το υπογεγραμμένο PDF (μετά την υπογραφή)
+    file_url = Column(String, nullable=False)
+    signed_file_url = Column(String, nullable=True)
     
-    signer_email = Column(String, nullable=True)        # Το email του πελάτη που πρέπει να υπογράψει
-    status = Column(String, default="pending")          # 'pending' ή 'signed'
-    secure_token = Column(String, unique=True, index=True, nullable=False) # Μοναδικό token στο URL
+    signer_email = Column(String, nullable=True)
+    status = Column(String, default="pending")
+    secure_token = Column(String, unique=True, index=True, nullable=False)
     is_viewed = Column(Boolean, default=False)
     
     created_at = Column(DateTime, default=datetime.now(timezone.utc))
-    signed_at = Column(DateTime, nullable=True)         # Ημερομηνία & ώρα υπογραφής
+    signed_at = Column(DateTime, nullable=True)
 
     owner = relationship("User", back_populates="documents")

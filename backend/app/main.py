@@ -32,28 +32,23 @@ class SupportTicket(BaseModel):
 class SettingsUpdate(BaseModel):
     email_notifications: bool
 
-# 2. Τα στοιχεία του Telegram (Αντικατάστησε με τα δικά σου)
-
 subscribers: dict[int, list[asyncio.Queue]] = {}
 
 async def notify_user(user_id: int, payload: dict):
     for queue in subscribers.get(user_id, []):
         await queue.put(payload)
 
-# ... 
 app = FastAPI(title="FastSign API")
 
-# Δημιουργούμε τον φάκελο αν δεν υπάρχει, για να μην "σκάσει" το mount
 os.makedirs("uploads", exist_ok=True)
 
-# Εκθέτουμε τον φάκελο uploads στο URL path "/files"
 app.mount("/files", StaticFiles(directory="uploads"), name="uploads")
 
 limiter = Limiter(key_func=get_remote_address)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # Σε παραγωγή θα βάλεις το κανονικό URL π.χ. "http://localhost:8080"
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -62,14 +57,11 @@ app.add_middleware(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-# Δημιουργία των tables
 models.Base.metadata.create_all(bind=engine)
 
-# Ρύθμιση για την κρυπτογράφηση του κωδικού
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-# Ρυθμίσεις για το ψηφιακό εισιτήριο (JWT)
-SECRET_KEY = "fastsign_super_secret_key_123" # Σε παραγωγή αυτό το κρύβουμε
+SECRET_KEY = "fastsign_super_secret_key_123"
 ALGORITHM = "HS256"
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
@@ -85,13 +77,11 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
     else:
-        # Το default για το Dashboard (7 ημέρες)
-        expire = datetime.now(timezone.utc) + timedelta(minutes=1) # Να γινει days=7
+        expire = datetime.now(timezone.utc) + timedelta(days=7)
         
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
-# Συνάρτηση που δίνει το session της βάσης δεδομένων
 def get_db():
     db = SessionLocal()
     try:
@@ -100,15 +90,14 @@ def get_db():
         db.close()
 
 def send_real_email(receiver_email: str, verify_url: str):
-    sender_email = "maurogenakisnikos@gmail.com" # ΒΑΛΕ ΤΟ GMAIL ΣΟΥ ΕΔΩ
-    sender_password = "anbe irsa bagb nkum" # ΒΑΛΕ ΤΟ APP PASSWORD ΣΟΥ ΕΔΩ
+    sender_email = "maurogenakisnikos@gmail.com"
+    sender_password = "anbe irsa bagb nkum"
     
     msg = MIMEMultipart("alternative")
     msg["Subject"] = "Activate your FastSign Account"
     msg["From"] = f"FastSign <{sender_email}>"
     msg["To"] = receiver_email
     
-    # Το HTML του Email με το ωραίο μαύρο κουμπί
     html = f"""
     <html>
         <body style="font-family: Arial, sans-serif; text-align: center; padding: 40px; background-color: #f5f2eb;">
@@ -130,9 +119,8 @@ def send_real_email(receiver_email: str, verify_url: str):
     except Exception as e:
         print(f"Failed to send email: {e}", flush=True)
 
-# --- ΤΟ ENDPOINT ΤΟΥ REGISTER ---
 @app.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
-@limiter.limit("100/hour")  # @ Αλλαγη σε 3/hour
+@limiter.limit("3/hour")
 def register_user(request: Request, user: schemas.UserCreate, db: Session = Depends(get_db)):
     existing_user = db.query(models.User).filter(models.User.email == user.email).first()
     if existing_user:
@@ -152,7 +140,7 @@ def register_user(request: Request, user: schemas.UserCreate, db: Session = Depe
 
     verification_token = create_access_token(
         data={"sub": new_user.email},
-        expires_delta=timedelta(minutes=1) # Να γινει 30 αντι για 1
+        expires_delta=timedelta(minutes=30)
     )
 
     verify_url = f"http://localhost:8000/api/auth/verify?token={verification_token}"
@@ -168,28 +156,21 @@ def register_user(request: Request, user: schemas.UserCreate, db: Session = Depe
         "pending_email": new_user.email
     }
 
-# Κάνε import το UserLogin από τα schemas (αν δεν το έχεις ήδη κάνει)
-# π.χ. από την αρχή του αρχείου: from .schemas import UserCreate, UserLogin
-
 @app.post("/api/auth/login")
 @limiter.limit("5/minute")
 def login(
-    request: Request,  # 👈 ΑΠΑΡΑΙΤΗΤΟ: Το slowapi χρειάζεται αυτή την παράμετρο!
+    request: Request,
     user_credentials: schemas.UserLogin, 
     db: Session = Depends(get_db)
 ):
-    # 1. Ψάχνουμε τον χρήστη με βάση το email
     user = db.query(models.User).filter(models.User.email == user_credentials.email).first()
     
-    # 2. Ελέγχουμε αν υπάρχει και αν ο κωδικός είναι σωστός
     if not user or not verify_password(user_credentials.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
         
-    # 3. ΕΛΕΓΧΟΣ: Έχει επιβεβαιώσει το email του;
     if not user.is_verified:
         raise HTTPException(status_code=403, detail="Please verify your email to log in. Check your inbox.")
         
-    # 4. Δημιουργούμε το Token
     access_token = create_access_token(data={"sub": user.email})
 
     user.last_login = datetime.now(timezone.utc)
@@ -210,7 +191,6 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     )
 
     try:
-        # Αποκρυπτογραφούμε το εισιτήριο
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
         if email is None:
@@ -218,12 +198,10 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     except (JWTError, Exception):
         raise credentials_exception
         
-    # Βρίσκουμε τον χρήστη στη βάση
     user = db.query(models.User).filter(models.User.email == email).first()
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
         
-    # Μπλοκάρουμε όσους δεν έχουν κάνει verify!
     if not user.is_verified:
         raise HTTPException(status_code=403, detail="Email not verified")
         
@@ -240,7 +218,6 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "email_notifications": current_user.email_notifications
     }
 
-# --- ENDPOINT: ΕΠΑΛΗΘΕΥΣΗ EMAIL ---
 from app import documents
 app.include_router(documents.router)
 
@@ -264,19 +241,16 @@ def verify_email(token: str, db: Session = Depends(get_db)):
         email: str = payload.get("sub")
         
     except Exception:
-        # Το token έληξε! Ας δούμε όμως ποιανού ήταν, παρακάμπτοντας τον έλεγχο λήξης
         try:
             payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"verify_signature": False, "verify_exp": False})
             email = payload.get("sub")
             if email:
                 user = db.query(models.User).filter(models.User.email == email).first()
-                # Αν ο χρήστης είναι ΗΔΗ verified, τον στέλνουμε στο login με ειδικό μήνυμα!
                 if user and user.is_verified:
                     return RedirectResponse(url=f"{FRONTEND_URL}/login.html?already_verified=true")
         except Exception:
             pass
             
-        # Αν δεν ήταν verified και απλά έληξε, πάει στο error page
         return RedirectResponse(url=f"{FRONTEND_URL}/email_error.html")
     
     if email is None:
@@ -289,52 +263,41 @@ def verify_email(token: str, db: Session = Depends(get_db)):
     if user.is_verified:
         return RedirectResponse(url=f"{FRONTEND_URL}/login.html?already_verified=true")
     
-    # Διαφορετικά, τον κάνουμε Verify τώρα!
     user.is_verified = True
     db.commit()
     
     return RedirectResponse(url=f"{FRONTEND_URL}/email_success.html")
 
-# ΝΕΟ ENDPOINT: Εδώ θα ρωτάει η σελίδα αναμονής κάθε 3 δευτερόλεπτα
 @app.get("/api/auth/check-status")
 def check_status(email: str, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.email == email).first()
     if user and user.is_verified:
-        # Αν έγινε verify, του κόβουμε το κανονικό εισιτήριο εισόδου!
         token = create_access_token(data={"sub": user.email})
         return {"verified": True, "access_token": token}
     
     return {"verified": False}
-
-# (Σιγουρέψου ότι έχεις κάνει import το ForgotPasswordRequest: from .schemas import UserCreate, UserLogin, ForgotPasswordRequest)
 
 @app.post("/api/auth/forgot-password")
 @limiter.limit("3/15minutes")
 def forgot_password(request: Request, body: schemas.ForgotPasswordRequest, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.email == body.email).first()
     
-    # ΠΑΝΤΑ επιστρέφουμε 200 OK, ακόμα κι αν δεν βρεθεί ο χρήστης
     if not user:
         return {"message": "If an account exists, a reset link has been sent."}
     
-    # Δημιουργούμε Token 15 λεπτών (Security Standard)
-    # 1. Αυξάνουμε το version, άρα ΑΚΥΡΩΝΟΥΜΕ τα παλιά links ακαριαία!
     user.reset_token_version += 1
     db.commit()
     
-    # 2. Φτιάχνουμε το νέο Token (Βάζουμε το version μέσα!)
     reset_token = create_access_token(
         data={
             "sub": user.email,
-            "version": user.reset_token_version # 🛑 ΝΕΟ
+            "version": user.reset_token_version
         },
-        expires_delta=timedelta(minutes=1)
+        expires_delta=timedelta(minutes=15)
     )
     
-    # Φτιάχνουμε το Link (αργότερα θα βάλουμε το κανονικό domain σου)
     reset_url = f"http://localhost:8000/api/auth/reset-password/verify?token={reset_token}"
     
-    # Στέλνουμε το Email (Τώρα το τυπώνουμε στο τερματικό για ευκολία στο Development)
     print(f"\n--- MOCK EMAIL ---", flush=True)
     print(f"To: {user.email}", flush=True)
     print(f"Subject: Reset your FastSign password", flush=True)
@@ -349,15 +312,12 @@ def update_password(
     db: Session = Depends(get_db), 
     current_user: models.User = Depends(get_current_user)
 ):
-    # Α. Έλεγχος αν ο παλιός κωδικός είναι σωστός
     if not pwd_context.verify(data.current_password, current_user.hashed_password):
         raise HTTPException(status_code=400, detail="Incorrect current password")
     
-    # Β. ΝΕΟ: Έλεγχος αν ο νέος κωδικός είναι ίδιος με τον παλιό
     if data.current_password == data.new_password:
         raise HTTPException(status_code=400, detail="New password cannot be the same as the current password")
     
-    # Γ. Αυστηρός έλεγχος του νέου κωδικού (Backend Validation)
     new_pwd = data.new_password
     
     if len(new_pwd) < 8:
@@ -369,7 +329,6 @@ def update_password(
     if not re.search(r"[^A-Za-z0-9Ά-Ωά-ωάέήίόύώΆΈΉΊΌΎΏ]", new_pwd):
         raise HTTPException(status_code=400, detail="Password must contain at least one special character")
 
-    # Δ. Αποθήκευση του νέου κωδικού
     current_user.hashed_password = pwd_context.hash(new_pwd)
     db.commit()
     
@@ -378,7 +337,6 @@ def update_password(
 @app.post("/api/auth/reset-password")
 def reset_password(request: schemas.ResetPasswordRequest, db: Session = Depends(get_db)):
     try:
-        # 1. Αποκωδικοποιούμε το Token για να δούμε σε ποιο email ανήκει
         payload = jwt.decode(request.token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
         token_version: int = payload.get("version")
@@ -387,16 +345,13 @@ def reset_password(request: schemas.ResetPasswordRequest, db: Session = Depends(
             raise HTTPException(status_code=400, detail="Invalid token.")
             
     except (JWTError, Exception):
-        # Αν το token έληξε (πέρασαν τα 15 λεπτά) ή είναι παραποιημένο
         raise HTTPException(status_code=400, detail="The reset link has expired or is invalid.")
 
-    # 2. Βρίσκουμε τον χρήστη
     user = db.query(models.User).filter(models.User.email == email).first()
 
     if not user or token_version != user.reset_token_version:
         raise HTTPException(status_code=400, detail="The reset link has expired or is invalid.")
 
-    # 3. Κρυπτογραφούμε τον ΝΕΟ κωδικό και τον αποθηκεύουμε
     user.hashed_password = hash_password(request.new_password)
 
     user.reset_token_version += 1
@@ -412,7 +367,7 @@ def verify_reset_link(token: str, db: Session = Depends(get_db)):
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
-        token_version: int = payload.get("version") # 🛑 ΝΕΟ
+        token_version: int = payload.get("version")
         if email is None:
             return RedirectResponse(url=f"{FRONTEND_URL}/forgot_password.html?expired=true")
 
@@ -422,27 +377,22 @@ def verify_reset_link(token: str, db: Session = Depends(get_db)):
             return RedirectResponse(url=f"{FRONTEND_URL}/forgot_password.html?expired=true")
         
     except ExpiredSignatureError:
-        # 🛑 Το token έληξε (πέρασε το 1 λεπτό / 15 λεπτά)
         return RedirectResponse(url=f"{FRONTEND_URL}/forgot_password.html?expired=true")
         
     except (JWTError, Exception):
-        # 🛑 Το token είναι άκυρο, κομμένο ή παραποιημένο
         return RedirectResponse(url=f"{FRONTEND_URL}/forgot_password.html?expired=true")
     
-    # Αν όλα είναι ΟΚ, πάμε για αλλαγή κωδικού
     return RedirectResponse(url=f"{FRONTEND_URL}/reset_password.html?token={token}")
 
 @app.post("/api/auth/resend-verification")
-@limiter.limit("3/15minutes") # 🛑 ΝΕΟ: Το όριο για το spam!
+@limiter.limit("3/15minutes")
 def resend_verification(request: Request, body: schemas.ResendVerificationRequest, db: Session = Depends(get_db)):
-    # 🛑 ΠΡΟΣΟΧΗ: Αλλάξαμε το request.email σε body.email γιατί προσθέσαμε το Request object για τον limiter!
     user = db.query(models.User).filter(models.User.email == body.email).first()
     
     if user and not user.is_verified:
-        # Δημιουργούμε νέο Token 30 λεπτών
         verification_token = create_access_token(
             data={"sub": user.email},
-            expires_delta=timedelta(minutes=1) # Θα γίνει 30 αντί για 1
+            expires_delta=timedelta(minutes=30)
         )
         verify_url = f"http://localhost:8000/api/auth/verify?token={verification_token}"
         
@@ -452,7 +402,6 @@ def resend_verification(request: Request, body: schemas.ResendVerificationReques
         print(f"Link: {verify_url}", flush=True)
         print(f"----------------------------------------\n", flush=True)
     
-    # Επιστρέφουμε πάντα επιτυχία για λόγους ασφαλείας
     return {"message": "If an unverified account exists, a new verification link has been sent."}
 
 @app.delete("/api/auth/account")
@@ -460,11 +409,8 @@ def delete_user_account(
     db: Session = Depends(get_db), 
     current_user: models.User = Depends(get_current_user)
 ):
-    # 1. Διαγραφή όλων των εγγράφων του χρήστη βάσει του owner_id
-    # (Σημείωση: Αν στο models.py έχεις ονομάσει τη στήλη 'user_id' αντί για 'owner_id', άλλαξέ το αντίστοιχα παρακάτω)
     db.query(models.Document).filter(models.Document.owner_id == current_user.id).delete()
     
-    # 2. Διαγραφή του ίδιου του λογαριασμού
     db.delete(current_user)
     db.commit()
     
@@ -473,7 +419,6 @@ def delete_user_account(
 @app.post("/api/support")
 @limiter.limit("3/hour")
 async def receive_support_ticket(request: Request,ticket: SupportTicket):
-    # Φτιάχνουμε το μήνυμα με ωραία μορφοποίηση (emojis)
     telegram_msg = (
         f"🚨 <b>Νέο Support Ticket | FastSign</b>\n\n"
         f"👤 <b>Από:</b> {ticket.email}\n"
@@ -483,7 +428,6 @@ async def receive_support_ticket(request: Request,ticket: SupportTicket):
 
     telegram_url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
     
-    # Στέλνουμε το μήνυμα στο Telegram μέσω HTTP Request
     async with httpx.AsyncClient() as client:
         response = await client.post(telegram_url, data={
             "chat_id": TELEGRAM_CHAT_ID,
@@ -501,7 +445,6 @@ async def get_admin_data(
     db: Session = Depends(get_db), 
     current_user: models.User = Depends(get_current_user)
 ):
-    # 1. Security Check
     if current_user.email != SUPER_ADMIN_EMAIL:
         raise HTTPException(status_code=403, detail="Access Forbidden. Admins only.")
     
@@ -513,10 +456,8 @@ async def get_admin_data(
     active_limit = datetime.now(timezone.utc) - timedelta(days=7)
     active_users = sum(1 for user in users if user.last_login and user.last_login >= active_limit)
     
-    # 2. Προετοιμασία λίστας χρηστών ΜΑΖΙ με τα έγγραφά τους
     users_data = []
     for user in users:
-        # Φέρνουμε τα έγγραφα του συγκεκριμένου χρήστη
         user_docs = db.query(models.Document).filter(models.Document.owner_id == user.id).order_by(models.Document.id.desc()).all()
         
         docs_list = []
@@ -533,7 +474,7 @@ async def get_admin_data(
             "email": user.email, 
             "full_name": user.full_name, 
             "is_verified": user.is_verified,
-            "documents": docs_list # 🚀 Προσθέσαμε τον φάκελο με τα έγγραφα εδώ!
+            "documents": docs_list
         })
     
     return {

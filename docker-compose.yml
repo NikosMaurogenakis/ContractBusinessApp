@@ -10,7 +10,7 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
-# Η Βάση Δεδομένων (PostgreSQL)
+
   db:
     image: postgres:15-alpine
     container_name: fastsign-db
@@ -31,7 +31,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # Το Python FastAPI Backend
   backend:
     build:
       context: ./backend
@@ -48,6 +47,5 @@ services:
       - ./backend/uploads:/app/uploads
       - ./signed_documents:/app/signed_documents
 
-# Αποθηκεύουμε τα δεδομένα της βάσης μόνιμα, ώστε να μη χάνονται αν κλείσει το Docker
 volumes:
   postgres_data:

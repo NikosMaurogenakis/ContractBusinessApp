@@ -202,7 +202,6 @@
             const token = localStorage.getItem('fastsign_token');
             if (!token) return false;
             try {
-                // Διαβάζει την ημερομηνία λήξης (exp) απευθείας από το Token
                 const exp = JSON.parse(atob(token.split('.')[1])).exp;
                 if (Date.now() >= exp * 1000) {
                     localStorage.removeItem('fastsign_token');

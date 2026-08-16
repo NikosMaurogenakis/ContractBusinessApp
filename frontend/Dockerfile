@@ -1,14 +1,14 @@
-# Χρησιμοποιούμε την πιο ελαφριά έκδοση του Nginx
+# We use the lightest version of Nginx
 FROM nginx:alpine
 
-# Αντιγράφουμε το δικό μας αρχείο ρυθμίσεων
+# We copy our own settings file
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
-# Αντιγράφουμε τα HTML αρχεία μας στον φάκελο του Nginx
+# Copy our HTML files to the Nginx folder
 COPY public/ /usr/share/nginx/html/
 
-# Εκθέτουμε την πόρτα 80 του container
+# We are removing door 80 from the container
 EXPOSE 80
 
-# Ξεκινάμε τον server
+# Let's start the server
 CMD ["nginx", "-g", "daemon off;"]
