@@ -14,7 +14,7 @@ from jose import jwt, JWTError, ExpiredSignatureError
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
-import asyncio, json, httpx, os, re, smtplib, jwt, stripe
+import asyncio, json, httpx, os, re, smtplib, jwt, stripe, math
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
@@ -33,6 +33,9 @@ class SupportTicket(BaseModel):
 
 class SettingsUpdate(BaseModel):
     email_notifications: bool
+
+class CheckoutRequest(BaseModel):
+    interval: str
 
 subscribers: dict[int, list[asyncio.Queue]] = {}
 
@@ -211,12 +214,22 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
 
 @app.get("/api/auth/me")
 def get_current_user_info(current_user: models.User = Depends(get_current_user)):
+
+    trial_duration = timedelta(days=7)
+    time_passed = datetime.now(timezone.utc) - current_user.created_at
+    remaining_seconds = (trial_duration - time_passed).total_seconds()
+    days_left = math.ceil(remaining_seconds / 86400)
+    
+    days_left = max(0, days_left)
+
     return {
         "id": current_user.id,
         "full_name": current_user.full_name,
         "email": current_user.email,
         "is_verified": current_user.is_verified,
         "is_admin": current_user.email == SUPER_ADMIN_EMAIL,
+        "subscription_plan": current_user.subscription_plan,
+        "trial_days_left": days_left,
         "email_notifications": current_user.email_notifications
     }
 
@@ -411,12 +424,19 @@ def delete_user_account(
     db: Session = Depends(get_db), 
     current_user: models.User = Depends(get_current_user)
 ):
+    if current_user.stripe_customer_id:
+        try:
+            stripe.Customer.delete(current_user.stripe_customer_id)
+            print(f"Stripe Customer {current_user.stripe_customer_id} deleted successfully.")
+        except Exception as e:
+            print(f"Failed to delete Stripe customer for {current_user.email}: {e}")
+
     db.query(models.Document).filter(models.Document.owner_id == current_user.id).delete()
     
     db.delete(current_user)
     db.commit()
     
-    return {"message": "Account and all associated documents deleted successfully"}
+    return {"message": "Account, Stripe subscriptions, and all associated documents deleted successfully"}
 
 @app.post("/api/support")
 @limiter.limit("3/hour")
@@ -496,21 +516,37 @@ async def update_settings(settings: SettingsUpdate, db: Session = Depends(get_db
     return {"message": "Settings updated"}
 
 @app.post("/api/stripe/create-checkout-session")
-def create_checkout_session(current_user: models.User = Depends(get_current_user)):
+def create_checkout_session(request: CheckoutRequest, current_user: models.User = Depends(get_current_user)):
     try:
-        session = stripe.checkout.Session.create(
-            payment_method_types=['card'],
-            mode='subscription',
-            customer_email=current_user.email,
-            line_items=[{
-                'price': os.getenv("STRIPE_PRICE_ID"),
-                'quantity': 1,
-            }],
-            success_url=f"{FRONTEND_URL}/dashboard.html?session_id={{CHECKOUT_SESSION_ID}}",
-            cancel_url=f"{FRONTEND_URL}/settings.html",
-            client_reference_id=str(current_user.id)
-        )
+        if request.interval == "annual":
+            price_id = os.getenv("STRIPE_PRICE_ANNUAL")
+        else:
+            price_id = os.getenv("STRIPE_PRICE_MONTHLY")
+
+        trial_duration = timedelta(days=7)
+        time_passed = datetime.now(timezone.utc) - current_user.created_at
+        remaining_seconds = (trial_duration - time_passed).total_seconds()
+
+        checkout_kwargs = {
+            'payment_method_types': ['card'],
+            'mode': 'subscription',
+            'customer_email': current_user.email,
+            'line_items': [{'price': price_id, 'quantity': 1}],
+            'success_url': f"{FRONTEND_URL}/dashboard.html?session_id={{CHECKOUT_SESSION_ID}}",
+            'cancel_url': f"{FRONTEND_URL}/settings.html",
+            'client_reference_id': str(current_user.id)
+        }
+
+        if remaining_seconds > 172800:
+            trial_end_timestamp = int((current_user.created_at + trial_duration).timestamp())
+            checkout_kwargs['subscription_data'] = {
+                "trial_end": trial_end_timestamp
+            }
+
+        session = stripe.checkout.Session.create(**checkout_kwargs)
+        
         return {"url": session.url}
+
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 

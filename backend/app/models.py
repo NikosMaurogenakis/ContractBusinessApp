@@ -1,5 +1,6 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Boolean
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
 from datetime import datetime, timezone
 from app.database import Base
 
@@ -15,9 +16,9 @@ class User(Base):
     email_notifications = Column(Boolean, default=True)
     reset_token_version = Column(Integer, default=0)
     stripe_customer_id = Column(String, unique=True, index=True, nullable=True)
-    subscription_plan = Column(String, default="free") # "free" ή "pro"
+    subscription_plan = Column(String, default="free")
     subscription_end_date = Column(DateTime(timezone=True), nullable=True)
-    created_at = Column(DateTime, default=datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     documents = relationship("Document", back_populates="owner")
 
@@ -36,7 +37,7 @@ class Document(Base):
     secure_token = Column(String, unique=True, index=True, nullable=False)
     is_viewed = Column(Boolean, default=False)
     
-    created_at = Column(DateTime, default=datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
     signed_at = Column(DateTime, nullable=True)
 
     owner = relationship("User", back_populates="documents")

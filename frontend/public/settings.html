@@ -153,19 +153,46 @@
                 <h2 class="text-xl font-bold text-gray-900 mb-1">Subscription & Billing</h2>
                 <p class="text-sm text-gray-500 mb-6">Manage your plan and payment methods.</p>
                 
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between p-5 bg-gray-50 border border-gray-200 rounded-2xl gap-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between p-5 bg-gray-50 border border-gray-200 rounded-2xl gap-4 mb-6">
                     <div>
                         <p class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">Current Plan</p>
                         <div class="flex items-center gap-2">
-                            <span class="w-2.5 h-2.5 bg-green-500 rounded-full"></span>
-                            <p class="text-lg font-extrabold text-gray-900">7-Day Free Trial</p>
+                            <span id="plan-status-dot" class="w-2.5 h-2.5 bg-green-500 rounded-full"></span>
+                            <p id="plan-name-display" class="text-lg font-extrabold text-gray-900">
+                                Loading...
+                            </p>
                         </div>
                     </div>
-                    <button type="button" id="upgrade-btn" class="px-5 py-2.5 bg-white border border-gray-300 text-sm font-bold text-gray-700 rounded-xl shadow-sm hover:bg-gray-100 transition flex items-center justify-center gap-2">
+                    
+                    <button type="button" id="manage-billing-btn" class="hidden px-5 py-2.5 bg-white border border-gray-300 text-sm font-bold text-gray-700 rounded-xl shadow-sm hover:bg-gray-100 transition items-center justify-center gap-2">
                         Manage Billing
                         <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
                     </button>
                 </div>
+
+                <div id="upgrade-card" class="bg-[#F5F2EB] border border-[#E8E4D9] rounded-2xl p-6 relative overflow-hidden hidden">
+                    <div class="absolute top-0 right-0 bg-black text-white text-[10px] font-bold uppercase tracking-widest py-1 px-3 rounded-bl-xl">
+                        Save 20%
+                    </div>
+                    <h3 class="text-lg font-bold text-gray-900 mb-2">Upgrade to FastSign Unlimited</h3>
+                    <p class="text-sm text-gray-600 mb-6">Unlock unlimited agreements and stop chasing clients for signatures.</p>
+        
+                    <div class="flex items-center justify-center bg-white border border-gray-200 rounded-xl p-1 mb-6 max-w-xs mx-auto sm:mx-0">
+                        <button type="button" id="btn-monthly" class="flex-1 py-1.5 text-sm font-bold bg-gray-100 text-gray-900 rounded-lg transition-colors">Monthly</button>
+                        <button type="button" id="btn-annual" class="flex-1 py-1.5 text-sm font-bold text-gray-500 hover:text-gray-900 rounded-lg transition-colors">Annually</button>
+                    </div>
+        
+                    <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+                        <div class="text-center sm:text-left">
+                            <p class="text-3xl font-extrabold text-black" id="price-display">$29<span class="text-base text-gray-500 font-medium">/mo</span></p>
+                            <p class="text-xs text-gray-500 font-medium mt-1" id="billing-subtext">Billed $29 every month</p>
+                        </div>
+                        <button type="button" id="upgrade-btn" class="w-full sm:w-auto px-8 py-3 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition shadow-lg hover:-translate-y-0.5 transform duration-200">
+                            Upgrade to Unlimited
+                        </button>
+                    </div>
+                </div>
+
             </div>
 
             <div class="bg-red-50 rounded-3xl border border-red-100 p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
@@ -277,7 +304,60 @@
             if (userData.email_notifications !== undefined) {
                 document.getElementById('notification-toggle').checked = userData.email_notifications;
             }
+
+            const planNameEl = document.getElementById('plan-name-display');
+            const manageBtn = document.getElementById('manage-billing-btn');
+            const upgradeCard = document.getElementById('upgrade-card');
+            const statusDot = document.getElementById('plan-status-dot');
+
+            if (userData.subscription_plan === 'pro') {
+                planNameEl.innerHTML = 'FastSign Unlimited';
+                manageBtn.classList.remove('hidden');
+                manageBtn.classList.add('flex');
+                upgradeCard.classList.add('hidden');
+            } else {
+                const days = userData.trial_days_left || 0;
+                
+                if (days > 0) {
+                    planNameEl.innerHTML = `Free Trial <span class="text-sm font-medium text-gray-500 ml-1">(${days} days left)</span>`;
+                } else {
+                    planNameEl.innerHTML = `Free Trial <span class="text-sm font-bold text-red-500 ml-1">(Expired)</span>`;
+                    statusDot.classList.replace('bg-green-500', 'bg-red-500');
+                }
+                
+                manageBtn.classList.add('hidden');
+                manageBtn.classList.remove('flex');
+                upgradeCard.classList.remove('hidden');
+            }
         }
+
+        let selectedInterval = 'monthly';
+        const btnMonthly = document.getElementById('btn-monthly');
+        const btnAnnual = document.getElementById('btn-annual');
+        const priceDisplay = document.getElementById('price-display');
+        const billingSubtext = document.getElementById('billing-subtext');
+
+        btnMonthly.addEventListener('click', () => {
+            selectedInterval = 'monthly';
+            btnMonthly.classList.add('bg-gray-100', 'text-gray-900');
+            btnMonthly.classList.remove('text-gray-500');
+            btnAnnual.classList.remove('bg-gray-100', 'text-gray-900');
+            btnAnnual.classList.add('text-gray-500');
+            
+            priceDisplay.innerHTML = '$29<span class="text-base text-gray-500 font-medium">/mo</span>';
+            billingSubtext.textContent = 'Billed $29 every month';
+        });
+
+        btnAnnual.addEventListener('click', () => {
+            selectedInterval = 'annual';
+            btnAnnual.classList.add('bg-gray-100', 'text-gray-900');
+            btnAnnual.classList.remove('text-gray-500');
+            btnMonthly.classList.remove('bg-gray-100', 'text-gray-900');
+            btnMonthly.classList.add('text-gray-500');
+            
+            priceDisplay.innerHTML = '$24<span class="text-base text-gray-500 font-medium">/mo</span>';
+            billingSubtext.textContent = 'Billed $288 every year (-20%)';
+        });
 
         async function verifyUser() {
             const token = localStorage.getItem('fastsign_token');
@@ -440,17 +520,32 @@
 
         document.getElementById('upgrade-btn').addEventListener('click', async () => {
             const token = localStorage.getItem('fastsign_token');
+            const btn = document.getElementById('upgrade-btn');
+            btn.textContent = "Redirecting...";
+            btn.disabled = true;
             
-            const response = await fetch('http://localhost:8000/api/stripe/create-checkout-session', {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            try {
+                const response = await fetch('http://localhost:8000/api/stripe/create-checkout-session', {
+                    method: 'POST',
+                    headers: { 
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ interval: selectedInterval })
+                });
 
-            if (response.ok) {
-                const data = await response.json();
-                window.location.href = data.url; 
-            } else {
-                showToast("Something went wrong with the payment.", "error");
+                if (response.ok) {
+                    const data = await response.json();
+                    window.location.href = data.url; 
+                } else {
+                    showToast("Something went wrong with the payment.", "error");
+                    btn.textContent = "Upgrade to Unlimited";
+                    btn.disabled = false;
+                }
+            } catch (e) {
+                showToast("Network error.", "error");
+                btn.textContent = "Upgrade to Unlimited";
+                btn.disabled = false;
             }
         });
 
