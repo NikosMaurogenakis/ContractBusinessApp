@@ -394,6 +394,10 @@
 
                 userPlan = userData.subscription_plan;
                 userDocCount = userData.documents_count || 0;
+
+                if (userPlan !== 'pro' && userDocCount >= 5) {
+                    document.getElementById('file-upload').disabled = true;
+                }
                 
                 updateDashboardUI(userData);
 
@@ -723,7 +727,7 @@
         document.getElementById('upgrade-modal').classList.add('hidden');
     };
 
-    fileInput.addEventListener('click', function(e) {
+    dropzone.addEventListener('click', function(e) {
         if (!checkTokenExp()) return;
         if (userPlan !== 'pro' && userDocCount >= 5) {
             e.preventDefault();
@@ -837,11 +841,39 @@
                 body: formData
             });
 
+            if (response.status === 403) {
+                    openUpgradeModal();
+                    
+                    userDocCount = 5;
+                    document.getElementById('file-upload').disabled = true;
+
+                    fileInput.value = "";
+                    selectedFile = null;
+                    actionContainer.classList.remove("max-h-64", "opacity-100", "mt-4");
+                    actionContainer.classList.add("max-h-0", "opacity-0");
+                    dropzone.classList.replace("border-green-500", "border-gray-300");
+                    dropzone.classList.remove("bg-[#F0FDF4]");
+                    iconBox.classList.replace("bg-green-500", "bg-[#F5F2EB]");
+                    iconBox.classList.replace("group-hover:bg-green-600", "group-hover:bg-gray-100");
+                    uploadIcon.classList.replace("text-white", "text-black");
+                    uploadIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>`;
+                    uploadTitle.textContent = "Upload new agreement";
+                    uploadTitle.classList.replace("text-green-600", "text-[#1A1A1A]");
+                    uploadDesc.innerHTML = `<span class="text-[#8A857A] text-sm font-medium">Drag and drop your PDF here, or click to browse (Max 5MB)</span>`;
+
+                    throw new Error("Limit_Reached");
+                }
+
             if (!response.ok) {
                 throw new Error("Error in server");
             }
 
             const data = await response.json();
+
+            userDocCount++;
+                if (userPlan !== 'pro' && userDocCount >= 5) {
+                    document.getElementById('file-upload').disabled = true;
+                }
             
             openUploadShareModal(data.secure_token);
 
@@ -865,7 +897,9 @@
 
         } catch (error) {
             console.error("Upload error:", error);
-            showToast("There was a problem loading the data. Try refreshing the page.", "error");
+                if (error.message !== "Limit_Reached") {
+                    showToast("There was a problem loading the data. Try refreshing the page.", "error");
+                }
         } finally {
             generateBtn.textContent = originalText;
             generateBtn.disabled = false;
