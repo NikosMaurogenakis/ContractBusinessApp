@@ -250,6 +250,28 @@
         </div>
     </div>
 
+    <div id="upgrade-modal" class="fixed inset-0 z-[70] hidden flex items-center justify-center bg-black/40 backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-3xl p-8 w-[90%] max-w-sm shadow-2xl transform scale-100 transition-transform text-center relative overflow-hidden">
+            <div class="w-16 h-16 bg-[#F5F2EB] rounded-full flex items-center justify-center mx-auto mb-5">
+                <svg class="w-8 h-8 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+            </div>
+            
+            <h3 class="text-2xl font-extrabold text-[#1A1A1A] mb-2 tracking-tight">Upload Limit Reached</h3>
+            <p class="text-sm text-[#5C5952] mb-8 leading-relaxed">
+                You have used all 5 of your free document uploads. Upgrade to <b>FastSign Unlimited</b> to continue sending agreements without limits.
+            </p>
+            
+            <div class="flex flex-col gap-3">
+                <button onclick="window.location.href='settings.html'" id="upgrade-after-reached" class="w-full px-5 py-3.5 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition-colors shadow-lg hover:-translate-y-0.5 transform duration-200">
+                    Upgrade to Unlimited
+                </button>
+                <button onclick="closeUpgradeModal()" id="cancel-after-reach" class="w-full px-5 py-3 text-sm font-bold text-gray-500 hover:text-black transition-colors">
+                    Maybe later
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script>
 
     function checkTokenExp() {
@@ -369,6 +391,9 @@
 
             if (response.ok) {
                 const userData = await response.json();
+
+                userPlan = userData.subscription_plan;
+                userDocCount = userData.documents_count || 0;
                 
                 updateDashboardUI(userData);
 
@@ -530,6 +555,8 @@
     const shareModalContent = document.getElementById('share-modal-content');
     const closeModalBtn = document.getElementById('close-modal-btn');
     const sendEmailBtn = document.getElementById('send-email-btn');
+    const upgradeAfterReachBtn = document.getElementById('upgrade-after-reached');
+    const cancelAfterReach = document.getElementById('cancel-after-reach');
     
     let currentDocumentUrl = "";
 
@@ -549,7 +576,7 @@
         shareModalContent.classList.remove('scale-100');
         shareModalContent.classList.add('scale-95');
     }
-
+    
     closeModalBtn.addEventListener('click', closeShareModal);
     sendEmailBtn.addEventListener('click', async function() {
         if (!checkTokenExp()) return;
@@ -622,6 +649,14 @@
         }
     });
 
+    upgradeAfterReachBtn.addEventListener('click', async function() {
+        if (!checkTokenExp()) return;
+    });
+
+    cancelAfterReach.addEventListener('click', async function() {
+        if (!checkTokenExp()) return;
+    });
+
     document.addEventListener("DOMContentLoaded", () => {
     const fileInput = document.getElementById("file-upload");
     const dropzone = document.getElementById("dropzone");
@@ -669,9 +704,30 @@
     dropzone.addEventListener("drop", (e) => {
         e.preventDefault();
         dropzone.classList.remove("border-black", "bg-gray-50");
+        
+        if (userPlan !== 'pro' && userDocCount >= 5) {
+            openUpgradeModal();
+            return;
+        }
+
         if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
             handleFile(e.dataTransfer.files[0]);
             fileInput.files = e.dataTransfer.files; 
+        }
+    });
+
+    window.openUpgradeModal = function() {
+        document.getElementById('upgrade-modal').classList.remove('hidden');
+    };
+    window.closeUpgradeModal = function() {
+        document.getElementById('upgrade-modal').classList.add('hidden');
+    };
+
+    fileInput.addEventListener('click', function(e) {
+        if (!checkTokenExp()) return;
+        if (userPlan !== 'pro' && userDocCount >= 5) {
+            e.preventDefault();
+            openUpgradeModal();
         }
     });
 

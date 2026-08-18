@@ -44,6 +44,11 @@ async def upload_document(
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
 ):
+    if current_user.subscription_plan != "pro":
+        uploads_used = current_user.total_uploads or 0
+        if uploads_used >= 5:
+            raise HTTPException(status_code=403, detail="Upload limit reached. Please upgrade to FastSign Unlimited.")
+        
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Μόνο αρχεία PDF επιτρέπονται.")
 
@@ -65,6 +70,11 @@ async def upload_document(
     )
     
     db.add(new_document)
+
+    db.query(User).filter(User.id == current_user.id).update(
+        {"total_uploads": (current_user.total_uploads or 0) + 1}
+    )
+
     db.commit()
     db.refresh(new_document)
     await notify_user(current_user.id, {"type": "updated"})

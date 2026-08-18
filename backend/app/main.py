@@ -215,13 +215,6 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
 @app.get("/api/auth/me")
 def get_current_user_info(current_user: models.User = Depends(get_current_user)):
 
-    trial_duration = timedelta(days=7)
-    time_passed = datetime.now(timezone.utc) - current_user.created_at
-    remaining_seconds = (trial_duration - time_passed).total_seconds()
-    days_left = math.ceil(remaining_seconds / 86400)
-    
-    days_left = max(0, days_left)
-
     return {
         "id": current_user.id,
         "full_name": current_user.full_name,
@@ -229,7 +222,7 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "is_verified": current_user.is_verified,
         "is_admin": current_user.email == SUPER_ADMIN_EMAIL,
         "subscription_plan": current_user.subscription_plan,
-        "trial_days_left": days_left,
+        "documents_count": current_user.total_uploads or 0,
         "email_notifications": current_user.email_notifications
     }
 
@@ -523,10 +516,6 @@ def create_checkout_session(request: CheckoutRequest, current_user: models.User 
         else:
             price_id = os.getenv("STRIPE_PRICE_MONTHLY")
 
-        trial_duration = timedelta(days=7)
-        time_passed = datetime.now(timezone.utc) - current_user.created_at
-        remaining_seconds = (trial_duration - time_passed).total_seconds()
-
         checkout_kwargs = {
             'payment_method_types': ['card'],
             'mode': 'subscription',
@@ -536,12 +525,6 @@ def create_checkout_session(request: CheckoutRequest, current_user: models.User 
             'cancel_url': f"{FRONTEND_URL}/settings.html",
             'client_reference_id': str(current_user.id)
         }
-
-        if remaining_seconds > 172800:
-            trial_end_timestamp = int((current_user.created_at + trial_duration).timestamp())
-            checkout_kwargs['subscription_data'] = {
-                "trial_end": trial_end_timestamp
-            }
 
         session = stripe.checkout.Session.create(**checkout_kwargs)
         

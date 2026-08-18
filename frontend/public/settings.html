@@ -187,9 +187,14 @@
                             <p class="text-3xl font-extrabold text-black" id="price-display">$29<span class="text-base text-gray-500 font-medium">/mo</span></p>
                             <p class="text-xs text-gray-500 font-medium mt-1" id="billing-subtext">Billed $29 every month</p>
                         </div>
-                        <button type="button" id="upgrade-btn" class="w-full sm:w-auto px-8 py-3 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition shadow-lg hover:-translate-y-0.5 transform duration-200">
-                            Upgrade to Unlimited
-                        </button>
+                        <div class="flex flex-col sm:items-end w-full sm:w-auto">
+                            <button type="button" id="upgrade-btn" class="w-full sm:w-auto px-8 py-3 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition shadow-lg hover:-translate-y-0.5 transform duration-200">
+                                Upgrade to Unlimited
+                            </button>
+                            <p id="trial-notice" class="text-[11px] text-green-600 font-extrabold mt-2 hidden text-center sm:text-right uppercase tracking-wider">
+                                $0 due today. Billing starts after trial.
+                            </p>
+                        </div>
                     </div>
                 </div>
 
@@ -316,14 +321,17 @@
                 manageBtn.classList.add('flex');
                 upgradeCard.classList.add('hidden');
             } else {
-                const days = userData.trial_days_left || 0;
+                const docCount = userData.documents_count || 0;
+                const trialNotice = document.getElementById('trial-notice');
                 
-                if (days > 0) {
-                    planNameEl.innerHTML = `Free Trial <span class="text-sm font-medium text-gray-500 ml-1">(${days} days left)</span>`;
+                if (docCount < 5) {
+                    planNameEl.innerHTML = `Free Plan <span class="text-sm font-medium text-gray-500 ml-1">(${docCount}/5 uploads used)</span>`;
                 } else {
-                    planNameEl.innerHTML = `Free Trial <span class="text-sm font-bold text-red-500 ml-1">(Expired)</span>`;
+                    planNameEl.innerHTML = `Free Plan <span class="text-sm font-bold text-red-500 ml-1">(Limit Reached)</span>`;
                     statusDot.classList.replace('bg-green-500', 'bg-red-500');
                 }
+                
+                if (trialNotice) trialNotice.classList.add('hidden');
                 
                 manageBtn.classList.add('hidden');
                 manageBtn.classList.remove('flex');
