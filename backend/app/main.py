@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from fastapi import FastAPI, Depends, HTTPException, status, Request, APIRouter
+from fastapi import FastAPI, Depends, HTTPException, status, Request, APIRouter, Response
 from fastapi.security import OAuth2PasswordBearer
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -17,6 +17,7 @@ from slowapi.errors import RateLimitExceeded
 import asyncio, json, httpx, os, re, smtplib, jwt, stripe, math
 from pydantic import BaseModel
 from dotenv import load_dotenv
+from disposable_email_domains import blocklist
 
 load_dotenv()
 
@@ -53,7 +54,7 @@ limiter = Limiter(key_func=get_remote_address)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:8080", "http://172.21.0.1:8080"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -126,7 +127,30 @@ def send_real_email(receiver_email: str, verify_url: str):
 
 @app.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
 @limiter.limit("3/hour")
-def register_user(request: Request, user: schemas.UserCreate, db: Session = Depends(get_db)):
+async def register_user(request: Request, user: schemas.UserCreate, db: Session = Depends(get_db)):
+
+    domain = user.email.split('@')[-1].lower()
+    if domain in blocklist:
+        raise HTTPException(
+            status_code=400, 
+            detail="Please use a valid email address (Gmail, Outlook, or a work email)."
+        )
+
+    RECAPTCHA_SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
+    if RECAPTCHA_SECRET_KEY:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                "https://www.google.com/recaptcha/api/siteverify",
+                data={
+                    "secret": RECAPTCHA_SECRET_KEY,
+                    "response": user.recaptcha_token
+                }
+            )
+            result = response.json()
+            if not result.get("success") or result.get("score", 0) < 0.5:
+                raise HTTPException(status_code=400, detail="Security verification failed (Bot activity detected).")
+
+            
     existing_user = db.query(models.User).filter(models.User.email == user.email).first()
     if existing_user:
         raise HTTPException(status_code=400, detail="Email already registered")
@@ -165,6 +189,7 @@ def register_user(request: Request, user: schemas.UserCreate, db: Session = Depe
 @limiter.limit("5/minute")
 def login(
     request: Request,
+    response: Response,
     user_credentials: schemas.UserLogin, 
     db: Session = Depends(get_db)
 ):
@@ -180,6 +205,15 @@ def login(
 
     user.last_login = datetime.now(timezone.utc)
     db.commit()
+
+    response.set_cookie(
+        key="fastsign_token",
+        value=access_token,
+        httponly=True,
+        secure=False,
+        samesite="lax",
+        max_age=7 * 24 * 60 * 60 
+    )
     
     return {
         "access_token": access_token,
@@ -187,13 +221,16 @@ def login(
         "full_name": user.full_name
     }
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+@app.post("/api/auth/logout")
+def logout(response: Response):
+    response.delete_cookie("fastsign_token", httponly=True, samesite="lax")
+    return {"message": "Logged out successfully"}
 
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+def get_current_user(request: Request, db: Session = Depends(get_db)):
+    token = request.cookies.get("fastsign_token")
+    
+    if not token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
 
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
@@ -201,7 +238,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         if email is None:
             raise HTTPException(status_code=401, detail="Invalid token")
     except (JWTError, Exception):
-        raise credentials_exception
+        raise HTTPException(status_code=401, detail="Could not validate credentials")
         
     user = db.query(models.User).filter(models.User.email == email).first()
     if user is None:

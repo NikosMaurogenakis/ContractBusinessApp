@@ -16,3 +16,4 @@ pymupdf
 pillow
 httpx
 stripe
+disposable-email-domains

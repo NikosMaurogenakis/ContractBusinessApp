@@ -142,7 +142,7 @@
         document.addEventListener('DOMContentLoaded', async () => {
             const urlParams = new URLSearchParams(window.location.search);
             const token = urlParams.get('token');
-            const magicToken = urlParams.get('magic');
+            let magicToken = urlParams.get('magic');
 
             const gate = document.getElementById('security-gate'); 
             const unavailableScreen = document.getElementById('unavailable-screen');
@@ -207,7 +207,7 @@
                             emailInput.classList.add('bg-gray-100', 'cursor-not-allowed', 'text-gray-500');
                         }
 
-                        loadPdfIntoIframe(token);
+                        loadPdfIntoIframe(token, magicToken);
                         setTimeout(resizeCanvas, 300);
                         return true;
                     }
@@ -254,6 +254,10 @@
                     });
 
                     if (vRes.ok) {
+                        const vData = await vRes.json();
+                        if (vData.magic_token) {
+                            magicToken = vData.magic_token;
+                        }
                         await checkAccess(email);
                     } else {
                         gateError.textContent = "Access Denied: This email is not authorized to sign this document.";
@@ -270,8 +274,15 @@
             });
         });
 
-        function loadPdfIntoIframe(token) {
-            const pdfUrl = `http://localhost:8000/documents/view/${token}#navpanes=0&toolbar=0&view=FitH`;
+        function loadPdfIntoIframe(token, currentMagicToken) {
+            let pdfUrl = `http://localhost:8000/documents/view/${token}`;
+            
+            if (currentMagicToken) {
+                pdfUrl += `?magic=${currentMagicToken}#navpanes=0&toolbar=0&view=FitH`;
+            } else {
+                pdfUrl += `#navpanes=0&toolbar=0&view=FitH`;
+            }
+            
             const iframe = document.getElementById('pdf-iframe');
             if (iframe) iframe.src = pdfUrl;
         }

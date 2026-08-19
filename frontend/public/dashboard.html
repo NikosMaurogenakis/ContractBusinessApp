@@ -911,9 +911,11 @@
     function generateAgreementHTML(docData) {
         const isSigned = docData.status === 'signed';
         
+        const localToken = localStorage.getItem('fastsign_token');
         const previewUrl = isSigned 
-            ? `http://localhost:8000/documents/view-signed/${docData.secure_token}`
-            : `http://localhost:8000/documents/view/${docData.secure_token}`;
+            ? `http://localhost:8000/documents/view-signed/${docData.secure_token}?auth=${localToken}`
+            : `http://localhost:8000/documents/view/${docData.secure_token}?auth=${localToken}`;
+            
         const signUrl = `http://localhost:8080/sign.html?token=${docData.secure_token}`;
 
         const statusColor = isSigned ? 'bg-green-500' : 'bg-orange-400';

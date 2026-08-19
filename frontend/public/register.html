@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Create Account | FastSign.</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.google.com/recaptcha/api.js?render=6Lf7Qo4tAAAAAHbiLHk38Ud2eahPvobeFHjEmq5d"></script>
     <link rel="icon" type="image/png" href="favicon/img.png">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
@@ -239,41 +240,47 @@
             submitBtn.textContent = 'Creating account...';
             submitBtn.disabled = true;
 
-            try {
-                const response = await fetch('/api/auth/register', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        full_name: nameVal,
-                        email: emailVal,
-                        password: passwordVal
-                    })
-                });
+            grecaptcha.ready(function() {
+                grecaptcha.execute('6Lf7Qo4tAAAAAHbiLHk38Ud2eahPvobeFHjEmq5d', {action: 'register'}).then(async function(token) {
+                    
+                    submitBtn.textContent = 'Creating account...';
 
-                if (response.ok) {
-                    const data = await response.json();
-                    sessionStorage.setItem('pending_email', data.pending_email);
-                    
-                    document.getElementById('displaySentEmail').textContent = emailVal;
-                    
-                    formContainer.classList.add('hidden');
-                    successState.classList.remove('hidden');
-                    
-                } else {
-                    const errorData = await response.json();
-                    
-                    showEmailError(errorData.detail || "Registration failed. Please try again.");
-                    
-                    submitBtn.textContent = originalText;
-                    submitBtn.disabled = false;
-                }
-            } catch (error) {
-                console.error("Error during registration:", error);
-                alert("Network error. Please make sure the backend is running.");
-                
-                submitBtn.textContent = originalText;
-                submitBtn.disabled = false;
-            }
+                    try {
+                        const response = await fetch('http://localhost:8000/api/auth/register', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                full_name: nameVal,
+                                email: emailVal,
+                                password: passwordVal,
+                                recaptcha_token: token
+                            })
+                        });
+
+                        if (response.ok) {
+                            const data = await response.json();
+                            sessionStorage.setItem('pending_email', data.pending_email);
+                            
+                            document.getElementById('displaySentEmail').textContent = emailVal;
+                            form.parentElement.classList.add('hidden');
+                            document.getElementById('successState').classList.remove('hidden');
+                            
+                        } else {
+                            const errorData = await response.json();
+                            showEmailError(errorData.detail || "Registration failed. Please try again.");
+                            
+                            submitBtn.textContent = originalText;
+                            submitBtn.disabled = false;
+                        }
+                    } catch (error) {
+                        console.error("Error during registration:", error);
+                        alert("Network error. Please make sure the backend is running.");
+                        
+                        submitBtn.textContent = originalText;
+                        submitBtn.disabled = false;
+                    }
+                });
+            });
         });
     </script>
 </body>

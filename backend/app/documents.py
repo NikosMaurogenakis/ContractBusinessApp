@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request, Header
+from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request, Header, Query
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
@@ -151,14 +151,41 @@ def get_all_documents(skip: int = 0, limit: int = 6, search: str = "", current_u
     return {"total": total_docs, "items": paginated_docs}
 
 @router.get("/view/{secure_token}")
-def view_document(secure_token: str, db: Session = Depends(get_db)):
+def view_document(
+    secure_token: str, 
+    auth: Optional[str] = Query(None), 
+    magic: Optional[str] = Query(None),
+    db: Session = Depends(get_db)
+):
     document = db.query(Document).filter(Document.secure_token == secure_token).first()
-    
     if not document or not os.path.exists(document.file_url):
         raise HTTPException(status_code=404, detail="Document not found or deleted.")
-        
-    encoded_title = quote(document.title)
+
+    is_authorized = False
     
+    if not document.signer_email:
+        is_authorized = True
+        
+    if auth:
+        try:
+            payload = jwt.decode(auth, SECRET_KEY, algorithms=[ALGORITHM])
+            if document.owner and document.owner.email == payload.get("sub"):
+                is_authorized = True
+        except JWTError:
+            pass
+            
+    if magic and document.signer_email:
+        try:
+            payload = jwt.decode(magic, SECRET_KEY, algorithms=[ALGORITHM])
+            if payload.get("sub") == document.signer_email and payload.get("doc") == secure_token:
+                is_authorized = True
+        except JWTError:
+            pass
+
+    if not is_authorized:
+        raise HTTPException(status_code=403, detail="Access Denied. You are not authorized to view this document.")
+
+    encoded_title = quote(document.title)
     return FileResponse(
         document.file_url, 
         media_type="application/pdf", 
@@ -229,7 +256,13 @@ def verify_access(secure_token: str, data: VerifyAccessRequest, db: Session = De
         return {"access_granted": True}
         
     if document.signer_email.lower() == data.email.lower().strip():
-        return {"access_granted": True}
+        expire = datetime.now(timezone.utc) + timedelta(days=1)
+        magic_token = jwt.encode(
+            {"sub": document.signer_email, "doc": secure_token, "exp": expire}, 
+            SECRET_KEY, 
+            algorithm=ALGORITHM
+        )
+        return {"access_granted": True, "magic_token": magic_token}
     else:
         raise HTTPException(status_code=403, detail="Unauthorized email address.")
 
@@ -385,7 +418,14 @@ async def sign_document(
     if document.owner and document.owner.email_notifications:
         print(f"\n📧 EMAIL NOTIFICATION: [{signer_email}] signed [{document.title}]\n")
 
-    download_url = f"http://localhost:8000/documents/view-signed/{secure_token}"
+    expire = datetime.now(timezone.utc) + timedelta(days=30)
+    magic_token = jwt.encode(
+        {"sub": signer_email, "doc": secure_token, "exp": expire}, 
+        SECRET_KEY, 
+        algorithm=ALGORITHM
+    )
+    
+    download_url = f"http://localhost:8000/documents/view-signed/{secure_token}?magic={magic_token}"
 
     print(f"\n{'='*60}")
     print(f"🎉 [DOCUMENT SIGNED SUCCESS]")
@@ -397,10 +437,36 @@ async def sign_document(
     return {"message": "Document signed successfully!", "download_url": download_url}
 
 @router.get("/view-signed/{secure_token}")
-def view_signed_document(secure_token: str, db: Session = Depends(get_db)):
+def view_signed_document(
+    secure_token: str, 
+    auth: Optional[str] = Query(None), 
+    magic: Optional[str] = Query(None), 
+    db: Session = Depends(get_db)
+):
     document = db.query(Document).filter(Document.secure_token == secure_token).first()
     if not document or not document.signed_file_url or not os.path.exists(document.signed_file_url):
         raise HTTPException(status_code=404, detail="Signed document not found.")
+
+    is_authorized = False
+    if not document.signer_email:
+        is_authorized = True
+    if auth:
+        try:
+            payload = jwt.decode(auth, SECRET_KEY, algorithms=[ALGORITHM])
+            if document.owner and document.owner.email == payload.get("sub"):
+                is_authorized = True
+        except JWTError:
+            pass
+    if magic and document.signer_email:
+        try:
+            payload = jwt.decode(magic, SECRET_KEY, algorithms=[ALGORITHM])
+            if payload.get("sub") == document.signer_email and payload.get("doc") == secure_token:
+                is_authorized = True
+        except JWTError:
+            pass
+
+    if not is_authorized:
+        raise HTTPException(status_code=403, detail="Access Denied. You are not authorized to view this document.")
         
     encoded_title = quote(f"Signed_{document.title}")
     return FileResponse(
