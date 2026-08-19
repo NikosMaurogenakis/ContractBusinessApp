@@ -104,20 +104,19 @@
     <script>
         let globalUsers = [];
 
-        if (!localStorage.getItem('fastsign_token')) {
+        if (!localStorage.getItem('fastsign_logged_in')) {
             window.location.replace('login.html');
-            throw new Error("Security Guard: No token found. Stopping execution.");
         }
 
         window.addEventListener('storage', function(event) {
-            if (event.key === 'fastsign_token' && !event.newValue) {
+            if (event.key === 'fastsign_logged_in' && !event.newValue) {
                 window.location.replace('login.html');
             }
         });
 
         window.addEventListener('pageshow', function(event) {
             if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
-                if (!localStorage.getItem('fastsign_token')) {
+                if (!localStorage.getItem('fastsign_logged_in')) {
                     window.location.replace('login.html');
                 }
             }
@@ -212,7 +211,7 @@
         });
 
         async function fetchAdminData(isManualSync = false) {
-            const token = localStorage.getItem('fastsign_token');
+            const token = localStorage.getItem('fastsign_logged_in');
             const syncIcon = document.getElementById('sync-icon');
             
             if (!token) {
@@ -224,7 +223,7 @@
 
             try {
                 const response = await fetch('http://localhost:8000/api/admin/data', {
-                    headers: { 'Authorization': `Bearer ${token}` }
+                    credentials: 'include'
                 });
 
                 if (response.ok) {

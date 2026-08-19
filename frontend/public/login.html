@@ -56,12 +56,12 @@
 
     <script>
 
-        if (localStorage.getItem('fastsign_token')) {
+        if (localStorage.getItem('fastsign_logged_in')) {
             window.location.replace('dashboard.html');
         }
 
         window.addEventListener('storage', function(event) {
-            if (event.key === 'fastsign_token' && event.newValue) {
+            if (event.key === 'fastsign_logged_in' && event.newValue) {
                 window.location.replace('dashboard.html');
             }
         });
@@ -120,8 +120,9 @@
             errorContainer.classList.add('hidden');
 
             try {
-                const response = await fetch('/api/auth/login', {
+                const response = await fetch('http://localhost:8000/api/auth/login', {
                     method: 'POST',
+                    credentials: 'include',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email, password })
                 });
@@ -129,7 +130,7 @@
                 if (response.ok) {
                     const data = await response.json();
                     
-                    localStorage.setItem('fastsign_token', data.access_token);
+                    localStorage.setItem('fastsign_logged_in', 'true');
                     localStorage.setItem('fastsign_user_name', data.full_name);
                     sessionStorage.removeItem('pending_email');
                     
@@ -167,7 +168,7 @@
             }
 
             if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
-                if (localStorage.getItem('fastsign_token')) {
+                if (localStorage.getItem('fastsign_logged_in')) {
                     window.location.replace('dashboard.html');
                 }
             }

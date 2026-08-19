@@ -169,13 +169,7 @@
     <script>
 
     window.addEventListener('storage', function(event) {
-        if (event.key === 'fastsign_token' && !event.newValue) {
-            location.reload();
-        }
-    });
-
-    window.addEventListener('storage', function(event) {
-        if (event.key === 'fastsign_token' && event.newValue) {
+        if (event.key === 'fastsign_logged_in') {
             location.reload();
         }
     });
@@ -229,9 +223,8 @@
     }
 
     async function checkAuthAndModifyUI() {
-        const token = localStorage.getItem('fastsign_token'); 
-        
-        if (!token) return;
+        const isLoggedIn = localStorage.getItem('fastsign_logged_in'); 
+        if (isLoggedIn !== 'true') return;
 
         const heroBtn = document.getElementById('hero-cta-button');
         if (heroBtn) {
@@ -252,8 +245,9 @@
         if (loggedInText) loggedInText.classList.remove('hidden');
 
         try {
-            const response = await fetch('/api/auth/me', {
-                headers: { 'Authorization': `Bearer ${token}` }
+            const response = await fetch('http://localhost:8000/api/auth/me', {
+                method: 'GET',
+                credentials: 'include'
             });
 
             if (response.ok) {
@@ -321,13 +315,15 @@
                         }
                     });
 
-                    logoutBtn.addEventListener('click', () => {
-                        localStorage.removeItem('fastsign_token');
-                        window.location.reload(); 
+                    logoutBtn.addEventListener('click', async () => {
+                        await fetch('http://localhost:8000/api/auth/logout', { method: 'POST', credentials: 'include' });
+                        localStorage.removeItem('fastsign_logged_in');
+                        localStorage.removeItem('fastsign_user_name');
+                        window.location.reload();
                     });
                 }
             } else {
-                localStorage.removeItem('fastsign_token');
+                localStorage.removeItem('fastsign_logged_in');
                 window.location.replace(window.location.pathname + '?expired=true');
             }
         } catch (error) {
@@ -342,11 +338,9 @@
     });
 
     document.getElementById('pricing-cta-button').addEventListener('click', async () => {
-        const token = localStorage.getItem('fastsign_token');
-        
         const response = await fetch('http://localhost:8000/api/stripe/create-checkout-session', {
             method: 'POST',
-            headers: { 'Authorization': `Bearer ${token}` }
+            credentials: 'include'
         });
 
         if (response.ok) {

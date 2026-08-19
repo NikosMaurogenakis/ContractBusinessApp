@@ -78,7 +78,7 @@
 
     <script>
         window.addEventListener('storage', function(event) {
-            if (event.key === 'fastsign_token') {
+            if (event.key === 'fastsign_logged_in') {
                 location.reload(); 
             }
         });
@@ -115,8 +115,8 @@
         }
 
         async function checkAuthAndModifyUI() {
-            const token = localStorage.getItem('fastsign_token'); 
-            if (!token) return;
+            const isLoggedIn = localStorage.getItem('fastsign_logged_in'); 
+            if (isLoggedIn !== 'true') return;
 
             const cachedName = localStorage.getItem('fastsign_user_name') || 'User';
             const initials = getInitials(cachedName);
@@ -162,16 +162,18 @@
                     }
                 });
 
-                logoutBtn.addEventListener('click', () => {
-                    localStorage.removeItem('fastsign_token');
+                logoutBtn.addEventListener('click', async () => {
+                    await fetch('http://localhost:8000/api/auth/logout', { method: 'POST', credentials: 'include' });
+                    localStorage.removeItem('fastsign_logged_in');
                     localStorage.removeItem('fastsign_user_name');
-                    window.location.reload(); 
+                    window.location.reload();
                 });
             }
 
             try {
                 const response = await fetch('http://localhost:8000/api/auth/me', {
-                    headers: { 'Authorization': `Bearer ${token}` }
+                    method: 'GET',
+                    credentials: 'include'
                 });
 
                 if (response.ok) {
@@ -204,7 +206,7 @@
                     
                     localStorage.setItem('fastsign_user_name', user.full_name);
                 } else {
-                    localStorage.removeItem('fastsign_token');
+                    localStorage.removeItem('fastsign_logged_in');
                     localStorage.removeItem('fastsign_user_name');
                     window.location.replace(window.location.pathname + '?expired=true');
                 }

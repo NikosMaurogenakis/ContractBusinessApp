@@ -275,34 +275,30 @@
     <script>
 
     function checkTokenExp() {
-        const token = localStorage.getItem('fastsign_token');
-        if (!token) return false;
-        try {
-            const exp = JSON.parse(atob(token.split('.')[1])).exp;
-            if (Date.now() >= exp * 1000) {
-                localStorage.removeItem('fastsign_token');
-                localStorage.removeItem('fastsign_user_name');
-                window.location.replace('login.html?expired=true');
-                return false;
-            }
-            return true;
-        } catch(e) { return false; }
+        const loggedIn = localStorage.getItem('fastsign_logged_in');
+        if (loggedIn !== 'true') {
+            localStorage.removeItem('fastsign_logged_in');
+            localStorage.removeItem('fastsign_user_name');
+            window.location.replace('login.html?expired=true');
+            return false;
+        }
+        return true;
     }
 
-    if (!localStorage.getItem('fastsign_token')) {
+    if (!localStorage.getItem('fastsign_logged_in')) {
         window.location.replace('login.html');
         throw new Error("No token found. Stopping script execution.");
     }
 
     window.addEventListener('storage', function(event) {
-        if (event.key === 'fastsign_token' && !event.newValue) {
+        if (event.key === 'fastsign_logged_in' && !event.newValue) {
             window.location.replace('login.html');
         }
     });
 
     window.addEventListener('pageshow', function(event) {
             if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
-                if (!localStorage.getItem('fastsign_token')) {
+                if (!localStorage.getItem('fastsign_logged_in')) {
                     window.location.replace('login.html');
                     return;
                 }
@@ -369,7 +365,7 @@
     }
 
     async function loadUserData() {
-        const token = localStorage.getItem('fastsign_token');
+        const token = localStorage.getItem('fastsign_logged_in');
 
         if (!token) {
             window.location.href = 'login.html';
@@ -384,9 +380,7 @@
         try {
             const response = await fetch('http://localhost:8000/api/auth/me', {
                 method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
+                credentials: 'include'
             });
 
             if (response.ok) {
@@ -416,7 +410,7 @@
                 
                 localStorage.setItem('fastsign_user_name', userData.full_name);
             } else {
-                localStorage.removeItem('fastsign_token');
+                localStorage.removeItem('fastsign_logged_in');
                 localStorage.removeItem('fastsign_user_name');
                 window.location.href = 'login.html?expired=true';
             }
@@ -480,7 +474,7 @@
             errorMsg.classList.add('hidden'); 
         }
         
-        const token = localStorage.getItem('fastsign_token');
+        const token = localStorage.getItem('fastsign_logged_in');
         const secureToken = currentDocumentUrl.split('token=')[1];
 
         try {
@@ -490,15 +484,15 @@
 
             const response = await fetch(`http://localhost:8000/documents/set-signer/${secureToken}`, {
                 method: 'POST',
+                credentials: 'include',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({ signer_email: emailInput })
             });
 
             if (response.status === 401) {
-                localStorage.removeItem('fastsign_token');
+                localStorage.removeItem('fastsign_logged_in');
                 window.location.replace('login.html?expired=true');
                 return;
             }
@@ -549,8 +543,14 @@
         }
     });
 
-    document.getElementById('logout-btn').addEventListener('click', () => {
-        localStorage.removeItem('fastsign_token');
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+
+        await fetch('http://localhost:8000/api/auth/logout', { 
+            method: 'POST', 
+            credentials: 'include' 
+        });
+
+        localStorage.removeItem('fastsign_logged_in');
         localStorage.removeItem('fastsign_user_name');
         window.location.href = 'login.html';
     });
@@ -608,7 +608,7 @@
             errorMsg.classList.add('hidden'); 
         }
         
-        const token = localStorage.getItem('fastsign_token');
+        const token = localStorage.getItem('fastsign_logged_in');
         const secureToken = currentDocumentUrl.split('token=')[1];
 
         try {
@@ -618,9 +618,9 @@
 
             await fetch(`http://localhost:8000/documents/set-signer/${secureToken}`, {
                 method: 'POST',
+                credentials: 'include',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({ signer_email: emailInput })
             });
@@ -830,14 +830,12 @@
         const formData = new FormData();
         formData.append("file", finalRenamedFile);
 
-        const token = localStorage.getItem('fastsign_token');
+        const token = localStorage.getItem('fastsign_logged_in');
 
         try {
             const response = await fetch("http://localhost:8000/documents/upload", {
                 method: "POST",
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                },
+                credentials: 'include',
                 body: formData
             });
 
@@ -911,11 +909,11 @@
     function generateAgreementHTML(docData) {
         const isSigned = docData.status === 'signed';
         
-        const localToken = localStorage.getItem('fastsign_token');
+        const localToken = localStorage.getItem('fastsign_logged_in');
         const previewUrl = isSigned 
-            ? `http://localhost:8000/documents/view-signed/${docData.secure_token}?auth=${localToken}`
-            : `http://localhost:8000/documents/view/${docData.secure_token}?auth=${localToken}`;
-            
+            ? `http://localhost:8000/documents/view-signed/${docData.secure_token}`
+            : `http://localhost:8000/documents/view/${docData.secure_token}`;
+
         const signUrl = `http://localhost:8080/sign.html?token=${docData.secure_token}`;
 
         const statusColor = isSigned ? 'bg-green-500' : 'bg-orange-400';
@@ -977,18 +975,16 @@
     async function loadRecentAgreements() {
         const listContainer = document.getElementById("agreements-list");
 
-        const token = localStorage.getItem('fastsign_token');
+        const token = localStorage.getItem('fastsign_logged_in');
         
         try {
             const response = await fetch("http://localhost:8000/documents/recent", {
                 method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
+                credentials: 'include'
             });
 
             if (response.status === 401) {
-                localStorage.removeItem('fastsign_token');
+                localStorage.removeItem('fastsign_logged_in');
                 localStorage.removeItem('fastsign_user_name');
                 window.location.href = 'login.html?expired=true';
                 return;
@@ -1050,7 +1046,7 @@
             const newTitle = document.getElementById('rename-input').value.trim();
             if (!newTitle) return;
 
-            const authToken = localStorage.getItem('fastsign_token');
+            const authToken = localStorage.getItem('fastsign_logged_in');
             const btn = this;
             const originalText = btn.innerHTML;
             btn.innerHTML = "Saving...";
@@ -1058,15 +1054,15 @@
             try {
                 const res = await fetch(`http://localhost:8000/documents/${currentTokenToRename}/rename`, {
                     method: 'PUT',
+                    credentials: 'include',
                     headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${authToken}`
+                        'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({ new_title: newTitle })
                 });
 
                 if (res.status === 401) {
-                    localStorage.removeItem('fastsign_token');
+                    localStorage.removeItem('fastsign_logged_in');
                     window.location.replace('login.html?expired=true');
                     return;
                 }
@@ -1101,7 +1097,7 @@
             if (!checkTokenExp()) return;
             if (!currentTokenToDelete) return;
             
-            const authToken = localStorage.getItem('fastsign_token');
+            const authToken = localStorage.getItem('fastsign_logged_in');
             const btn = this;
             const originalText = btn.innerHTML;
             btn.innerHTML = "Deleting...";
@@ -1109,11 +1105,11 @@
             try {
                 const res = await fetch(`http://localhost:8000/documents/${currentTokenToDelete}`, {
                     method: 'DELETE',
-                    headers: { 'Authorization': `Bearer ${authToken}` }
+                    credentials: 'include'
                 });
 
                 if (res.status === 401) {
-                    localStorage.removeItem('fastsign_token');
+                    localStorage.removeItem('fastsign_logged_in');
                     window.location.replace('login.html?expired=true');
                     return;
                 }
@@ -1135,11 +1131,11 @@
     loadRecentAgreements();
 
     let sseSource = null;
-        const token = localStorage.getItem('fastsign_token');
+        const token = localStorage.getItem('fastsign_logged_in');
 
         function startSSE() {
-            if (token && !sseSource) {
-                sseSource = new EventSource(`http://localhost:8000/documents/stream?token=${token}`);
+            if (localStorage.getItem('fastsign_logged_in') === 'true' && !sseSource) {
+                sseSource = new EventSource(`http://localhost:8000/documents/stream`, { withCredentials: true });
                 sseSource.onmessage = () => {
                     if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
                 };

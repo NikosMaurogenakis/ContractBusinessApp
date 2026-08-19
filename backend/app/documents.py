@@ -104,7 +104,12 @@ def get_recent_documents(
     return recent_docs
 
 @router.get("/stream")
-async def stream_documents(token: str, db: Session = Depends(get_db)):
+async def stream_documents(request: Request, db: Session = Depends(get_db)):
+
+    token = request.cookies.get("fastsign_token")
+    if not token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email = payload.get("sub")
@@ -153,7 +158,7 @@ def get_all_documents(skip: int = 0, limit: int = 6, search: str = "", current_u
 @router.get("/view/{secure_token}")
 def view_document(
     secure_token: str, 
-    auth: Optional[str] = Query(None), 
+    request: Request,
     magic: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
@@ -162,13 +167,13 @@ def view_document(
         raise HTTPException(status_code=404, detail="Document not found or deleted.")
 
     is_authorized = False
-    
     if not document.signer_email:
         is_authorized = True
         
-    if auth:
+    token = request.cookies.get("fastsign_token")
+    if token:
         try:
-            payload = jwt.decode(auth, SECRET_KEY, algorithms=[ALGORITHM])
+            payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
             if document.owner and document.owner.email == payload.get("sub"):
                 is_authorized = True
         except JWTError:
@@ -439,7 +444,7 @@ async def sign_document(
 @router.get("/view-signed/{secure_token}")
 def view_signed_document(
     secure_token: str, 
-    auth: Optional[str] = Query(None), 
+    request: Request,
     magic: Optional[str] = Query(None), 
     db: Session = Depends(get_db)
 ):
@@ -450,13 +455,17 @@ def view_signed_document(
     is_authorized = False
     if not document.signer_email:
         is_authorized = True
-    if auth:
+
+    token = request.cookies.get("fastsign_token")
+
+    if token:
         try:
-            payload = jwt.decode(auth, SECRET_KEY, algorithms=[ALGORITHM])
+            payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
             if document.owner and document.owner.email == payload.get("sub"):
                 is_authorized = True
         except JWTError:
             pass
+
     if magic and document.signer_email:
         try:
             payload = jwt.decode(magic, SECRET_KEY, algorithms=[ALGORITHM])
@@ -476,7 +485,7 @@ def view_signed_document(
     )
 
 @router.get("/{secure_token}/status")
-def get_document_status(secure_token: str, email: Optional[str] = None, magic: Optional[str] = None, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
+def get_document_status(secure_token: str, request: Request, email: Optional[str] = None, magic: Optional[str] = None, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
     document = db.query(Document).filter(Document.secure_token == secure_token).first()
 
     document = db.query(Document).filter(Document.secure_token == secure_token).first()
@@ -485,8 +494,9 @@ def get_document_status(secure_token: str, email: Optional[str] = None, magic: O
         raise HTTPException(status_code=404, detail="Document not found or deleted")
 
     is_owner = False
-    if authorization and authorization.startswith("Bearer "):
-        jwt_token = authorization.split(" ")[1]
+
+    jwt_token = request.cookies.get("fastsign_token")
+    if jwt_token:
         try:
             payload = jwt.decode(jwt_token, SECRET_KEY, algorithms=[ALGORITHM])
             token_email = payload.get("sub")

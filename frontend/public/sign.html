@@ -165,13 +165,10 @@
                         fetchUrl += `?email=${encodeURIComponent(emailToVerify)}`;
                     }
 
-                    const headers = {};
-                    const localToken = localStorage.getItem('fastsign_token');
-                    if (localToken) {
-                        headers['Authorization'] = `Bearer ${localToken}`; 
-                    }
-
-                    const response = await fetch(fetchUrl, { headers: headers });
+                    const response = await fetch(fetchUrl, { 
+                        method: 'GET',
+                        credentials: 'include'
+                    });
                     
                     if (!response.ok) {
                         unavailableScreen.classList.remove('hidden');
@@ -249,6 +246,7 @@
                 try {
                     const vRes = await fetch(`http://localhost:8000/documents/verify-access/${token}`, {
                         method: 'POST',
+                        credentials: 'include',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ email: email })
                     });
@@ -467,6 +465,7 @@
                 try {
                     const response = await fetch(`http://localhost:8000/documents/sign/${currentToken}`, {
                         method: 'POST',
+                        credentials: 'include',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(payload)
                     });
