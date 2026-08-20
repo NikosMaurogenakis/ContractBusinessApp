@@ -48,8 +48,6 @@ app = FastAPI(title="FastSign API")
 
 os.makedirs("uploads", exist_ok=True)
 
-app.mount("/files", StaticFiles(directory="uploads"), name="uploads")
-
 limiter = Limiter(key_func=get_remote_address)
 
 app.add_middleware(
@@ -210,8 +208,8 @@ def login(
         key="fastsign_token",
         value=access_token,
         httponly=True,
-        secure=False,
-        samesite="lax",
+        secure=True,
+        samesite="strict",
         max_age=7 * 24 * 60 * 60 
     )
     
@@ -223,7 +221,12 @@ def login(
 
 @app.post("/api/auth/logout")
 def logout(response: Response):
-    response.delete_cookie("fastsign_token", httponly=True, samesite="lax")
+    response.delete_cookie(
+        "fastsign_token", 
+        httponly=True, 
+        secure=True, 
+        samesite="strict"
+    )
     return {"message": "Logged out successfully"}
 
 def get_current_user(request: Request, db: Session = Depends(get_db)):

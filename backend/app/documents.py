@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request, Header, Query
+from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request, Header, Query, Form
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
 from app.database import get_db
-from app.models import Document, User
+from app.models import Document, User, Template
 from app.main import get_current_user, subscribers, notify_user, SECRET_KEY, ALGORITHM
 from urllib.parse import quote
 from pydantic import BaseModel, EmailStr
@@ -12,6 +12,9 @@ import pymupdf as fitz
 import asyncio, json, os, uuid, shutil, unicodedata
 from PIL import Image, ImageDraw
 from jose import jwt, JWTError
+from dotenv import load_dotenv
+
+load_dotenv()
 
 class AssignSignerRequest(BaseModel):
     signer_email: EmailStr
@@ -19,11 +22,17 @@ class AssignSignerRequest(BaseModel):
 class VerifyAccessRequest(BaseModel):
     email: EmailStr
 
+class UseTemplateRequest(BaseModel):
+    signer_email: Optional[EmailStr] = None
+
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
 UPLOAD_DIR = "uploads"
 SIGNED_DIR = "signed_documents"
+TEMPLATE_DIR = "templates_storage"
+FRONTEND_URL = os.getenv("FRONTEND_URL")
 
+os.makedirs(TEMPLATE_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(SIGNED_DIR, exist_ok=True)
 
@@ -41,51 +50,57 @@ def normalize_text(text: str) -> str:
 @router.post("/upload")
 async def upload_document(
     file: UploadFile = File(...),
+    signer_email: Optional[str] = Form(None),
+    is_template: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
 ):
-    if current_user.subscription_plan != "pro":
-        uploads_used = current_user.total_uploads or 0
-        if uploads_used >= 5:
-            raise HTTPException(status_code=403, detail="Upload limit reached. Please upgrade to FastSign Unlimited.")
-        
-    if not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Μόνο αρχεία PDF επιτρέπονται.")
+    if not file.filename.endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
 
-    unique_filename = f"{uuid.uuid4().hex}_{file.filename}"
-    file_path = os.path.join(UPLOAD_DIR, unique_filename)
+    filename = f"{uuid.uuid4()}_{file.filename}"
+    file_path = os.path.join(UPLOAD_DIR, filename)
 
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
-    secure_token = uuid.uuid4().hex
+    title = os.path.splitext(file.filename)[0].replace("_", " ").title()
+    secure_token = str(uuid.uuid4())
 
-    new_document = Document(
-        owner_id=current_user.id,
-        title=file.filename,
+    new_doc = Document(
+        title=title,
         file_url=file_path,
         secure_token=secure_token,
-        status="pending",
-        created_at=datetime.now(timezone.utc)
+        signer_email=signer_email,
+        owner_id=current_user.id
     )
+    db.add(new_doc)
     
-    db.add(new_document)
+    saved_as_template = False
+    if is_template and is_template.lower() in ["true", "1", "yes"]:
+        template_filename = f"{uuid.uuid4()}_{file.filename}"
+        template_path = os.path.join(TEMPLATE_DIR, template_filename)
+        shutil.copyfile(file_path, template_path)
+        
+        new_template = Template(
+            title=title,
+            file_path=template_path,
+            owner_id=current_user.id
+        )
+        db.add(new_template)
+        saved_as_template = True
 
-    db.query(User).filter(User.id == current_user.id).update(
-        {"total_uploads": (current_user.total_uploads or 0) + 1}
-    )
-
+    current_user.total_uploads += 1
     db.commit()
-    db.refresh(new_document)
-    await notify_user(current_user.id, {"type": "updated"})
+    db.refresh(new_doc)
+
+    await notify_user(current_user.id, {"type": "created"})
 
     return {
-        "message": "The document was uploaded successfully.",
-        "document_id": new_document.id,
-        "secure_token": new_document.secure_token,
-        "title": new_document.title,
-        "status": new_document.status,
-        "created_at": new_document.created_at.isoformat()
+        "message": "Document uploaded successfully",
+        "secure_token": secure_token,
+        "title": new_doc.title,
+        "is_template": saved_as_template
     }
 
 
@@ -581,3 +596,88 @@ async def delete_document(
     db.commit()
     await notify_user(current_user.id, {"type": "updated"})
     return {"message": "Document deleted successfully"}
+
+@router.get("/templates/all")
+def get_user_templates(db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    templates = db.query(Template).filter(Template.owner_id == current_user.id).order_by(Template.created_at.desc()).all()
+    return [{
+        "id": t.id,
+        "title": t.title,
+        "created_at": t.created_at.strftime("%d %b %Y")
+    } for t in templates]
+
+@router.post("/templates/upload")
+async def upload_template(
+    file: UploadFile = File(...), 
+    db: Session = Depends(get_db), 
+    current_user = Depends(get_current_user)
+):
+    if not file.filename.endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
+    
+    filename = f"{uuid.uuid4()}_{file.filename}"
+    file_path = os.path.join(TEMPLATE_DIR, filename)
+    
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+        
+    title = os.path.splitext(file.filename)[0].replace("_", " ").title()
+    
+    new_template = Template(
+        title=title,
+        file_path=file_path,
+        owner_id=current_user.id
+    )
+    db.add(new_template)
+    db.commit()
+    db.refresh(new_template)
+    
+    return {"message": "Template created successfully", "id": new_template.id}
+
+@router.post("/templates/{template_id}/use")
+async def use_template(
+    template_id: int, 
+    data: UseTemplateRequest, 
+    db: Session = Depends(get_db), 
+    current_user = Depends(get_current_user)
+):
+    template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
+    if not template or not os.path.exists(template.file_path):
+        raise HTTPException(status_code=404, detail="Template not found.")
+        
+    new_filename = f"{uuid.uuid4()}_from_template.pdf"
+    new_file_path = os.path.join(UPLOAD_DIR, new_filename)
+    shutil.copyfile(template.file_path, new_file_path)
+    
+    secure_token = str(uuid.uuid4())
+    new_doc = Document(
+        title=template.title,
+        file_url=new_file_path,
+        secure_token=secure_token,
+        signer_email=data.signer_email,
+        owner_id=current_user.id
+    )
+    db.add(new_doc)
+    db.commit()
+    db.refresh(new_doc)
+    
+    await notify_user(current_user.id, {"type": "created"})
+    
+    return {
+        "message": "Document generated from template",
+        "secure_token": secure_token,
+        "signing_url": f"{FRONTEND_URL}/sign.html?token={secure_token}"
+    }
+
+@router.delete("/templates/{template_id}")
+def delete_template(template_id: int, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+        
+    if os.path.exists(template.file_path):
+        os.remove(template.file_path)
+        
+    db.delete(template)
+    db.commit()
+    return {"message": "Template deleted successfully"}

@@ -23,6 +23,7 @@ class User(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     documents = relationship("Document", back_populates="owner")
+    templates = relationship("Template", back_populates="owner", cascade="all, delete-orphan")
 
 class Document(Base):
     __tablename__ = "documents"
@@ -43,3 +44,14 @@ class Document(Base):
     signed_at = Column(DateTime, nullable=True)
 
     owner = relationship("User", back_populates="documents")
+
+class Template(Base):
+    __tablename__ = "templates"
+
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String, nullable=False)
+    file_path = Column(String, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    owner_id = Column(String, ForeignKey("users.id"))
+
+    owner = relationship("User", back_populates="templates")

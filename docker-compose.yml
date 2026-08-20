@@ -46,6 +46,7 @@ services:
     volumes:
       - ./backend/uploads:/app/uploads
       - ./signed_documents:/app/signed_documents
+      - ./templates_storage:/app/templates_storage
 
 volumes:
   postgres_data:
