@@ -16,15 +16,6 @@
             100% { left: 125%; }
         }
 
-        @keyframes tab-pulse-once {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.4; }
-        }
-        
-        .tab-pulse {
-            animation: tab-pulse-once 0.4s ease-in-out 2;
-        }
-
         .btn-shine {
             position: relative;
             overflow: hidden;
@@ -184,6 +175,47 @@
             <div class="flex justify-end gap-3">
                 <button onclick="closeDeleteModal()" class="px-5 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors">Cancel</button>
                 <button id="confirm-delete-btn" class="px-5 py-2.5 bg-red-600 text-white text-sm font-bold rounded-xl hover:bg-red-700 transition-colors">Yes, Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="use-template-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/40 backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-3xl p-6 md:p-8 w-[90%] max-w-md shadow-2xl transform scale-100 transition-transform relative">
+            <div class="flex justify-between items-start mb-6">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600 flex-shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2"></path></svg>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-extrabold text-[#1A1A1A] leading-tight">Use Template</h3>
+                        <p class="text-sm text-gray-500 mt-0.5">Create a new agreement.</p>
+                    </div>
+                </div>
+                <button onclick="closeUseTemplateModal()" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-full transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wide mb-1.5 text-left">Agreement Name</label>
+                    <input type="text" id="use-template-name-input" class="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black transition-all text-[#1A1A1A] font-bold shadow-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wide mb-1.5 text-left">Client's Email <span class="text-gray-400 font-normal normal-case">(Optional for Link)</span></label>
+                    <input type="email" id="use-template-email-input" placeholder="client@company.com" class="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black transition-all">
+                    <p id="use-template-error-msg" class="text-red-500 text-xs font-semibold mt-2 hidden text-left">Please enter a valid email.</p>
+                </div>
+                <div class="pt-2 flex flex-col gap-3">
+                    <button onclick="processTemplateUse('email')" id="use-template-send-btn" class="w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                        Create & Send via Email
+                    </button>
+                    <button onclick="processTemplateUse('link')" id="use-template-copy-btn" class="w-full bg-white text-[#1A1A1A] border border-gray-200 font-bold py-3 rounded-xl hover:bg-gray-50 transition-colors flex justify-center items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+                        Create & Copy Link Only
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -1363,78 +1395,125 @@ async function uploadNewTemplate(event) {
     }
 }
 
-async function useTemplate(templateId, title) {
-    const btn = document.getElementById(`use-btn-${templateId}`); 
-    const originalBtnHtml = btn.innerHTML;
+let currentUseTemplateId = null;
+    let currentUseTemplateOriginalTitle = "";
 
-    
-    const tabAgreements = document.getElementById('tab-agreements');
-    const btnRect = btn.getBoundingClientRect();
-    const tabRect = tabAgreements.getBoundingClientRect();
+    function useTemplate(templateId, title) {
+        if (!checkTokenExp()) return;
+        currentUseTemplateId = templateId;
+        currentUseTemplateOriginalTitle = title;
+        
+        document.getElementById('use-template-name-input').value = title;
+        document.getElementById('use-template-email-input').value = "";
+        document.getElementById('use-template-error-msg').classList.add('hidden');
+        document.getElementById('use-template-modal').classList.remove('hidden');
+    }
 
-    const startX = btnRect.left + (btnRect.width / 2) - 8;
-    const startY = btnRect.top + (btnRect.height / 2) - 8;
-    const endX = tabRect.left + (tabRect.width / 2) - 8;
-    const endY = tabRect.top + (tabRect.height / 2) - 8;
+    function closeUseTemplateModal() {
+        currentUseTemplateId = null;
+        document.getElementById('use-template-modal').classList.add('hidden');
+    }
 
-    btn.innerHTML = "Creating...";
-    btn.disabled = true;
-    btn.classList.add("opacity-70", "cursor-not-allowed");
+    async function processTemplateUse(action) {
+        if (!checkTokenExp() || !currentUseTemplateId) return;
 
-    try {
-        const res = await fetch(`http://localhost:8000/documents/templates/${templateId}/use`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({})
-        });
+        const nameInput = document.getElementById('use-template-name-input').value.trim();
+        const emailInput = document.getElementById('use-template-email-input').value.trim();
+        const errorMsg = document.getElementById('use-template-error-msg');
 
-        if (res.ok) {
-            const data = await res.json();
-
-            const flyingDot = document.createElement('div');
-            flyingDot.className = 'fixed z-[100] bg-blue-600 rounded-full shadow-md pointer-events-none';
-            flyingDot.style.width = '16px';
-            flyingDot.style.height = '16px';
-            flyingDot.style.left = `${startX}px`;
-            flyingDot.style.top = `${startY}px`;
-            flyingDot.style.transform = 'scale(1)';
-            document.body.appendChild(flyingDot);
-
-            void flyingDot.offsetWidth;
-
-            flyingDot.style.transition = 'top 0.5s ease-out, left 0.5s linear, transform 0.5s ease-in, opacity 0.5s ease-in';
-            flyingDot.style.left = `${endX}px`;
-            flyingDot.style.top = `${endY}px`;
-            flyingDot.style.transform = 'scale(0.2)';
-            flyingDot.style.opacity = '0';
-
-            tabAgreements.classList.add('text-blue-600', 'tab-pulse');
-            tabAgreements.classList.remove('text-[#1A1A1A]', 'text-gray-400');
-
-            showToast("Agreement generated!", "success");
-
-            setTimeout(() => {
-                flyingDot.remove();
-                tabAgreements.classList.remove('text-blue-600', 'tab-pulse');
-                switchTab('agreements');
-                openShareModal(data.secure_token, title);
-            }, 500);
-
-        } else {
-            showToast("Failed to generate document.", "error");
+        if (action === 'email') {
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            if (!emailInput || !emailRegex.test(emailInput) || /[^\x00-\x7F]/.test(emailInput)) {
+                errorMsg.classList.remove('hidden');
+                return;
+            }
         }
-    } catch (e) {
-        console.error(e);
-        showToast("Network error creating document.", "error");
-    } finally {
-        if (btn) {
-            btn.innerHTML = originalBtnHtml;
-            btn.disabled = false;
-            btn.classList.remove("opacity-70", "cursor-not-allowed");
+        errorMsg.classList.add('hidden');
+
+        const sendBtn = document.getElementById('use-template-send-btn');
+        const copyBtn = document.getElementById('use-template-copy-btn');
+        const originalSendHtml = sendBtn.innerHTML;
+        const originalCopyHtml = copyBtn.innerHTML;
+
+        if (action === 'email') {
+            sendBtn.innerHTML = "Processing...";
+        } else {
+            copyBtn.innerHTML = "Creating...";
+        }
+        sendBtn.disabled = true; copyBtn.disabled = true;
+
+        try {
+            const res = await fetch(`http://localhost:8000/documents/templates/${currentUseTemplateId}/use`, {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({})
+            });
+
+            if (!res.ok) throw new Error("Failed to create document.");
+            const data = await res.json();
+            const secureToken = data.secure_token;
+            const signUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
+
+            if (nameInput && nameInput !== currentUseTemplateOriginalTitle) {
+                await fetch(`http://localhost:8000/documents/${secureToken}/rename`, {
+                    method: 'PUT',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ new_title: nameInput })
+                });
+            }
+
+            if (action === 'email') {
+                await fetch(`http://localhost:8000/documents/set-signer/${secureToken}`, {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ signer_email: emailInput })
+                });
+                closeUseTemplateModal();
+                showInteractiveToast("Agreement created & sent! <u class='font-bold ml-1 text-blue-300'>View in Agreements &rarr;</u>");
+            } else {
+                await navigator.clipboard.writeText(signUrl);
+                closeUseTemplateModal();
+                showInteractiveToast("Agreement created & signing link copied! <u class='font-bold ml-1 text-blue-300'>View in Agreements &rarr;</u>");
+            }
+
+            loadRecentAgreements();
+
+        } catch (e) {
+            console.error(e);
+            alert("Error processing template.");
+        } finally {
+            sendBtn.innerHTML = originalSendHtml;
+            copyBtn.innerHTML = originalCopyHtml;
+            sendBtn.disabled = false; copyBtn.disabled = false;
         }
     }
-}
+
+    function showInteractiveToast(htmlContent) {
+        const toast = document.createElement("div");
+        
+        toast.className = `fixed top-5 right-5 bg-gray-900 text-white px-6 py-4 rounded-xl shadow-2xl transform transition-all duration-300 translate-y-[-100%] opacity-0 z-50 flex items-center gap-3 cursor-pointer hover:bg-black border border-gray-800`;
+        
+        toast.innerHTML = `<svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> <span class="text-sm">${htmlContent}</span>`;
+        
+        toast.addEventListener('click', () => {
+            switchTab('agreements');
+            toast.remove();
+        });
+
+        document.body.appendChild(toast);
+
+        setTimeout(() => toast.classList.remove("translate-y-[-100%]", "opacity-0"), 10);
+
+        setTimeout(() => {
+            if (document.body.contains(toast)) {
+                toast.classList.add("translate-y-[-100%]", "opacity-0");
+                setTimeout(() => toast.remove(), 400);
+            }
+        }, 5000); 
+    }
 
 function deleteTemplate(id) {
     if (!checkTokenExp()) return;
