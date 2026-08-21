@@ -15,6 +15,16 @@
             20% { left: 125%; }
             100% { left: 125%; }
         }
+
+        @keyframes tab-pulse-once {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        
+        .tab-pulse {
+            animation: tab-pulse-once 0.4s ease-in-out 2;
+        }
+
         .btn-shine {
             position: relative;
             overflow: hidden;
@@ -142,6 +152,13 @@
                     View All Agreements &rarr;
                 </a>
             </div>
+
+            <div class="mt-4 text-center hidden" id="view-all-templates-container">
+                <a href="all-documents.html?tab=templates" class="inline-block text-sm font-bold text-[#8A857A] hover:text-black transition-colors duration-200">
+                    View All Templates &rarr;
+                </a>
+            </div>
+
         </div>
     </main>
 
@@ -983,7 +1000,7 @@
                         <span class="text-xs font-bold ${statusTextColor} tracking-wider uppercase">${docData.status}</span>
                         ${docData.signer_email ? `<span class="text-xs text-gray-400">(${docData.signer_email})</span>` : ''}
                     </div>
-                    <h4 id="doc-title-${docData.secure_token}" class="text-lg font-bold text-[#1A1A1A] truncate">${docData.title}</h4>
+                    <h4 id="doc-title-${docData.secure_token}" class="text-lg font-bold text-[#1A1A1A] line-clamp-2 break-words" title="${docData.title}">${docData.title}</h4>
                     <p class="text-sm text-[#8A857A]">${dateString}</p>
                 </div>
                 <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
@@ -1235,23 +1252,33 @@ function switchTab(tab) {
     currentTab = tab;
     const agreementsTab = document.getElementById('tab-agreements');
     const templatesTab = document.getElementById('tab-templates');
-    const viewAllContainer = document.getElementById('view-all-container');
+    const viewAllAgreements = document.getElementById('view-all-container');
+    const viewAllTemplates = document.getElementById('view-all-templates-container'); // ΝΕΟ
 
     if (tab === 'agreements') {
         agreementsTab.className = "text-xl font-bold text-[#1A1A1A] border-b-2 border-[#1A1A1A] pb-1 transition";
         templatesTab.className = "text-xl font-bold text-gray-400 hover:text-[#1A1A1A] border-b-2 border-transparent pb-1 transition";
-        if (viewAllContainer) viewAllContainer.classList.remove('hidden');
+        
+        if (viewAllAgreements) viewAllAgreements.classList.remove('hidden');
+        if (viewAllTemplates) viewAllTemplates.classList.add('hidden');
+        
         loadRecentAgreements();
     } else {
         templatesTab.className = "text-xl font-bold text-[#1A1A1A] border-b-2 border-[#1A1A1A] pb-1 transition";
         agreementsTab.className = "text-xl font-bold text-gray-400 hover:text-[#1A1A1A] border-b-2 border-transparent pb-1 transition";
-        if (viewAllContainer) viewAllContainer.classList.add('hidden');
+        
+        if (viewAllAgreements) viewAllAgreements.classList.add('hidden');
+        if (viewAllTemplates) viewAllTemplates.classList.remove('hidden');
+        
         loadTemplates();
     }
 }
 
 async function loadTemplates() {
     const container = document.getElementById('agreements-list');
+    
+    container.classList.remove("flex", "flex-col", "items-center", "justify-center");
+
     container.innerHTML = `<div class="p-6 text-center text-gray-500 font-medium">Loading templates...</div>`;
 
     try {
@@ -1280,7 +1307,7 @@ async function loadTemplates() {
                         <div class="flex items-center gap-2 mb-1">
                             <span class="text-xs font-bold text-blue-600 tracking-wider uppercase">TEMPLATE</span>
                         </div>
-                        <h4 class="text-lg font-bold text-[#1A1A1A] truncate">${tpl.title}</h4>
+                        <h4 class="text-lg font-bold text-[#1A1A1A] line-clamp-2 break-words" title="${tpl.title}">${tpl.title}</h4>
                         <p class="text-sm text-[#8A857A]">${tpl.created_at}</p>
                     </div>
                     <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
@@ -1288,7 +1315,7 @@ async function loadTemplates() {
                             Preview
                         </button>
 
-                        <button onclick="useTemplate(${tpl.id}, '${safeTitle}')" class="px-4 py-2 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
+                        <button id="use-btn-${tpl.id}" onclick="useTemplate(${tpl.id}, '${safeTitle}')" class="px-4 py-2 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
                             Use Template
                         </button>
                         <div class="flex items-center gap-1 border-l border-gray-200 pl-2">
@@ -1337,9 +1364,19 @@ async function uploadNewTemplate(event) {
 }
 
 async function useTemplate(templateId, title) {
-
-    const btn = event.currentTarget; 
+    const btn = document.getElementById(`use-btn-${templateId}`); 
     const originalBtnHtml = btn.innerHTML;
+
+    
+    const tabAgreements = document.getElementById('tab-agreements');
+    const btnRect = btn.getBoundingClientRect();
+    const tabRect = tabAgreements.getBoundingClientRect();
+
+    const startX = btnRect.left + (btnRect.width / 2) - 8;
+    const startY = btnRect.top + (btnRect.height / 2) - 8;
+    const endX = tabRect.left + (tabRect.width / 2) - 8;
+    const endY = tabRect.top + (tabRect.height / 2) - 8;
+
     btn.innerHTML = "Creating...";
     btn.disabled = true;
     btn.classList.add("opacity-70", "cursor-not-allowed");
@@ -1355,17 +1392,34 @@ async function useTemplate(templateId, title) {
         if (res.ok) {
             const data = await res.json();
 
-            const tabAgreements = document.getElementById('tab-agreements');
-            tabAgreements.classList.add('animate-pulse', 'text-blue-600');
-            tabAgreements.classList.remove('text-gray-400', 'text-[#1A1A1A]');
+            const flyingDot = document.createElement('div');
+            flyingDot.className = 'fixed z-[100] bg-blue-600 rounded-full shadow-md pointer-events-none';
+            flyingDot.style.width = '16px';
+            flyingDot.style.height = '16px';
+            flyingDot.style.left = `${startX}px`;
+            flyingDot.style.top = `${startY}px`;
+            flyingDot.style.transform = 'scale(1)';
+            document.body.appendChild(flyingDot);
+
+            void flyingDot.offsetWidth;
+
+            flyingDot.style.transition = 'top 0.5s ease-out, left 0.5s linear, transform 0.5s ease-in, opacity 0.5s ease-in';
+            flyingDot.style.left = `${endX}px`;
+            flyingDot.style.top = `${endY}px`;
+            flyingDot.style.transform = 'scale(0.2)';
+            flyingDot.style.opacity = '0';
+
+            tabAgreements.classList.add('text-blue-600', 'tab-pulse');
+            tabAgreements.classList.remove('text-[#1A1A1A]', 'text-gray-400');
 
             showToast("Agreement generated!", "success");
+
             setTimeout(() => {
-                tabAgreements.classList.remove('animate-pulse', 'text-blue-600');
-                
+                flyingDot.remove();
+                tabAgreements.classList.remove('text-blue-600', 'tab-pulse');
                 switchTab('agreements');
                 openShareModal(data.secure_token, title);
-            }, 600);
+            }, 500);
 
         } else {
             showToast("Failed to generate document.", "error");
@@ -1374,9 +1428,11 @@ async function useTemplate(templateId, title) {
         console.error(e);
         showToast("Network error creating document.", "error");
     } finally {
-        btn.innerHTML = originalBtnHtml;
-        btn.disabled = false;
-        btn.classList.remove("opacity-70", "cursor-not-allowed");
+        if (btn) {
+            btn.innerHTML = originalBtnHtml;
+            btn.disabled = false;
+            btn.classList.remove("opacity-70", "cursor-not-allowed");
+        }
     }
 }
 

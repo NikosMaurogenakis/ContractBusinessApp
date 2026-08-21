@@ -64,7 +64,7 @@ async def upload_document(
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
-    title = os.path.splitext(file.filename)[0].replace("_", " ").title()
+    title = os.path.splitext(file.filename)[0]
     secure_token = str(uuid.uuid4())
 
     new_doc = Document(
@@ -591,6 +591,12 @@ async def delete_document(
     
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
+
+    if document.file_url and os.path.exists(document.file_url):
+        os.remove(document.file_url)
+        
+    if document.signed_file_url and os.path.exists(document.signed_file_url):
+        os.remove(document.signed_file_url)
         
     db.delete(document)
     db.commit()
@@ -621,7 +627,7 @@ async def upload_template(
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
         
-    title = os.path.splitext(file.filename)[0].replace("_", " ").title()
+    title = os.path.splitext(file.filename)[0]
     
     new_template = Template(
         title=title,
