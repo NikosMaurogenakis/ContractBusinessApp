@@ -634,6 +634,22 @@ async def upload_template(
     
     return {"message": "Template created successfully", "id": new_template.id}
 
+@router.put("/templates/{template_id}/rename")
+async def rename_template(
+    template_id: int, 
+    data: RenameDocumentRequest, 
+    db: Session = Depends(get_db), 
+    current_user = Depends(get_current_user)
+):
+    template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+        
+    template.title = data.new_title.strip()
+    db.commit()
+    await notify_user(current_user.id, {"type": "updated"})
+    return {"message": "Template renamed successfully"}
+
 @router.post("/templates/{template_id}/use")
 async def use_template(
     template_id: int, 
@@ -670,7 +686,7 @@ async def use_template(
     }
 
 @router.delete("/templates/{template_id}")
-def delete_template(template_id: int, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+async def delete_template(template_id: int, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
     template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
@@ -680,4 +696,20 @@ def delete_template(template_id: int, db: Session = Depends(get_db), current_use
         
     db.delete(template)
     db.commit()
+
+    await notify_user(current_user.id, {"type": "updated"})
+
     return {"message": "Template deleted successfully"}
+
+@router.get("/templates/{template_id}/view")
+def view_template(template_id: int, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
+    if not template or not os.path.exists(template.file_path):
+        raise HTTPException(status_code=404, detail="Template not found")
+    
+    encoded_title = quote(template.title)
+    return FileResponse(
+        template.file_path, 
+        media_type="application/pdf", 
+        headers={"Content-Disposition": f"inline; filename*=utf-8''{encoded_title}"}
+    )
