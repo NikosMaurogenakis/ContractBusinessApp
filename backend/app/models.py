@@ -15,6 +15,7 @@ class User(Base):
     is_verified = Column(Boolean, default=False)
     last_login = Column(DateTime(timezone=True), nullable=True)
     email_notifications = Column(Boolean, default=True)
+    automated_reminders = Column(Boolean, default=True)
     reset_token_version = Column(Integer, default=0)
     stripe_customer_id = Column(String, unique=True, index=True, nullable=True)
     subscription_plan = Column(String, default="free")
@@ -36,9 +37,11 @@ class Document(Base):
     signed_file_url = Column(String, nullable=True)
     
     signer_email = Column(String, nullable=True)
+    email_sent_at = Column(DateTime(timezone=True), nullable=True)
     status = Column(String, default="pending")
     secure_token = Column(String, unique=True, index=True, nullable=False)
     is_viewed = Column(Boolean, default=False)
+    reminder_sent = Column(Boolean, default=False)
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     signed_at = Column(DateTime, nullable=True)

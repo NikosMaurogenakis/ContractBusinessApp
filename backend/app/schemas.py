@@ -31,6 +31,10 @@ class ResendVerificationRequest(BaseModel):
 class ProfileUpdateRequest(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=20)
 
+class SettingsUpdate(BaseModel):
+    email_notifications: bool = None
+    automated_reminders: bool = None
+
 class PasswordUpdateRequest(BaseModel):
     current_password: str
     new_password: str

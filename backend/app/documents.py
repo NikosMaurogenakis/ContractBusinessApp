@@ -245,6 +245,7 @@ async def set_signer_email(
         raise HTTPException(status_code=404, detail="Document not found.")
         
     document.signer_email = data.signer_email.lower().strip()
+    document.email_sent_at = datetime.now(timezone.utc)
     db.commit()
     
     await notify_user(current_user.id, {"type": "updated"})
@@ -609,7 +610,7 @@ def get_user_templates(db: Session = Depends(get_db), current_user = Depends(get
     return [{
         "id": t.id,
         "title": t.title,
-        "created_at": t.created_at.strftime("%d %b %Y")
+        "created_at": t.created_at.isoformat() if t.created_at else None
     } for t in templates]
 
 @router.post("/templates/upload")

@@ -149,6 +149,17 @@
                 </div>
             </div>
 
+            <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-6 mt-6">
+                <div>
+                    <h2 class="text-xl font-bold text-gray-900 mb-1">Automated Reminders</h2>
+                    <p class="text-sm text-gray-500">Automatically send a gentle email reminder to clients after 3 days.</p>
+                </div>
+                <div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in flex-shrink-0">
+                    <input type="checkbox" name="reminder-toggle" id="reminder-toggle" checked class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer transition-all duration-300 z-10"/>
+                    <label for="reminder-toggle" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer transition-colors duration-300"></label>
+                </div>
+            </div>
+
             <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm">
                 <h2 class="text-xl font-bold text-gray-900 mb-1">Subscription & Billing</h2>
                 <p class="text-sm text-gray-500 mb-6">Manage your plan and payment methods.</p>
@@ -305,6 +316,10 @@
                 document.getElementById('notification-toggle').checked = userData.email_notifications;
             }
 
+            if (userData.automated_reminders !== undefined) {
+                document.getElementById('reminder-toggle').checked = userData.automated_reminders;
+            }
+
             const planNameEl = document.getElementById('plan-name-display');
             const manageBtn = document.getElementById('manage-billing-btn');
             const upgradeCard = document.getElementById('upgrade-card');
@@ -398,6 +413,33 @@
             }
         }
 
+        document.getElementById('reminder-toggle').addEventListener('change', async (e) => {
+            if (!checkTokenExp()) return;
+            const isEnabled = e.target.checked;
+            try {
+                const response = await fetch('http://localhost:8000/api/auth/settings', {
+                    method: 'PUT',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ automated_reminders: isEnabled })
+                });
+
+                if (response.status === 401) {
+                    window.location.replace('login.html?expired=true');
+                    return;
+                }
+                
+                if (response.ok) {
+                    showToast(isEnabled ? "Automated reminders enabled" : "Automated reminders disabled", "success");
+                } else {
+                    throw new Error("Failed to update");
+                }
+            } catch (err) {
+                showToast("Failed to update setting.", "error");
+                e.target.checked = !isEnabled;
+            }
+        });
+        
         document.getElementById('profile-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             if (!checkTokenExp()) return;

@@ -856,6 +856,16 @@
                 listContainer.innerHTML = paginatedTemplates.map(tpl => {
                     const safeTitle = tpl.title.replace(/'/g, "\\'");
                     const previewUrl = `http://localhost:8000/documents/templates/${tpl.id}/view`;
+
+                    let dateString = "Unknown date";
+                    if (tpl.created_at) {
+                        let dateStr = tpl.created_at;
+                        if (!dateStr.endsWith('Z') && !dateStr.includes('+')) dateStr += 'Z';
+                        const dateObj = new Date(dateStr);
+                        if (!isNaN(dateObj)) {
+                            dateString = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                        }
+                    }
                     
                     const isChecked = selectedItems.has(String(tpl.id)) ? 'checked' : '';
                     const checkboxHtml = isSelectionMode ? `
@@ -872,7 +882,7 @@
                                     <span class="text-xs font-bold text-blue-600 tracking-wider uppercase">TEMPLATE</span>
                                 </div>
                                 <h4 class="text-lg font-bold text-[#1A1A1A] line-clamp-2 break-words" title="${tpl.title}">${tpl.title}</h4>
-                                <p class="text-sm text-[#8A857A]">${tpl.created_at}</p>
+                                <p class="text-sm text-[#8A857A]">${dateString}</p>
                             </div>
                             <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
                                 <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">
@@ -1088,6 +1098,8 @@
                             <span class="w-2 h-2 rounded-full ${statusColor}"></span>
                             <span class="text-xs font-bold ${statusTextColor} tracking-wider uppercase">${docData.status}</span>
                             ${docData.signer_email ? `<span class="text-xs text-gray-400">(${docData.signer_email})</span>` : ''}
+
+                            ${!isSigned && docData.reminder_sent ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 select-none uppercase tracking-wider">🔔 Reminder Sent</span>` : ''}
                         </div>
                         <h4 id="doc-title-${docData.secure_token}" class="text-lg font-bold text-[#1A1A1A] truncate">${docData.title}</h4>
                         <p class="text-sm text-[#8A857A]">${dateString}</p>

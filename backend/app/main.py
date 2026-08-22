@@ -32,9 +32,6 @@ class SupportTicket(BaseModel):
     doc_link: str = None
     message: str
 
-class SettingsUpdate(BaseModel):
-    email_notifications: bool
-
 class CheckoutRequest(BaseModel):
     interval: str
 
@@ -122,6 +119,113 @@ def send_real_email(receiver_email: str, verify_url: str):
         server.quit()
     except Exception as e:
         print(f"Failed to send email: {e}", flush=True)
+
+def send_reminder_email(receiver_email: str, doc_title: str, secure_token: str):
+    print(f"\n--- MOCK EMAIL (REMINDER) ---", flush=True)
+    print(f"To: {receiver_email}", flush=True)
+    print(f"Subject: Action Required: Please sign {doc_title}", flush=True)
+    print(f"Link: {FRONTEND_URL}/sign.html?token={secure_token}", flush=True)
+    print(f"-----------------------------\n", flush=True)
+
+def send_reminder_email_real(receiver_email: str, doc_title: str, secure_token: str):
+    sender_email = "maurogenakisnikos@gmail.com"
+    sender_password = "anbe irsa bagb nkum"
+    
+    sign_url = f"{FRONTEND_URL}/sign.html?token={secure_token}"
+    
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = f"Action Required: Please sign {doc_title}"
+    msg["From"] = f"FastSign Reminder <{sender_email}>"
+    msg["To"] = receiver_email
+    
+    html = f"""
+    <html>
+        <body style="font-family: Arial, sans-serif; text-align: center; padding: 40px; background-color: #f5f2eb;">
+            <div style="max-w-md; margin: auto; background: white; padding: 30px; border-radius: 16px; border: 1px solid #e8e4d9;">
+                <h1 style="color: #1a1a1a;">Signature Reminder</h1>
+                <p style="color: #5c5952; margin-bottom: 30px;">
+                    This is a gentle reminder that the document <b>"{doc_title}"</b> is still waiting for your signature.
+                </p>
+                <a href="{sign_url}" style="display: inline-block; padding: 14px 28px; background-color: #000; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold;">Review & Sign Now</a>
+            </div>
+        </body>
+    </html>
+    """
+    msg.attach(MIMEText(html, "html"))
+    
+    try:
+        server = smtplib.SMTP_SSL("smtp.gmail.com", 465)
+        server.login(sender_email, sender_password)
+        server.sendmail(sender_email, receiver_email, msg.as_string())
+        server.quit()
+        print(f"Reminder email sent to {receiver_email} for '{doc_title}'")
+    except Exception as e:
+        print(f"Failed to send reminder email: {e}")
+
+async def check_for_reminders():
+    while True:
+        try:
+            db = SessionLocal()
+            
+            one_min_ago = datetime.now(timezone.utc) - timedelta(minutes=1) # Θα γινει days=3
+            two_mins_ago = datetime.now(timezone.utc) - timedelta(minutes=2) # Θα γινει days=4
+            
+            pending_docs = db.query(models.Document).join(models.User).filter(
+                models.Document.status == "pending",
+                models.Document.signer_email.isnot(None),
+                models.Document.email_sent_at.isnot(None),
+                models.Document.reminder_sent == False,
+                models.Document.email_sent_at <= one_min_ago, # Θα γινει models.Document.email_sent_at <= three_days_ago,
+                models.Document.email_sent_at >= two_mins_ago, # Θα γινει models.Document.email_sent_at >= four_days_ago,
+                models.User.automated_reminders == True
+            ).all()
+
+            for doc in pending_docs:
+                send_reminder_email(doc.signer_email, doc.title, doc.secure_token)
+                doc.reminder_sent = True
+                db.commit()
+                
+                await notify_user(doc.owner_id, {"type": "updated"})
+                
+            db.close()
+        except Exception as e:
+            print(f"Error in background reminder task: {e}")
+            
+        await asyncio.sleep(10)
+
+async def check_for_reminders_real():
+    while True:
+        try:
+            db = SessionLocal()
+            three_days_ago = datetime.now(timezone.utc) - timedelta(days=3)
+            
+            pending_docs = db.query(models.Document).filter(
+                models.Document.status == "pending",
+                models.Document.signer_email.isnot(None),
+                models.Document.reminder_sent == False,
+                models.Document.created_at <= three_days_ago
+            ).all()
+
+            for doc in pending_docs:
+                send_reminder_email(doc.signer_email, doc.title, doc.secure_token)
+                doc.reminder_sent = True
+                db.commit()
+                
+            db.close()
+        except Exception as e:
+            print(f"Error in background reminder task: {e}")
+            
+        await asyncio.sleep(86400) 
+
+@app.on_event("startup")
+async def startup_event_real():
+    asyncio.create_task(check_for_reminders())
+    print("Background reminder task started!")
+
+@app.on_event("startup")
+async def startup_event():
+    asyncio.create_task(check_for_reminders())
+    print("Background reminder task started (Testing Mode: 1 min)!")
 
 @app.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
 @limiter.limit("3/hour")
@@ -263,7 +367,8 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "is_admin": current_user.email == SUPER_ADMIN_EMAIL,
         "subscription_plan": current_user.subscription_plan,
         "documents_count": current_user.total_uploads or 0,
-        "email_notifications": current_user.email_notifications
+        "email_notifications": current_user.email_notifications,
+        "automated_reminders": getattr(current_user, 'automated_reminders', True)
     }
 
 from app import documents
@@ -555,8 +660,11 @@ async def get_admin_data(
     }
 
 @app.put("/api/auth/settings")
-async def update_settings(settings: SettingsUpdate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    current_user.email_notifications = settings.email_notifications
+async def update_settings(settings: schemas.SettingsUpdate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    if settings.email_notifications is not None:
+        current_user.email_notifications = settings.email_notifications
+    if settings.automated_reminders is not None:
+        current_user.automated_reminders = settings.automated_reminders
     db.commit()
     return {"message": "Settings updated"}
 
