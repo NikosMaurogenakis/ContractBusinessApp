@@ -1239,7 +1239,6 @@
     loadRecentAgreements();
 
     let sseSource = null;
-        const token = localStorage.getItem('fastsign_logged_in');
 
         function startSSE() {
             if (localStorage.getItem('fastsign_logged_in') === 'true' && !sseSource) {

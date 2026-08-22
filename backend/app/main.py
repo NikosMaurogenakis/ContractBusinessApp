@@ -523,13 +523,25 @@ async def get_admin_data(
                 "signer_email": doc.signer_email,
                 "created_at": doc.created_at.isoformat() if doc.created_at else None
             })
+
+        user_templates = db.query(models.Template).filter(models.Template.owner_id == user.id).order_by(models.Template.id.desc()).all()
+        
+        templates_list = []
+        for tpl in user_templates:
+            created_str = tpl.created_at.isoformat() if hasattr(tpl.created_at, 'isoformat') else str(tpl.created_at)
+            templates_list.append({
+                "id": tpl.id,
+                "title": tpl.title,
+                "created_at": created_str
+            })
             
         users_data.append({
             "id": user.id, 
             "email": user.email, 
             "full_name": user.full_name, 
             "is_verified": user.is_verified,
-            "documents": docs_list
+            "documents": docs_list,
+            "templates": templates_list
         })
     
     return {
