@@ -51,7 +51,7 @@ class Document(Base):
 class Template(Base):
     __tablename__ = "templates"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(String, primary_key=True, default=lambda: uuid.uuid4().hex, index=True)
     title = Column(String, nullable=False)
     file_path = Column(String, nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))

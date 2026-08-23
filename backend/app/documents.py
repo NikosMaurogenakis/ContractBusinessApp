@@ -2,9 +2,8 @@ from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
-from app.database import get_db
 from app.models import Document, User, Template
-from app.main import get_current_user, subscribers, notify_user, SECRET_KEY, ALGORITHM, limiter
+from app.main import get_current_user, subscribers, notify_user, SECRET_KEY, ALGORITHM, limiter, get_db
 from urllib.parse import quote
 from pydantic import BaseModel, EmailStr
 from typing import Optional
@@ -59,6 +58,13 @@ async def upload_document(
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
 ):
+
+    if current_user.subscription_plan != "pro" and current_user.total_uploads >= 5:
+        raise HTTPException(
+            status_code=403, 
+            detail="You have reached the limit of 5 free documents. Please upgrade to Pro for unlimited access."
+        )
+    
     if not file.filename.endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
 
@@ -94,7 +100,7 @@ async def upload_document(
         db.add(new_template)
         saved_as_template = True
 
-    current_user.total_uploads += 1
+    current_user.total_uploads = (current_user.total_uploads or 0) + 1
     db.commit()
     db.refresh(new_doc)
 
@@ -705,6 +711,12 @@ async def use_template(
     db: Session = Depends(get_db), 
     current_user = Depends(get_current_user)
 ):
+    if current_user.subscription_plan != "pro" and current_user.total_uploads >= 5:
+        raise HTTPException(
+            status_code=403, 
+            detail="You have reached the limit of 5 free documents. Please upgrade to Pro for unlimited access."
+        )
+    
     template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
     if not template or not os.path.exists(template.file_path):
         raise HTTPException(status_code=404, detail="Template not found.")
@@ -722,6 +734,7 @@ async def use_template(
         owner_id=current_user.id
     )
     db.add(new_doc)
+    current_user.total_uploads = (current_user.total_uploads or 0) + 1
     db.commit()
     db.refresh(new_doc)
     
@@ -734,7 +747,7 @@ async def use_template(
     }
 
 @router.delete("/templates/{template_id}")
-async def delete_template(template_id: int, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+async def delete_template(template_id: str, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
     template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
