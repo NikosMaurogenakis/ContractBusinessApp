@@ -9,7 +9,7 @@ from app import models, schemas
 from app.database import engine, SessionLocal
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse, JSONResponse
 from jose import jwt, JWTError, ExpiredSignatureError
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
@@ -55,8 +55,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+async def custom_rate_limit_handler(request: Request, exc: RateLimitExceeded):
+    return JSONResponse(
+        status_code=429,
+        content={"detail": "You've reached our hourly safety limit to prevent spam. Please try again in an hour, or contact support if you need high-volume automated sending."}
+    )
+
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_exception_handler(RateLimitExceeded, custom_rate_limit_handler)
 
 models.Base.metadata.create_all(bind=engine)
 

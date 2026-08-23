@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
 from app.database import get_db
 from app.models import Document, User, Template
-from app.main import get_current_user, subscribers, notify_user, SECRET_KEY, ALGORITHM
+from app.main import get_current_user, subscribers, notify_user, SECRET_KEY, ALGORITHM, limiter
 from urllib.parse import quote
 from pydantic import BaseModel, EmailStr
 from typing import Optional
@@ -12,6 +12,8 @@ import pymupdf as fitz
 import asyncio, json, os, uuid, shutil, unicodedata
 from PIL import Image, ImageDraw
 from jose import jwt, JWTError
+from pyhanko.sign import signers
+from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -48,7 +50,9 @@ def normalize_text(text: str) -> str:
     return text
 
 @router.post("/upload")
+@limiter.limit("100/hour")
 async def upload_document(
+    request: Request,
     file: UploadFile = File(...),
     signer_email: Optional[str] = Form(None),
     is_template: Optional[str] = Form(None),
@@ -205,7 +209,7 @@ def view_document(
     if not is_authorized:
         raise HTTPException(status_code=403, detail="Access Denied. You are not authorized to view this document.")
 
-    encoded_title = quote(document.title)
+    encoded_title = quote(f"{document.title}.pdf")
     return FileResponse(
         document.file_url, 
         media_type="application/pdf", 
@@ -307,18 +311,47 @@ def vectors_to_image(paths, width=600, height=200):
     img.save(img_path, "PNG")
     return img_path
 
-def get_unicode_font_path():
-    possible_paths = [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-        "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
-        "DejaVuSans.ttf",
-        "C:/Windows/Fonts/arial.ttf"
-    ]
-    for path in possible_paths:
-        if os.path.exists(path):
-            return path
+def find_project_file(filename: str) -> Optional[str]:
+    if os.path.exists(filename):
+        return filename
+    
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    path_in_current = os.path.join(current_dir, filename)
+    if os.path.exists(path_in_current):
+        return path_in_current
+        
+    parent_dir = os.path.dirname(current_dir)
+    path_in_parent = os.path.join(parent_dir, filename)
+    if os.path.exists(path_in_parent):
+        return path_in_parent
+        
     return None
+
+def get_unicode_font_path():
+    return find_project_file("arial.ttf")
+
+def apply_digital_seal(pdf_path: str):
+    cert_path = find_project_file("fastsign.p12")
+    
+    if not cert_path:
+        print("❌ Certificate not found! The container cannot see 'fastsign.p12'.")
+        return
+
+    try:
+        signer = signers.SimpleSigner.load_pkcs12(cert_path, passphrase=b'fastsign123')
+        
+        with open(pdf_path, 'r+b') as f:
+            w = IncrementalPdfFileWriter(f)
+            meta = signers.PdfSignatureMetadata(
+                field_name='FastSign_Digital_Seal',
+                location='FastSign Server',
+                reason='Tamper-Evident Security Seal (eIDAS compliant)',
+            )
+            signers.sign_pdf(w, meta, signer=signer, in_place=True)
+            
+        print("✅ Cryptographic seal applied successfully (in-place)!")
+    except Exception as e:
+        print(f"❌ Failed to apply digital seal: {e}")
 
 @router.post("/sign/{secure_token}")
 async def sign_document(
@@ -367,6 +400,11 @@ async def sign_document(
     page.draw_line(fitz.Point(50, 115), fitz.Point(545, 115), color=(0.8, 0.8, 0.8), width=1)
 
     unicode_font_file = get_unicode_font_path()
+    font_name_to_use = "hebo"
+
+    if unicode_font_file:
+        page.insert_font(fontname="UniversalFont", fontfile=unicode_font_file)
+        font_name_to_use = "UniversalFont"
 
     y = 150
     details = [
@@ -387,8 +425,7 @@ async def sign_document(
                 fitz.Point(170, y), 
                 str(val), 
                 fontsize=10, 
-                fontname="DejaVuSans", 
-                fontfile=unicode_font_file, 
+                fontname=font_name_to_use,
                 color=(0, 0, 0)
             )
         else:
@@ -421,7 +458,9 @@ async def sign_document(
     
     if os.path.exists(sig_img_path):
         os.remove(sig_img_path)
-
+        
+    await asyncio.to_thread(apply_digital_seal, signed_file_path)
+    
     document.status = "signed"
     document.signed_file_url = signed_file_path
     document.signer_email = signer_email
@@ -493,7 +532,7 @@ def view_signed_document(
     if not is_authorized:
         raise HTTPException(status_code=403, detail="Access Denied. You are not authorized to view this document.")
         
-    encoded_title = quote(f"Signed_{document.title}")
+    encoded_title = quote(f"Signed_{document.title}.pdf")
     return FileResponse(
         document.signed_file_url, 
         media_type="application/pdf", 
@@ -614,7 +653,9 @@ def get_user_templates(db: Session = Depends(get_db), current_user = Depends(get
     } for t in templates]
 
 @router.post("/templates/upload")
+@limiter.limit("100/hour")
 async def upload_template(
+    request: Request,
     file: UploadFile = File(...), 
     db: Session = Depends(get_db), 
     current_user = Depends(get_current_user)
@@ -714,7 +755,7 @@ def view_template(template_id: int, db: Session = Depends(get_db), current_user 
     if not template or not os.path.exists(template.file_path):
         raise HTTPException(status_code=404, detail="Template not found")
     
-    encoded_title = quote(template.title)
+    encoded_title = quote(f"{template.title}.pdf")
     return FileResponse(
         template.file_path, 
         media_type="application/pdf", 

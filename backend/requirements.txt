@@ -17,3 +17,5 @@ pillow
 httpx
 stripe
 disposable-email-domains
+pyhanko
+cryptography

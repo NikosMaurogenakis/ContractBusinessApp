@@ -934,7 +934,8 @@
                 }
 
             if (!response.ok) {
-                throw new Error("Error in server");
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.detail || "Error in server");
             }
 
             const data = await response.json();
@@ -968,9 +969,9 @@
 
         } catch (error) {
             console.error("Upload error:", error);
-                if (error.message !== "Limit_Reached") {
-                    showToast("There was a problem loading the data. Try refreshing the page.", "error");
-                }
+            if (error.message !== "Limit_Reached") {
+                showToast(error.message === "Error in server" ? "There was a problem loading the data. Try refreshing the page." : error.message, "error");
+            }
         } finally {
             generateBtn.textContent = originalText;
             generateBtn.disabled = false;
