@@ -257,6 +257,12 @@
                             magicToken = vData.magic_token;
                         }
                         await checkAccess(email);
+
+                    } else if (vRes.status === 429) {
+                        gateError.textContent = "Too many attempts. Please wait 1 minute and try again.";
+                        gateError.classList.remove('hidden');
+                        verifyBtn.textContent = originalText;
+                        verifyBtn.disabled = false;
                     } else {
                         gateError.textContent = "Access Denied: This email is not authorized to sign this document.";
                         gateError.classList.remove('hidden');

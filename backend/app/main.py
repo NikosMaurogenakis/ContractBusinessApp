@@ -275,6 +275,11 @@ async def register_user(request: Request, user: schemas.UserCreate, db: Session 
     db.commit()
     db.refresh(new_user)
 
+    client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
+    new_log = models.ActivityLog(user_id=new_user.id, action="REGISTER", details="Account created", ip_address=client_ip)
+    db.add(new_log)
+    db.commit()
+
     verification_token = create_access_token(
         data={"sub": new_user.email},
         expires_delta=timedelta(minutes=30)
@@ -311,6 +316,10 @@ def login(
         
     access_token = create_access_token(data={"sub": user.email})
 
+    client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
+    new_log = models.ActivityLog(user_id=user.id, action="LOGIN", details="User logged in", ip_address=client_ip)
+    db.add(new_log)
+    
     user.last_login = datetime.now(timezone.utc)
     db.commit()
 

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
-from app.models import Document, User, Template
+from app.models import Document, User, Template, ActivityLog
 from app.main import get_current_user, subscribers, notify_user, SECRET_KEY, ALGORITHM, limiter, get_db
 from urllib.parse import quote
 from pydantic import BaseModel, EmailStr
@@ -113,6 +113,10 @@ async def upload_document(
         )
         db.add(new_template)
         saved_as_template = True
+
+    client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
+    new_log = ActivityLog(user_id=current_user.id, action="UPLOAD", details=f"Uploaded file: {title}", ip_address=client_ip)
+    db.add(new_log)
 
     current_user.total_uploads = (current_user.total_uploads or 0) + 1
     db.commit()
@@ -255,6 +259,7 @@ def get_document_info(secure_token: str, db: Session = Depends(get_db)):
 
 @router.post("/set-signer/{secure_token}")
 async def set_signer_email(
+    request: Request,
     secure_token: str, 
     data: AssignSignerRequest, 
     db: Session = Depends(get_db),
@@ -267,7 +272,11 @@ async def set_signer_email(
     
     if not document:
         raise HTTPException(status_code=404, detail="Document not found.")
-        
+
+    client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
+    new_log = ActivityLog(user_id=current_user.id, action="SEND_EMAIL", details=f"Sent document '{document.title}' to {data.signer_email.lower().strip()}", ip_address=client_ip)
+    db.add(new_log)
+
     document.signer_email = data.signer_email.lower().strip()
     document.email_sent_at = datetime.now(timezone.utc)
     db.commit()
@@ -292,7 +301,8 @@ async def set_signer_email(
     return {"message": "Signer email saved successfully."}
 
 @router.post("/verify-access/{secure_token}")
-def verify_access(secure_token: str, data: VerifyAccessRequest, db: Session = Depends(get_db)):
+@limiter.limit("5/minute")
+def verify_access(request: Request, secure_token: str, data: VerifyAccessRequest, db: Session = Depends(get_db)):
     document = db.query(Document).filter(Document.secure_token == secure_token).first()
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -733,6 +743,7 @@ async def rename_template(
 
 @router.post("/templates/{template_id}/use")
 async def use_template(
+    request: Request,
     template_id: str, 
     data: UseTemplateRequest, 
     db: Session = Depends(get_db), 
@@ -760,7 +771,10 @@ async def use_template(
         signer_email=data.signer_email,
         owner_id=current_user.id
     )
-    db.add(new_doc)
+    client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
+    new_log = ActivityLog(user_id=current_user.id, action="USE_TEMPLATE", details=f"Generated document from template: {template.title}", ip_address=client_ip)
+    db.add(new_log)
+
     current_user.total_uploads = (current_user.total_uploads or 0) + 1
     db.commit()
     db.refresh(new_doc)

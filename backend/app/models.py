@@ -58,3 +58,17 @@ class Template(Base):
     owner_id = Column(String, ForeignKey("users.id"))
 
     owner = relationship("User", back_populates="templates")
+
+class ActivityLog(Base):
+    __tablename__ = "activity_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String, ForeignKey("users.id"))
+    
+    action = Column(String, nullable=False)  # π.χ. "LOGIN", "UPLOAD_DOCUMENT", "SEND_EMAIL"
+    details = Column(String, nullable=True)  # π.χ. "Uploaded contract.pdf" ή "Sent to client@email.com"
+    ip_address = Column(String, nullable=True) # Η IP του πελάτη
+    
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    user = relationship("User")
