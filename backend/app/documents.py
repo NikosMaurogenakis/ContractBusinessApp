@@ -65,14 +65,28 @@ async def upload_document(
             detail="You have reached the limit of 5 free documents. Please upgrade to Pro for unlimited access."
         )
     
-    if not file.filename.endswith(".pdf"):
+    if file.content_type != "application/pdf" and not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
+
+    file_bytes = await file.read()
+
+    if len(file_bytes) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File size exceeds the 5MB limit.")
+
+    if not file_bytes.startswith(b"%PDF-"):
+        raise HTTPException(status_code=400, detail="Security Alert: Invalid PDF signature (Magic bytes mismatch).")
+
+    try:
+        pdf_check = fitz.open(stream=file_bytes, filetype="pdf")
+        pdf_check.close()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Security Alert: Corrupted or disguised file detected.")
 
     filename = f"{uuid.uuid4()}_{file.filename}"
     file_path = os.path.join(UPLOAD_DIR, filename)
 
     with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+        buffer.write(file_bytes)
 
     title = os.path.splitext(file.filename)[0]
     secure_token = str(uuid.uuid4())
@@ -334,7 +348,7 @@ def find_project_file(filename: str) -> Optional[str]:
     return None
 
 def get_unicode_font_path():
-    return find_project_file("arial.ttf")
+    return find_project_file("arial.TTF")
 
 def apply_digital_seal(pdf_path: str):
     cert_path = find_project_file("fastsign.p12")
@@ -424,24 +438,23 @@ async def sign_document(
     ]
     
     for label, val in details:
-        page.insert_text(fitz.Point(50, y), label, fontsize=10, fontname="hebo", color=(0.3, 0.3, 0.3))
+        current_font = font_name_to_use if unicode_font_file else "hebo"
         
-        if unicode_font_file:
-            page.insert_text(
-                fitz.Point(170, y), 
-                str(val), 
-                fontsize=10, 
-                fontname=font_name_to_use,
-                color=(0, 0, 0)
-            )
-        else:
-            page.insert_text(
-                fitz.Point(170, y), 
-                str(val), 
-                fontsize=10, 
-                fontname="hebo", 
-                color=(0, 0, 0)
-            )
+        page.insert_text(
+            fitz.Point(50, y), 
+            label, 
+            fontsize=10, 
+            fontname=current_font, 
+            color=(0.3, 0.3, 0.3)
+        )
+        
+        page.insert_text(
+            fitz.Point(170, y), 
+            str(val), 
+            fontsize=10, 
+            fontname=current_font,
+            color=(0, 0, 0)
+        )
         y += 25
 
     page.draw_line(fitz.Point(50, y + 10), fitz.Point(545, y + 10), color=(0.8, 0.8, 0.8), width=1)
@@ -666,14 +679,28 @@ async def upload_template(
     db: Session = Depends(get_db), 
     current_user = Depends(get_current_user)
 ):
-    if not file.filename.endswith(".pdf"):
+    if file.content_type != "application/pdf" and not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
+
+    file_bytes = await file.read()
+
+    if len(file_bytes) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File size exceeds the 5MB limit.")
+
+    if not file_bytes.startswith(b"%PDF-"):
+        raise HTTPException(status_code=400, detail="Security Alert: Invalid PDF signature (Magic bytes mismatch).")
+
+    try:
+        pdf_check = fitz.open(stream=file_bytes, filetype="pdf")
+        pdf_check.close()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Security Alert: Corrupted or disguised file detected.")
     
     filename = f"{uuid.uuid4()}_{file.filename}"
     file_path = os.path.join(TEMPLATE_DIR, filename)
     
     with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+        buffer.write(file_bytes)
         
     title = os.path.splitext(file.filename)[0]
     
@@ -690,7 +717,7 @@ async def upload_template(
 
 @router.put("/templates/{template_id}/rename")
 async def rename_template(
-    template_id: int, 
+    template_id: str, 
     data: RenameDocumentRequest, 
     db: Session = Depends(get_db), 
     current_user = Depends(get_current_user)
@@ -706,7 +733,7 @@ async def rename_template(
 
 @router.post("/templates/{template_id}/use")
 async def use_template(
-    template_id: int, 
+    template_id: str, 
     data: UseTemplateRequest, 
     db: Session = Depends(get_db), 
     current_user = Depends(get_current_user)
@@ -763,7 +790,7 @@ async def delete_template(template_id: str, db: Session = Depends(get_db), curre
     return {"message": "Template deleted successfully"}
 
 @router.get("/templates/{template_id}/view")
-def view_template(template_id: int, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+def view_template(template_id: str, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
     template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
     if not template or not os.path.exists(template.file_path):
         raise HTTPException(status_code=404, detail="Template not found")
