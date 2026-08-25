@@ -36,7 +36,7 @@
             No complicated software. No PDF printing or scanning. Just a clean link your clients can sign on any device.
         </p>
         <a href="register.html" id="hero-cta-button" class="inline-block bg-black text-[#F5F2EB] px-8 py-4 rounded-xl text-lg font-semibold hover:bg-gray-800 transition shadow-xl hover:shadow-2xl hover:-translate-y-1 transform duration-200">
-            Start 7-Day Free Trial
+            Try 5 Documents for Free
         </a>
 
         <div id="logged-out-subtexts" class="mt-6 space-y-2">
@@ -373,5 +373,28 @@
     });
     </script>
 
+    <div id="cookie-notice" class="fixed bottom-0 left-0 w-full bg-black text-white px-6 py-4 flex flex-col sm:flex-row justify-between items-center z-50 transform translate-y-full transition-transform duration-500">
+        <p class="text-sm text-gray-300 mb-3 sm:mb-0">
+            We use strictly necessary cookies for security, authentication, and secure payments via Stripe. We do not use tracking or marketing cookies.
+        </p>
+        <button id="accept-cookies" class="whitespace-nowrap px-5 py-2 bg-white text-black text-sm font-bold rounded-xl hover:bg-gray-200 transition">
+            Got it
+        </button>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!localStorage.getItem('fastsign_cookies_accepted')) {
+                setTimeout(() => {
+                    document.getElementById('cookie-notice').classList.remove('translate-y-full');
+                }, 1000);
+            }
+
+            document.getElementById('accept-cookies').addEventListener('click', () => {
+                localStorage.setItem('fastsign_cookies_accepted', 'true');
+                document.getElementById('cookie-notice').classList.add('translate-y-full');
+            });
+        });
+    </script>
 </body>
 </html>

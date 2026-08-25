@@ -1,51 +1,44 @@
 from datetime import datetime, timedelta, timezone
-from fastapi import FastAPI, Depends, HTTPException, status, Request, APIRouter, Response
+from fastapi import FastAPI, Depends, HTTPException, status, Request, Response
 from fastapi.security import OAuth2PasswordBearer
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import RedirectResponse, JSONResponse
+from contextlib import asynccontextmanager
 from sqlalchemy.orm import Session
-from passlib.context import CryptContext
-from app import models, schemas
-from app.database import engine, SessionLocal
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
-from fastapi.responses import RedirectResponse, StreamingResponse, JSONResponse
+from app import models, schemas, documents
+from app.database import engine, get_db
+from app.functions import *
 from jose import jwt, JWTError, ExpiredSignatureError
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
-import asyncio, json, httpx, os, re, smtplib, jwt, stripe, math
-from pydantic import BaseModel
+import asyncio, httpx, os, re, smtplib, jwt, stripe
 from dotenv import load_dotenv
 from disposable_email_domains import blocklist
 
 load_dotenv()
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    models.Base.metadata.create_all(bind=engine)
+    
+    asyncio.create_task(check_for_reminders())
+    print("Background reminder task started!")
+    
+    yield
+
+    print("Shutting down FastSign...")
+
+
+app = FastAPI(title="FastSign API", lifespan=lifespan)
+
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 SUPER_ADMIN_EMAIL = os.getenv("SUPER_ADMIN_EMAIL")
 FRONTEND_URL = os.getenv("FRONTEND_URL")
+SECRET_KEY = os.getenv("SECRET_KEY")
+ALGORITHM = os.getenv("ALGORITHM")
 stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
-
-class SupportTicket(BaseModel):
-    email: str
-    doc_link: str = None
-    message: str
-
-class CheckoutRequest(BaseModel):
-    interval: str
-
-subscribers: dict[int, list[asyncio.Queue]] = {}
-
-async def notify_user(user_id: int, payload: dict):
-    for queue in subscribers.get(user_id, []):
-        await queue.put(payload)
-
-app = FastAPI(title="FastSign API")
-
 os.makedirs("uploads", exist_ok=True)
-
-limiter = Limiter(key_func=get_remote_address)
 
 app.add_middleware(
     CORSMiddleware,
@@ -54,6 +47,19 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Content-Security-Policy"] = "frame-ancestors 'self'"
+    
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    
+    return response
 
 async def custom_rate_limit_handler(request: Request, exc: RateLimitExceeded):
     return JSONResponse(
@@ -66,172 +72,14 @@ app.add_exception_handler(RateLimitExceeded, custom_rate_limit_handler)
 
 models.Base.metadata.create_all(bind=engine)
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
-SECRET_KEY = "fastsign_super_secret_key_123"
-ALGORITHM = "HS256"
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
-def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
-
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
-
-def create_access_token(data: dict, expires_delta: timedelta | None = None):
-    to_encode = data.copy()
-    
-    if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
-    else:
-        expire = datetime.now(timezone.utc) + timedelta(days=7)
-        
-    to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
-
-def send_real_email(receiver_email: str, verify_url: str):
-    sender_email = "maurogenakisnikos@gmail.com"
-    sender_password = "anbe irsa bagb nkum"
-    
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = "Activate your FastSign Account"
-    msg["From"] = f"FastSign <{sender_email}>"
-    msg["To"] = receiver_email
-    
-    html = f"""
-    <html>
-        <body style="font-family: Arial, sans-serif; text-align: center; padding: 40px; background-color: #f5f2eb;">
-            <div style="max-w-md; margin: auto; background: white; padding: 30px; border-radius: 16px; border: 1px solid #e8e4d9;">
-                <h1 style="color: #1a1a1a;">Welcome to FastSign.</h1>
-                <p style="color: #5c5952; margin-bottom: 30px;">Click the button below to securely activate your account.</p>
-                <a href="{verify_url}" style="display: inline-block; padding: 14px 28px; background-color: #000; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold;">Activate Account</a>
-            </div>
-        </body>
-    </html>
-    """
-    msg.attach(MIMEText(html, "html"))
-    
-    try:
-        server = smtplib.SMTP_SSL("smtp.gmail.com", 465)
-        server.login(sender_email, sender_password)
-        server.sendmail(sender_email, receiver_email, msg.as_string())
-        server.quit()
-    except Exception as e:
-        print(f"Failed to send email: {e}", flush=True)
-
-def send_reminder_email(receiver_email: str, doc_title: str, secure_token: str):
-    print(f"\n--- MOCK EMAIL (REMINDER) ---", flush=True)
-    print(f"To: {receiver_email}", flush=True)
-    print(f"Subject: Action Required: Please sign {doc_title}", flush=True)
-    print(f"Link: {FRONTEND_URL}/sign.html?token={secure_token}", flush=True)
-    print(f"-----------------------------\n", flush=True)
-
-def send_reminder_email_real(receiver_email: str, doc_title: str, secure_token: str):
-    sender_email = "maurogenakisnikos@gmail.com"
-    sender_password = "anbe irsa bagb nkum"
-    
-    sign_url = f"{FRONTEND_URL}/sign.html?token={secure_token}"
-    
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = f"Action Required: Please sign {doc_title}"
-    msg["From"] = f"FastSign Reminder <{sender_email}>"
-    msg["To"] = receiver_email
-    
-    html = f"""
-    <html>
-        <body style="font-family: Arial, sans-serif; text-align: center; padding: 40px; background-color: #f5f2eb;">
-            <div style="max-w-md; margin: auto; background: white; padding: 30px; border-radius: 16px; border: 1px solid #e8e4d9;">
-                <h1 style="color: #1a1a1a;">Signature Reminder</h1>
-                <p style="color: #5c5952; margin-bottom: 30px;">
-                    This is a gentle reminder that the document <b>"{doc_title}"</b> is still waiting for your signature.
-                </p>
-                <a href="{sign_url}" style="display: inline-block; padding: 14px 28px; background-color: #000; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold;">Review & Sign Now</a>
-            </div>
-        </body>
-    </html>
-    """
-    msg.attach(MIMEText(html, "html"))
-    
-    try:
-        server = smtplib.SMTP_SSL("smtp.gmail.com", 465)
-        server.login(sender_email, sender_password)
-        server.sendmail(sender_email, receiver_email, msg.as_string())
-        server.quit()
-        print(f"Reminder email sent to {receiver_email} for '{doc_title}'")
-    except Exception as e:
-        print(f"Failed to send reminder email: {e}")
-
-async def check_for_reminders():
-    while True:
-        try:
-            db = SessionLocal()
-            
-            one_min_ago = datetime.now(timezone.utc) - timedelta(minutes=1) # Θα γινει days=3
-            two_mins_ago = datetime.now(timezone.utc) - timedelta(minutes=2) # Θα γινει days=4
-            
-            pending_docs = db.query(models.Document).join(models.User).filter(
-                models.Document.status == "pending",
-                models.Document.signer_email.isnot(None),
-                models.Document.email_sent_at.isnot(None),
-                models.Document.reminder_sent == False,
-                models.Document.email_sent_at <= one_min_ago, # Θα γινει models.Document.email_sent_at <= three_days_ago,
-                models.Document.email_sent_at >= two_mins_ago, # Θα γινει models.Document.email_sent_at >= four_days_ago,
-                models.User.automated_reminders == True
-            ).all()
-
-            for doc in pending_docs:
-                send_reminder_email(doc.signer_email, doc.title, doc.secure_token)
-                doc.reminder_sent = True
-                db.commit()
-                
-                await notify_user(doc.owner_id, {"type": "updated"})
-                
-            db.close()
-        except Exception as e:
-            print(f"Error in background reminder task: {e}")
-            
-        await asyncio.sleep(10)
-
-async def check_for_reminders_real():
-    while True:
-        try:
-            db = SessionLocal()
-            three_days_ago = datetime.now(timezone.utc) - timedelta(days=3)
-            
-            pending_docs = db.query(models.Document).filter(
-                models.Document.status == "pending",
-                models.Document.signer_email.isnot(None),
-                models.Document.reminder_sent == False,
-                models.Document.created_at <= three_days_ago
-            ).all()
-
-            for doc in pending_docs:
-                send_reminder_email(doc.signer_email, doc.title, doc.secure_token)
-                doc.reminder_sent = True
-                db.commit()
-                
-            db.close()
-        except Exception as e:
-            print(f"Error in background reminder task: {e}")
-            
-        await asyncio.sleep(86400) 
-
+'''
 @app.on_event("startup")
 async def startup_event_real():
     asyncio.create_task(check_for_reminders())
     print("Background reminder task started!")
-
-@app.on_event("startup")
-async def startup_event():
-    asyncio.create_task(check_for_reminders())
-    print("Background reminder task started (Testing Mode: 1 min)!")
+'''
 
 @app.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
 @limiter.limit("3/hour")
@@ -348,29 +196,6 @@ def logout(response: Response):
     )
     return {"message": "Logged out successfully"}
 
-def get_current_user(request: Request, db: Session = Depends(get_db)):
-    token = request.cookies.get("fastsign_token")
-    
-    if not token:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        email: str = payload.get("sub")
-        if email is None:
-            raise HTTPException(status_code=401, detail="Invalid token")
-    except (JWTError, Exception):
-        raise HTTPException(status_code=401, detail="Could not validate credentials")
-        
-    user = db.query(models.User).filter(models.User.email == email).first()
-    if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
-        
-    if not user.is_verified:
-        raise HTTPException(status_code=403, detail="Email not verified")
-        
-    return user
-
 @app.get("/api/auth/me")
 def get_current_user_info(current_user: models.User = Depends(get_current_user)):
 
@@ -386,7 +211,6 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "automated_reminders": getattr(current_user, 'automated_reminders', True)
     }
 
-from app import documents
 app.include_router(documents.router)
 
 @app.put("/api/auth/name")
@@ -584,7 +408,10 @@ def delete_user_account(
         except Exception as e:
             print(f"Failed to delete Stripe customer for {current_user.email}: {e}")
 
+    db.query(models.ActivityLog).filter(models.ActivityLog.user_id == current_user.id).update({"user_id": None})
+
     db.query(models.Document).filter(models.Document.owner_id == current_user.id).delete()
+    db.query(models.Template).filter(models.Template.owner_id == current_user.id).delete()
     
     db.delete(current_user)
     db.commit()
@@ -593,7 +420,7 @@ def delete_user_account(
 
 @app.post("/api/support")
 @limiter.limit("3/hour")
-async def receive_support_ticket(request: Request,ticket: SupportTicket):
+async def receive_support_ticket(request: Request,ticket: schemas.SupportTicket):
     telegram_msg = (
         f"🚨 <b>Νέο Support Ticket | FastSign</b>\n\n"
         f"👤 <b>Από:</b> {ticket.email}\n"
@@ -684,7 +511,7 @@ async def update_settings(settings: schemas.SettingsUpdate, db: Session = Depend
     return {"message": "Settings updated"}
 
 @app.post("/api/stripe/create-checkout-session")
-def create_checkout_session(request: CheckoutRequest, current_user: models.User = Depends(get_current_user)):
+def create_checkout_session(request: schemas.CheckoutRequest, current_user: models.User = Depends(get_current_user)):
     try:
         if request.interval == "annual":
             price_id = os.getenv("STRIPE_PRICE_ANNUAL")

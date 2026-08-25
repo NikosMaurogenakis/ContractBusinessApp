@@ -3,28 +3,18 @@ from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
 from app.models import Document, User, Template, ActivityLog
-from app.main import get_current_user, subscribers, notify_user, SECRET_KEY, ALGORITHM, limiter, get_db
+from app.database import get_db
+from app.functions import *
+from app import schemas
 from urllib.parse import quote
-from pydantic import BaseModel, EmailStr
 from typing import Optional
 import pymupdf as fitz
 import asyncio, json, os, uuid, shutil, unicodedata
-from PIL import Image, ImageDraw
 from jose import jwt, JWTError
-from pyhanko.sign import signers
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from dotenv import load_dotenv
 
 load_dotenv()
-
-class AssignSignerRequest(BaseModel):
-    signer_email: EmailStr
-
-class VerifyAccessRequest(BaseModel):
-    email: EmailStr
-
-class UseTemplateRequest(BaseModel):
-    signer_email: Optional[EmailStr] = None
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
@@ -32,21 +22,12 @@ UPLOAD_DIR = "uploads"
 SIGNED_DIR = "signed_documents"
 TEMPLATE_DIR = "templates_storage"
 FRONTEND_URL = os.getenv("FRONTEND_URL")
+SECRET_KEY = os.getenv("SECRET_KEY")
+ALGORITHM = os.getenv("ALGORITHM")
 
 os.makedirs(TEMPLATE_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(SIGNED_DIR, exist_ok=True)
-
-def normalize_text(text: str) -> str:
-    if not text:
-        return ""
-    text = ''.join(c for c in unicodedata.normalize('NFD', text) if unicodedata.category(c) != 'Mn')
-    
-    text = text.lower()
-    
-    text = text.replace('ς', 'σ')
-    
-    return text
 
 @router.post("/upload")
 @limiter.limit("100/hour")
@@ -261,7 +242,7 @@ def get_document_info(secure_token: str, db: Session = Depends(get_db)):
 async def set_signer_email(
     request: Request,
     secure_token: str, 
-    data: AssignSignerRequest, 
+    data: schemas.AssignSignerRequest, 
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
 ):
@@ -302,7 +283,7 @@ async def set_signer_email(
 
 @router.post("/verify-access/{secure_token}")
 @limiter.limit("5/minute")
-def verify_access(request: Request, secure_token: str, data: VerifyAccessRequest, db: Session = Depends(get_db)):
+def verify_access(request: Request, secure_token: str, data: schemas.VerifyAccessRequest, db: Session = Depends(get_db)):
     document = db.query(Document).filter(Document.secure_token == secure_token).first()
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -321,72 +302,11 @@ def verify_access(request: Request, secure_token: str, data: VerifyAccessRequest
     else:
         raise HTTPException(status_code=403, detail="Unauthorized email address.")
 
-class SignDocumentRequest(BaseModel):
-    signature_data: list
-    signer_name: Optional[str] = None
-    signer_email: Optional[str] = None
-    signer_timestamp: Optional[str] = None
-
-def vectors_to_image(paths, width=600, height=200):
-    img = Image.new("RGBA", (width, height), (255, 255, 255, 0))
-    draw = ImageDraw.Draw(img)
-    
-    for path in paths:
-        if len(path) < 2:
-            continue
-        points = [(pt["x"] * width, pt["y"] * height) for pt in path]
-        draw.line(points, fill=(0, 0, 0, 255), width=4)
-        
-    img_path = "/tmp/temp_signature.png"
-    img.save(img_path, "PNG")
-    return img_path
-
-def find_project_file(filename: str) -> Optional[str]:
-    if os.path.exists(filename):
-        return filename
-    
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    path_in_current = os.path.join(current_dir, filename)
-    if os.path.exists(path_in_current):
-        return path_in_current
-        
-    parent_dir = os.path.dirname(current_dir)
-    path_in_parent = os.path.join(parent_dir, filename)
-    if os.path.exists(path_in_parent):
-        return path_in_parent
-        
-    return None
-
-def get_unicode_font_path():
-    return find_project_file("arial.TTF")
-
-def apply_digital_seal(pdf_path: str):
-    cert_path = find_project_file("fastsign.p12")
-    
-    if not cert_path:
-        print("❌ Certificate not found! The container cannot see 'fastsign.p12'.")
-        return
-
-    try:
-        signer = signers.SimpleSigner.load_pkcs12(cert_path, passphrase=b'fastsign123')
-        
-        with open(pdf_path, 'r+b') as f:
-            w = IncrementalPdfFileWriter(f)
-            meta = signers.PdfSignatureMetadata(
-                field_name='FastSign_Digital_Seal',
-                location='FastSign Server',
-                reason='Tamper-Evident Security Seal (eIDAS compliant)',
-            )
-            signers.sign_pdf(w, meta, signer=signer, in_place=True)
-            
-        print("✅ Cryptographic seal applied successfully (in-place)!")
-    except Exception as e:
-        print(f"❌ Failed to apply digital seal: {e}")
 
 @router.post("/sign/{secure_token}")
 async def sign_document(
     secure_token: str, 
-    data: SignDocumentRequest, 
+    data: schemas.SignDocumentRequest, 
     request: Request,
     db: Session = Depends(get_db)
 ):
@@ -478,6 +398,19 @@ async def sign_document(
         "This document was electronically signed via FastSign in compliance with eIDAS & global regulations.", 
         fontsize=8, fontname="hebo", color=(0.5, 0.5, 0.5)
     )
+
+    if not document.owner or document.owner.subscription_plan != "pro":
+        watermark_text = "GENERATED VIA FASTSIGN FREE TRIAL - NOT FOR COMMERCIAL OR LEGAL USE."
+        
+        for i in range(len(pdf_doc)):
+            p = pdf_doc[i]
+            p.insert_text(
+                fitz.Point(30, p.rect.height - 20),
+                watermark_text,
+                fontsize=10,
+                fontname="hebo",
+                color=(0.8, 0, 0)
+            )
 
     signed_filename = f"signed_{document.secure_token}.pdf"
 
@@ -624,13 +557,10 @@ def get_document_status(secure_token: str, request: Request, email: Optional[str
         "requires_verification": bool(document.signer_email) and not is_verified
     }
 
-class RenameDocumentRequest(BaseModel):
-    new_title: str
-
 @router.put("/{secure_token}/rename")
 async def rename_document(
     secure_token: str, 
-    data: RenameDocumentRequest, 
+    data: schemas.RenameDocumentRequest, 
     db: Session = Depends(get_db), 
     current_user = Depends(get_current_user)
 ):
@@ -728,7 +658,7 @@ async def upload_template(
 @router.put("/templates/{template_id}/rename")
 async def rename_template(
     template_id: str, 
-    data: RenameDocumentRequest, 
+    data: schemas.RenameDocumentRequest, 
     db: Session = Depends(get_db), 
     current_user = Depends(get_current_user)
 ):
@@ -745,7 +675,7 @@ async def rename_template(
 async def use_template(
     request: Request,
     template_id: str, 
-    data: UseTemplateRequest, 
+    data: schemas.UseTemplateRequest, 
     db: Session = Depends(get_db), 
     current_user = Depends(get_current_user)
 ):
