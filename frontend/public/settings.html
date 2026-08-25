@@ -326,7 +326,9 @@
             const statusDot = document.getElementById('plan-status-dot');
 
             if (userData.subscription_plan === 'pro') {
-                planNameEl.innerHTML = 'FastSign Unlimited';
+                planNameEl.innerHTML = 'FastSign Unlimited <span class="text-xs font-bold text-green-700 bg-green-100 px-2.5 py-0.5 rounded-full ml-2 uppercase tracking-wider">Active</span>';
+                statusDot.className = 'w-2.5 h-2.5 bg-green-500 rounded-full';
+                
                 manageBtn.classList.remove('hidden');
                 manageBtn.classList.add('flex');
                 upgradeCard.classList.add('hidden');
@@ -590,6 +592,36 @@
             } catch (e) {
                 showToast("Network error.", "error");
                 btn.textContent = "Upgrade to Unlimited";
+                btn.disabled = false;
+            }
+        });
+
+        document.getElementById('manage-billing-btn').addEventListener('click', async () => {
+            if (!checkTokenExp()) return;
+            const btn = document.getElementById('manage-billing-btn');
+            const originalHtml = btn.innerHTML;
+            
+            btn.innerHTML = `<span>Loading...</span>`;
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('http://localhost:8000/api/stripe/create-portal-session', {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    window.location.href = data.url;
+                } else {
+                    const err = await response.json().catch(() => ({}));
+                    showToast(err.detail || "Could not open billing portal.", "error");
+                    btn.innerHTML = originalHtml;
+                    btn.disabled = false;
+                }
+            } catch (e) {
+                showToast("Network error. Please try again.", "error");
+                btn.innerHTML = originalHtml;
                 btn.disabled = false;
             }
         });

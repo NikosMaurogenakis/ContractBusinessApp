@@ -52,8 +52,7 @@ app.add_middleware(
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     
-    response.headers["X-Frame-Options"] = "SAMEORIGIN"
-    response.headers["Content-Security-Policy"] = "frame-ancestors 'self'"
+    response.headers["Content-Security-Policy"] = f"frame-ancestors 'self' {FRONTEND_URL}"
     
     response.headers["X-Content-Type-Options"] = "nosniff"
     
@@ -519,7 +518,8 @@ def create_checkout_session(request: schemas.CheckoutRequest, current_user: mode
             price_id = os.getenv("STRIPE_PRICE_MONTHLY")
 
         checkout_kwargs = {
-            'payment_method_types': ['card'],
+            'billing_address_collection': 'required',
+            'tax_id_collection': {'enabled': True},
             'mode': 'subscription',
             'customer_email': current_user.email,
             'line_items': [{'price': price_id, 'quantity': 1}],
@@ -528,11 +528,21 @@ def create_checkout_session(request: schemas.CheckoutRequest, current_user: mode
             'client_reference_id': str(current_user.id)
         }
 
+        if current_user.stripe_customer_id:
+            checkout_kwargs['customer'] = current_user.stripe_customer_id
+            checkout_kwargs['customer_update'] = {'address': 'auto', 'name': 'auto'}
+        else:
+            checkout_kwargs['customer_email'] = current_user.email
+
         session = stripe.checkout.Session.create(**checkout_kwargs)
         
         return {"url": session.url}
 
+    except stripe.error.StripeError as e:
+        print(f"Stripe API Error: {e.user_message or str(e)}")
+        raise HTTPException(status_code=400, detail=e.user_message or str(e))
     except Exception as e:
+        print(f"Server Error: {str(e)}")
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/api/stripe/create-portal-session")
@@ -565,11 +575,12 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
         user_id = session.client_reference_id
         stripe_customer_id = session.customer
         
-        user = db.query(models.User).filter(models.User.id == int(user_id)).first()
-        if user:
-            user.stripe_customer_id = stripe_customer_id
-            user.subscription_plan = "pro"
-            db.commit()
-            print(f"The user {user.email} has been upgraded to PRO!")
+        if user_id:
+            user = db.query(models.User).filter(models.User.id == str(user_id)).first()
+            if user:
+                user.stripe_customer_id = stripe_customer_id
+                user.subscription_plan = "pro"
+                db.commit()
+                print(f"The user {user.email} has been upgraded to PRO!")
 
     return {"status": "success"}

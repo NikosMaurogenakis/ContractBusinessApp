@@ -58,8 +58,21 @@ async def upload_document(
         raise HTTPException(status_code=400, detail="Security Alert: Invalid PDF signature (Magic bytes mismatch).")
 
     try:
-        pdf_check = fitz.open(stream=file_bytes, filetype="pdf")
-        pdf_check.close()
+        pdf_doc = fitz.open(stream=file_bytes, filetype="pdf")
+        
+        if current_user.subscription_plan != "pro":
+            watermark_text = "GENERATED VIA FASTSIGN FREE TRIAL - NOT FOR COMMERCIAL OR LEGAL USE."
+            for page in pdf_doc:
+                page.insert_text(
+                    fitz.Point(30, page.rect.height - 20),
+                    watermark_text,
+                    fontsize=10,
+                    fontname="hebo",
+                    color=(0.8, 0, 0)
+                )
+        
+        final_file_bytes = pdf_doc.tobytes()
+        pdf_doc.close()
     except Exception:
         raise HTTPException(status_code=400, detail="Security Alert: Corrupted or disguised file detected.")
 
@@ -67,7 +80,7 @@ async def upload_document(
     file_path = os.path.join(UPLOAD_DIR, filename)
 
     with open(file_path, "wb") as buffer:
-        buffer.write(file_bytes)
+        buffer.write(final_file_bytes)
 
     title = os.path.splitext(file.filename)[0]
     secure_token = str(uuid.uuid4())
