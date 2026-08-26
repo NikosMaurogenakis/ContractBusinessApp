@@ -518,6 +518,7 @@ def create_checkout_session(request: schemas.CheckoutRequest, current_user: mode
             price_id = os.getenv("STRIPE_PRICE_MONTHLY")
 
         checkout_kwargs = {
+            'locale': 'en',
             'billing_address_collection': 'required',
             'tax_id_collection': {'enabled': True},
             'mode': 'subscription',
@@ -546,15 +547,26 @@ def create_checkout_session(request: schemas.CheckoutRequest, current_user: mode
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/api/stripe/create-portal-session")
-def create_portal_session(current_user: models.User = Depends(get_current_user)):
+def create_portal_session(current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     if not current_user.stripe_customer_id:
         raise HTTPException(status_code=400, detail="No active subscription was found.")
         
-    session = stripe.billing_portal.Session.create(
-        customer=current_user.stripe_customer_id,
-        return_url=f"{FRONTEND_URL}/settings.html"
-    )
-    return {"url": session.url}
+    try:
+        session = stripe.billing_portal.Session.create(
+            customer=current_user.stripe_customer_id,
+            return_url=f"{FRONTEND_URL}/settings.html",
+            locale='en'
+        )
+        return {"url": session.url}
+    except stripe.error.InvalidRequestError as e:
+        if "No such customer" in str(e):
+            current_user.stripe_customer_id = None
+            current_user.subscription_plan = "free"
+            db.commit()
+            raise HTTPException(status_code=400, detail="Billing profile not found. Your account has been reset to Free. Please refresh.")
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail="An error occurred with the billing portal.")
 
 @app.post("/api/stripe/webhook")
 async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
@@ -581,6 +593,16 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
                 user.stripe_customer_id = stripe_customer_id
                 user.subscription_plan = "pro"
                 db.commit()
-                print(f"The user {user.email} has been upgraded to PRO!")
+
+                if stripe_customer_id:
+                    try:
+                        stripe.Customer.modify(
+                            stripe_customer_id, 
+                            preferred_locales=["en-US"]
+                        )
+                    except Exception as e:
+                        print(f"Warning: Could not update customer locale: {e}")
+
+                print(f"The user {user.email} has been upgraded to PRO and set to English!")
 
     return {"status": "success"}
