@@ -237,6 +237,17 @@
             </div>
         </div>
 
+        <div id="downgrade-modal" class="fixed inset-0 z-[70] hidden flex items-center justify-center bg-black/40 backdrop-blur-sm transition-opacity">
+            <div class="bg-white rounded-3xl p-6 md:p-8 w-[90%] max-w-md shadow-2xl transform scale-100 transition-transform text-center">
+                <div class="w-16 h-16 rounded-full bg-yellow-50 text-yellow-500 flex items-center justify-center mx-auto mb-4">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                </div>
+                <h3 class="text-xl font-bold text-gray-900 mb-2">Subscription Ended</h3>
+                <p class="text-sm text-gray-500 mb-6">Your FastSign Unlimited plan has expired. Your account has been safely transitioned back to the Free plan.</p>
+                <button onclick="document.getElementById('downgrade-modal').classList.add('hidden')" class="w-full px-5 py-3 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition-colors">I Understand</button>
+            </div>
+        </div>
+
     </main>
 
     <script>
@@ -303,6 +314,16 @@
         }
 
         function updateUI(userData) {
+            if (userData.subscription_plan !== undefined) {
+                const previousPlan = localStorage.getItem('fastsign_current_plan');
+
+                if (previousPlan === 'pro' && userData.subscription_plan === 'free') {
+                    document.getElementById('downgrade-modal').classList.remove('hidden');
+                }
+
+                localStorage.setItem('fastsign_current_plan', userData.subscription_plan);
+            }
+
             document.getElementById('avatar-btn').textContent = getInitials(userData.full_name);
             document.getElementById('dropdown-name').textContent = userData.full_name;
             

@@ -510,7 +510,7 @@ async def update_settings(settings: schemas.SettingsUpdate, db: Session = Depend
     return {"message": "Settings updated"}
 
 @app.post("/api/stripe/create-checkout-session")
-def create_checkout_session(request: schemas.CheckoutRequest, current_user: models.User = Depends(get_current_user)):
+def create_checkout_session(request: schemas.CheckoutRequest, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     try:
         if request.interval == "annual":
             price_id = os.getenv("STRIPE_PRICE_ANNUAL")
@@ -522,7 +522,6 @@ def create_checkout_session(request: schemas.CheckoutRequest, current_user: mode
             'billing_address_collection': 'required',
             'tax_id_collection': {'enabled': True},
             'mode': 'subscription',
-            'customer_email': current_user.email,
             'line_items': [{'price': price_id, 'quantity': 1}],
             'success_url': f"{FRONTEND_URL}/dashboard.html?session_id={{CHECKOUT_SESSION_ID}}",
             'cancel_url': f"{FRONTEND_URL}/settings.html",
@@ -535,9 +534,21 @@ def create_checkout_session(request: schemas.CheckoutRequest, current_user: mode
         else:
             checkout_kwargs['customer_email'] = current_user.email
 
-        session = stripe.checkout.Session.create(**checkout_kwargs)
-        
-        return {"url": session.url}
+        try:
+            session = stripe.checkout.Session.create(**checkout_kwargs)
+            return {"url": session.url}
+        except stripe.error.InvalidRequestError as e:
+            if "No such customer" in str(e):
+                current_user.stripe_customer_id = None
+                db.commit()
+                
+                checkout_kwargs.pop('customer', None)
+                checkout_kwargs.pop('customer_update', None)
+                checkout_kwargs['customer_email'] = current_user.email
+                
+                session = stripe.checkout.Session.create(**checkout_kwargs)
+                return {"url": session.url}
+            raise e
 
     except stripe.error.StripeError as e:
         print(f"Stripe API Error: {e.user_message or str(e)}")
@@ -581,9 +592,9 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
     except stripe.error.SignatureVerificationError as e:
         raise HTTPException(status_code=400, detail="Invalid signature")
 
+    # 1. Όταν ΠΛΗΡΩΝΕΙ (Αναβάθμιση σε PRO)
     if event['type'] == 'checkout.session.completed':
         session = event['data']['object']
-        
         user_id = session.client_reference_id
         stripe_customer_id = session.customer
         
@@ -593,16 +604,28 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
                 user.stripe_customer_id = stripe_customer_id
                 user.subscription_plan = "pro"
                 db.commit()
-
+                
+                # Αυτόματο κλείδωμα στα Αγγλικά
                 if stripe_customer_id:
                     try:
-                        stripe.Customer.modify(
-                            stripe_customer_id, 
-                            preferred_locales=["en-US"]
-                        )
-                    except Exception as e:
-                        print(f"Warning: Could not update customer locale: {e}")
+                        stripe.Customer.modify(stripe_customer_id, preferred_locales=["en-US"])
+                    except Exception:
+                        pass
 
                 print(f"The user {user.email} has been upgraded to PRO and set to English!")
+
+    # 2. Όταν ΛΗΓΕΙ Η ΣΥΝΔΡΟΜΗ (Υποβιβασμός σε FREE)
+    elif event['type'] == 'customer.subscription.deleted':
+        subscription = event['data']['object']
+        stripe_customer_id = subscription.customer
+        
+        if stripe_customer_id:
+            user = db.query(models.User).filter(models.User.stripe_customer_id == stripe_customer_id).first()
+            if user:
+                user.subscription_plan = "free"
+                # Σημείωση: Δεν διαγράφουμε το stripe_customer_id από τη βάση, 
+                # για να μην χρειαστεί να ξαναβάλει κάρτα αν αποφασίσει να επιστρέψει στο μέλλον.
+                db.commit()
+                print(f"🔻 The user {user.email} subscription ended. Downgraded to FREE.")
 
     return {"status": "success"}
