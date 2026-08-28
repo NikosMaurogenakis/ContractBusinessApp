@@ -112,7 +112,12 @@ async def upload_document(
     new_log = ActivityLog(user_id=current_user.id, action="UPLOAD", details=f"Uploaded file: {title}", ip_address=client_ip)
     db.add(new_log)
 
-    current_user.total_uploads = (current_user.total_uploads or 0) + 1
+    if current_user.subscription_plan != "pro":
+        if (current_user.total_uploads or 0) >= 5:
+            raise HTTPException(status_code=403, detail="Limit reached. Please upgrade to Unlimited.")
+
+        current_user.total_uploads = (current_user.total_uploads or 0) + 1
+
     db.commit()
     db.refresh(new_doc)
 
@@ -718,7 +723,9 @@ async def use_template(
     new_log = ActivityLog(user_id=current_user.id, action="USE_TEMPLATE", details=f"Generated document from template: {template.title}", ip_address=client_ip)
     db.add(new_log)
 
-    current_user.total_uploads = (current_user.total_uploads or 0) + 1
+    if current_user.subscription_plan != "pro":
+        current_user.total_uploads = (current_user.total_uploads or 0) + 1
+        
     db.commit()
     db.refresh(new_doc)
     

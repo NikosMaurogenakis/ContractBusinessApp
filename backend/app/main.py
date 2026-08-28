@@ -198,6 +198,21 @@ def logout(response: Response):
 @app.get("/api/auth/me")
 def get_current_user_info(current_user: models.User = Depends(get_current_user)):
 
+    cancel_at = None
+    if current_user.subscription_plan == "pro" and current_user.stripe_customer_id:
+        try:
+            subscriptions = stripe.Subscription.list(
+                customer=current_user.stripe_customer_id, 
+                status="active", 
+                limit=1
+            )
+            if subscriptions.data:
+                sub = subscriptions.data[0]
+                if sub.cancel_at_period_end:
+                    cancel_at = sub.current_period_end
+        except Exception:
+            pass
+
     return {
         "id": current_user.id,
         "full_name": current_user.full_name,
@@ -205,6 +220,7 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "is_verified": current_user.is_verified,
         "is_admin": current_user.email == SUPER_ADMIN_EMAIL,
         "subscription_plan": current_user.subscription_plan,
+        "cancel_at": cancel_at,
         "documents_count": current_user.total_uploads or 0,
         "email_notifications": current_user.email_notifications,
         "automated_reminders": getattr(current_user, 'automated_reminders', True)
