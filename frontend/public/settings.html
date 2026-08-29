@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="scroll-smooth">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -160,7 +160,7 @@
                 </div>
             </div>
 
-            <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm">
+            <div id="subscription" class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm">
                 <h2 class="text-xl font-bold text-gray-900 mb-1">Subscription & Billing</h2>
                 <p class="text-sm text-gray-500 mb-6">Manage your plan and payment methods.</p>
                 
@@ -333,12 +333,15 @@
             }
 
             if (userData.subscription_plan !== undefined) {
-                const previousPlan = localStorage.getItem('fastsign_current_plan');
+                
+                const storageKey = 'fastsign_plan_' + userData.email;
+                const previousPlan = localStorage.getItem(storageKey);
 
                 if (previousPlan === 'pro' && userData.subscription_plan === 'free') {
                     document.getElementById('downgrade-modal').classList.remove('hidden');
                 }
-                localStorage.setItem('fastsign_current_plan', userData.subscription_plan);
+                
+                localStorage.setItem(storageKey, userData.subscription_plan);
 
                 const planNameEl = document.getElementById('plan-name-display');
                 const manageBtn = document.getElementById('manage-billing-btn');
@@ -346,16 +349,21 @@
                 const statusDot = document.getElementById('plan-status-dot');
 
                 if (userData.subscription_plan === 'pro') {
+
+                    const cycleText = userData.billing_cycle === 'year' ? 
+                        '<span class="text-sm text-gray-500 font-normal ml-1">(Annual)</span>' : 
+                        '<span class="text-sm text-gray-500 font-normal ml-1">(Monthly)</span>';
+
                     if (userData.cancel_at) {
                         const endDate = new Date(userData.cancel_at * 1000);
                         const today = new Date();
                         const diffTime = Math.abs(endDate - today);
                         const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
                         
-                        planNameEl.innerHTML = `FastSign Unlimited <span class="text-xs font-bold text-yellow-800 bg-yellow-100 border border-yellow-200 px-2.5 py-0.5 rounded-full ml-2 uppercase tracking-wider shadow-sm">Ends in ${diffDays} days</span>`;
+                        planNameEl.innerHTML = `FastSign Unlimited ${cycleText} <span class="text-xs font-bold text-yellow-800 bg-yellow-100 border border-yellow-200 px-2.5 py-0.5 rounded-full ml-2 uppercase tracking-wider shadow-sm">Ends in ${diffDays} days</span>`;
                         statusDot.className = 'w-2.5 h-2.5 bg-yellow-400 rounded-full animate-pulse';
                     } else {
-                        planNameEl.innerHTML = 'FastSign Unlimited <span class="text-xs font-bold text-green-700 bg-green-100 border border-green-200 px-2.5 py-0.5 rounded-full ml-2 uppercase tracking-wider shadow-sm">Active</span>';
+                        planNameEl.innerHTML = `FastSign Unlimited ${cycleText} <span class="text-xs font-bold text-green-700 bg-green-100 border border-green-200 px-2.5 py-0.5 rounded-full ml-2 uppercase tracking-wider shadow-sm">Active</span>`;
                         statusDot.className = 'w-2.5 h-2.5 bg-green-500 rounded-full';
                     }
                     manageBtn.classList.remove('hidden');
@@ -420,6 +428,15 @@
                 if (response.ok) {
                     const data = await response.json();
                     updateUI(data);
+
+                    if (window.location.hash === '#subscription') {
+                        requestAnimationFrame(() => {
+                            const subCard = document.getElementById('subscription');
+                            if (subCard) {
+                                subCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            }
+                        });
+                    }
                     
                     if (data.is_admin) {
                         const adminContainer = document.getElementById('admin-menu-container');

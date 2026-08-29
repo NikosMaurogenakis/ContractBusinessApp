@@ -197,21 +197,24 @@ def logout(response: Response):
 
 @app.get("/api/auth/me")
 def get_current_user_info(current_user: models.User = Depends(get_current_user)):
-
+    
     cancel_at = None
     if current_user.subscription_plan == "pro" and current_user.stripe_customer_id:
         try:
             subscriptions = stripe.Subscription.list(
                 customer=current_user.stripe_customer_id, 
-                status="active", 
-                limit=1
+                status="all"
             )
-            if subscriptions.data:
-                sub = subscriptions.data[0]
-                if sub.cancel_at_period_end:
-                    cancel_at = sub.current_period_end
-        except Exception:
-            pass
+            
+            for sub in subscriptions.data:
+                if sub.status in ["active", "trialing"]:
+                    if sub.cancel_at_period_end or sub.cancel_at:
+                        cancel_at = sub.cancel_at or sub.current_period_end
+                        
+                    print(f"DEBUG STRIPE: Sub Status = {sub.status}, Canceled = {bool(cancel_at)}")
+                    break
+        except Exception as e:
+            print(f"Stripe Fetch Error: {e}")
 
     return {
         "id": current_user.id,
@@ -220,6 +223,7 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "is_verified": current_user.is_verified,
         "is_admin": current_user.email == SUPER_ADMIN_EMAIL,
         "subscription_plan": current_user.subscription_plan,
+        "billing_cycle": current_user.billing_cycle,
         "cancel_at": cancel_at,
         "documents_count": current_user.total_uploads or 0,
         "email_notifications": current_user.email_notifications,
@@ -425,6 +429,18 @@ def delete_user_account(
 
     db.query(models.ActivityLog).filter(models.ActivityLog.user_id == current_user.id).update({"user_id": None})
 
+    user_docs = db.query(models.Document).filter(models.Document.owner_id == current_user.id).all()
+    for doc in user_docs:
+        if doc.file_url and os.path.exists(doc.file_url):
+            os.remove(doc.file_url)
+        if doc.signed_file_url and os.path.exists(doc.signed_file_url):
+            os.remove(doc.signed_file_url)
+
+    user_templates = db.query(models.Template).filter(models.Template.owner_id == current_user.id).all()
+    for tpl in user_templates:
+        if tpl.file_path and os.path.exists(tpl.file_path):
+            os.remove(tpl.file_path)
+
     db.query(models.Document).filter(models.Document.owner_id == current_user.id).delete()
     db.query(models.Template).filter(models.Template.owner_id == current_user.id).delete()
     
@@ -539,7 +555,7 @@ def create_checkout_session(request: schemas.CheckoutRequest, current_user: mode
             'tax_id_collection': {'enabled': True},
             'mode': 'subscription',
             'line_items': [{'price': price_id, 'quantity': 1}],
-            'success_url': f"{FRONTEND_URL}/dashboard.html?session_id={{CHECKOUT_SESSION_ID}}",
+            'success_url': f"{FRONTEND_URL}/thanks.html?session_id={{CHECKOUT_SESSION_ID}}",
             'cancel_url': f"{FRONTEND_URL}/settings.html",
             'client_reference_id': str(current_user.id)
         }
@@ -608,7 +624,6 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
     except stripe.error.SignatureVerificationError as e:
         raise HTTPException(status_code=400, detail="Invalid signature")
 
-    # 1. Όταν ΠΛΗΡΩΝΕΙ (Αναβάθμιση σε PRO)
     if event['type'] == 'checkout.session.completed':
         session = event['data']['object']
         user_id = session.client_reference_id
@@ -621,7 +636,6 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
                 user.subscription_plan = "pro"
                 db.commit()
                 
-                # Αυτόματο κλείδωμα στα Αγγλικά
                 if stripe_customer_id:
                     try:
                         stripe.Customer.modify(stripe_customer_id, preferred_locales=["en-US"])
@@ -630,7 +644,24 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
 
                 print(f"The user {user.email} has been upgraded to PRO and set to English!")
 
-    # 2. Όταν ΛΗΓΕΙ Η ΣΥΝΔΡΟΜΗ (Υποβιβασμός σε FREE)
+    elif event['type'] == 'customer.subscription.updated':
+        subscription = event['data']['object']
+        stripe_customer_id = subscription.customer
+        
+        if stripe_customer_id:
+            user = db.query(models.User).filter(models.User.stripe_customer_id == stripe_customer_id).first()
+            if user:
+                interval = subscription['items']['data'][0]['plan']['interval']
+                user.billing_cycle = interval
+
+                if subscription['status'] in ['active', 'trialing']:
+                    user.subscription_plan = 'pro'
+                elif subscription['status'] in ['past_due', 'unpaid', 'canceled']:
+                    user.subscription_plan = 'free'
+                
+                db.commit()
+                print(f"Webhook Updated: User {user.email} plan set to {user.subscription_plan} (Status: {subscription['status']})")
+
     elif event['type'] == 'customer.subscription.deleted':
         subscription = event['data']['object']
         stripe_customer_id = subscription.customer
@@ -639,9 +670,7 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
             user = db.query(models.User).filter(models.User.stripe_customer_id == stripe_customer_id).first()
             if user:
                 user.subscription_plan = "free"
-                # Σημείωση: Δεν διαγράφουμε το stripe_customer_id από τη βάση, 
-                # για να μην χρειαστεί να ξαναβάλει κάρτα αν αποφασίσει να επιστρέψει στο μέλλον.
                 db.commit()
-                print(f"🔻 The user {user.email} subscription ended. Downgraded to FREE.")
+                print(f"The user {user.email} subscription ended. Downgraded to FREE.")
 
     return {"status": "success"}

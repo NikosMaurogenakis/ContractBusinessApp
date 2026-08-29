@@ -38,6 +38,16 @@
         </div>
     </header>
 
+    <div id="limit-banner" class="hidden bg-red-50 border-b border-red-100">
+        <div class="max-w-5xl mx-auto px-6 py-3 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
+            <div class="flex items-center justify-center sm:justify-start gap-2 text-red-800 text-sm font-bold">
+                <svg class="w-5 h-5 text-red-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                You have used up all 5 free uploads. Upgrade to Unlimited to continue sending new agreements.
+            </div>
+            <a href="settings.html#subscription" class="px-4 py-1.5 bg-red-600 text-white text-xs font-bold rounded-lg hover:bg-red-700 transition shadow-sm whitespace-nowrap">Upgrade Now</a>
+        </div>
+    </div>
+
     <main class="flex-grow max-w-5xl mx-auto px-6 py-12 w-full">
         
         <div class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -210,6 +220,26 @@
         </div>
     </div>
 
+    <div id="upgrade-modal" class="fixed inset-0 z-[70] hidden flex items-center justify-center bg-black/40 backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-3xl p-8 w-[90%] max-w-sm shadow-2xl transform scale-100 transition-transform text-center relative overflow-hidden">
+            <div class="w-16 h-16 bg-[#F5F2EB] rounded-full flex items-center justify-center mx-auto mb-5">
+                <svg class="w-8 h-8 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+            </div>
+            <h3 class="text-2xl font-extrabold text-[#1A1A1A] mb-2 tracking-tight">Upload Limit Reached</h3>
+            <p class="text-sm text-[#5C5952] mb-8 leading-relaxed">
+                You have used all 5 of your free document uploads. Upgrade to <b>FastSign Unlimited</b> to continue sending agreements without limits.
+            </p>
+            <div class="flex flex-col gap-3">
+                <button onclick="window.location.href='settings.html#subscription'" class="w-full px-5 py-3.5 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition-colors shadow-lg hover:-translate-y-0.5 transform duration-200">
+                    Upgrade to Unlimited
+                </button>
+                <button onclick="closeUpgradeModal()" class="w-full px-5 py-3 text-sm font-bold text-gray-500 hover:text-black transition-colors">
+                    Maybe later
+                </button>
+            </div>
+        </div>
+    </div>
+
     <div id="preview-modal" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none opacity-0 transition-opacity duration-300">
 
         <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" onclick="closePreviewModal()"></div>
@@ -286,6 +316,14 @@
             }).catch(err => console.error('Αποτυχία: ', err));
         };
 
+        window.openUpgradeModal = function() {
+            document.getElementById('upgrade-modal').classList.remove('hidden');
+        };
+
+        window.closeUpgradeModal = function() {
+            document.getElementById('upgrade-modal').classList.add('hidden');
+        };
+
         function getInitials(fullName) {
             if (!fullName) return 'U';
             
@@ -311,7 +349,11 @@
         function updateUI(userData) {
             document.getElementById('avatar-btn').textContent = getInitials(userData.full_name);
             document.getElementById('dropdown-name').textContent = userData.full_name;
-            if (userData.email) document.getElementById('dropdown-email').textContent = userData.email;
+           if (userData.email) document.getElementById('dropdown-email').textContent = userData.email;
+
+            if (userData.subscription_plan !== 'pro' && (userData.documents_count || 0) >= 5) {
+                document.getElementById('limit-banner').classList.remove('hidden');
+            }
         }
 
         async function verifyUser() {
@@ -378,15 +420,6 @@
         let currentTemplateToRename = null;
         let currentTokenToDelete = null;
         let currentTemplateToDelete = null;
-
-        /*function refreshCurrentList() {
-            if (typeof fetchRecentDocuments === 'function') {
-                fetchRecentDocuments();
-            } else if (typeof fetchDocuments === 'function') {
-                fetchDocuments();
-            }
-        }
-        */
 
         function renameDocument(token, currentTitle) {
             if (!checkTokenExp()) return;

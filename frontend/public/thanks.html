@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Subscription Successful | FastSign.</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="icon" type="image/png" href="favicon/img.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>body { font-family: 'Inter', sans-serif; }</style>
+</head>
+<body class="bg-[#F5F2EB] text-gray-900 antialiased min-h-screen flex items-center justify-center px-6">
+
+    <div class="max-w-md w-full bg-white rounded-3xl border border-gray-200 p-8 shadow-sm text-center">
+        <div class="w-16 h-16 rounded-full bg-green-100 text-green-600 flex items-center justify-center mx-auto mb-5 shadow-sm">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+        </div>
+
+        <h1 class="text-2xl font-extrabold text-[#1A1A1A] tracking-tight mb-2">Thank you for subscribing!</h1>
+        <p class="text-sm text-gray-500 mb-8">Your FastSign Unlimited plan is now active. A receipt and invoice have been sent to your email address.</p>
+
+        <a href="dashboard.html" class="block w-full py-3.5 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition shadow-lg">
+            Go to Dashboard
+        </a>
+    </div>
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const sessionId = urlParams.get('session_id');
+
+        if (!sessionId || sessionStorage.getItem('success_page_shown')) {
+            window.location.replace('dashboard.html');
+        } else {
+            sessionStorage.setItem('success_page_shown', 'true');
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
+
+        window.addEventListener('popstate', function () {
+            window.location.replace('dashboard.html');
+        });
+    </script>
+</body>
+</html>
