@@ -674,6 +674,15 @@
                         await redirectToExpiredLogin(response);
                         return;
                     }
+
+                    if (response.status === 429) {
+                        sendEmailBtn.innerHTML = btnOriginalText;
+                        sendEmailBtn.disabled = false;
+                        sendEmailBtn.classList.remove('opacity-80', 'cursor-not-allowed');
+                        errorMsg.textContent = "Daily email limit reached (300/day). Please try again tomorrow.";
+                        errorMsg.classList.remove('hidden');
+                        return;
+                    }
                     
                     if (!response.ok) throw new Error("Failed to send");
 
