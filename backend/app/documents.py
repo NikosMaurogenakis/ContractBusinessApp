@@ -257,7 +257,7 @@ def get_document_info(secure_token: str, db: Session = Depends(get_db)):
     }
 
 @router.post("/set-signer/{secure_token}")
-@limiter.limit("300/day")
+@limiter.limit("500/day")
 async def set_signer_email(
     request: Request,
     secure_token: str, 

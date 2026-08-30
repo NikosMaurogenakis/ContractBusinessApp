@@ -588,7 +588,7 @@
                 uploadSendEmailBtn.innerHTML = btnOriginalText;
                 uploadSendEmailBtn.disabled = false;
                 uploadSendEmailBtn.classList.remove('opacity-80', 'cursor-not-allowed');
-                errorMsg.textContent = "Daily email limit reached (300/day). Please try again tomorrow.";
+                errorMsg.textContent = "Security limit triggered (500/day) to prevent account abuse. Please try again tomorrow or contact support.";
                 errorMsg.classList.remove('hidden');
                 return;
             }
