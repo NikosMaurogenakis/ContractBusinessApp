@@ -3,4 +3,6 @@
 *.pfx
 *.pem
 *.key
+frontend/node_modules/
+frontend/public/output.css
 fastsign.p12

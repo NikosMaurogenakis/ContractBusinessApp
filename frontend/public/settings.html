@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Account Settings | FastSign.</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="output.css" rel="stylesheet">
     <link rel="icon" type="image/png" href="favicon/img.png">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
@@ -301,6 +301,19 @@
             }, 3000);
         }
 
+        async function redirectToExpiredLogin(response) {
+            let reason = 'inactive';
+            try {
+                const data = await response.json();
+                if (data && data.detail === 'session_max_age_exceeded') {
+                    reason = 'max_age';
+                }
+            } catch (e) {}
+            localStorage.removeItem('fastsign_logged_in');
+            localStorage.removeItem('fastsign_user_name');
+            window.location.replace('login.html?expired=' + reason);
+        }
+
         function getInitials(fullName) {
             if (!fullName) return 'U';
             const cleanName = fullName.replace(/[^a-zA-Zα-ωΑ-ΩάέήίόύώΆΈΉΊΌΎΏ\s]/g, '').trim();
@@ -452,9 +465,7 @@
 
                     localStorage.setItem('fastsign_user_name', data.full_name);
                 } else {
-                    localStorage.removeItem('fastsign_logged_in');
-                    localStorage.removeItem('fastsign_user_name');
-                    window.location.href = 'login.html?expired=true';
+                    await redirectToExpiredLogin(response);
                 }
             } catch (e) { 
                 console.error(e); 
@@ -473,7 +484,7 @@
                 });
 
                 if (response.status === 401) {
-                    window.location.replace('login.html?expired=true');
+                    await redirectToExpiredLogin(response);
                     return;
                 }
                 
@@ -509,8 +520,7 @@
                 });
 
                 if (response.status === 401) {
-                    localStorage.removeItem('fastsign_logged_in');
-                    window.location.replace('login.html?expired=true');
+                    await redirectToExpiredLogin(response);
                     return;
                 }
 
@@ -548,8 +558,7 @@
                 });
 
                 if (response.status === 401) {
-                    localStorage.removeItem('fastsign_logged_in');
-                    window.location.replace('login.html?expired=true');
+                    await redirectToExpiredLogin(response);
                     return;
                 }
                 
@@ -714,8 +723,7 @@
                 });
 
                 if (response.status === 401) {
-                    localStorage.removeItem('fastsign_logged_in');
-                    window.location.replace('login.html?expired=true');
+                    await redirectToExpiredLogin(response);
                     return;
                 }
 
@@ -758,8 +766,7 @@
                 });
 
                 if (response.status === 401) {
-                    localStorage.removeItem('fastsign_logged_in');
-                    window.location.replace('login.html?expired=true');
+                    await redirectToExpiredLogin(response);
                     return;
                 }
 

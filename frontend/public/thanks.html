@@ -3,26 +3,59 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Subscription Successful | FastSign.</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <title>Thank You | FastSign.</title>
+    <link href="output.css" rel="stylesheet">
     <link rel="icon" type="image/png" href="favicon/img.png">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <style>body { font-family: 'Inter', sans-serif; }</style>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        
+        /* Επαναλαμβανόμενο Jump κάθε 3 δευτερόλεπτα (100% GPU-accelerated / μηδενικό βάρος) */
+        .icon-bounce {
+            animation: repeatingJump 3s infinite ease-in-out;
+            will-change: transform;
+        }
+
+        @keyframes repeatingJump {
+            0% { transform: translateY(0) scale(1); }
+            10% { transform: translateY(-16px) scale(1.12); }
+            18% { transform: translateY(4px) scale(0.95); }
+            24% { transform: translateY(-4px) scale(1.02); }
+            28%, 100% { transform: translateY(0) scale(1); } /* Παύση μέχρι τα 3s */
+        }
+    </style>
 </head>
-<body class="bg-[#F5F2EB] text-gray-900 antialiased min-h-screen flex items-center justify-center px-6">
+<body class="bg-[#F5F2EB] text-gray-900 antialiased min-h-screen flex flex-col">
 
-    <div class="max-w-md w-full bg-white rounded-3xl border border-gray-200 p-8 shadow-sm text-center">
-        <div class="w-16 h-16 rounded-full bg-green-100 text-green-600 flex items-center justify-center mx-auto mb-5 shadow-sm">
-            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+    <!-- Header της εφαρμογής -->
+    <header class="bg-white border-b border-[#E8E4D9]">
+        <div class="max-w-3xl mx-auto px-6 py-4 flex justify-center">
+            <div class="font-extrabold text-xl tracking-tight text-[#1A1A1A]">FastSign<span class="text-blue-600">.</div>
         </div>
+    </header>
 
-        <h1 class="text-2xl font-extrabold text-[#1A1A1A] tracking-tight mb-2">Thank you for subscribing!</h1>
-        <p class="text-sm text-gray-500 mb-8">Your FastSign Unlimited plan is now active. A receipt and invoice have been sent to your email address.</p>
+    <!-- Κεντρικό περιεχόμενο -->
+    <main class="flex-grow flex items-center justify-center px-6 py-12">
+        <div class="max-w-md w-full bg-white rounded-3xl border border-gray-200 p-10 shadow-sm text-center">
+            
+            <!-- Το Animated Success Checkmark -->
+            <div class="icon-bounce relative z-10 w-20 h-20 bg-green-50 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6 border border-green-200 shadow-sm">
+                <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
+                </svg>
+            </div>
 
-        <a href="dashboard.html" class="block w-full py-3.5 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition shadow-lg">
-            Go to Dashboard
-        </a>
-    </div>
+            <h1 class="text-2xl font-extrabold text-[#1A1A1A] tracking-tight mb-3">Thank you for subscribing!</h1>
+            <p class="text-sm text-gray-500 mb-8 leading-relaxed">
+                Your subscription was successful. Your receipt has been securely sent to your email address.
+            </p>
+
+            <a href="dashboard.html" class="inline-flex items-center justify-center w-full py-3.5 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition shadow-lg hover:-translate-y-0.5 transform duration-200">
+                Go to Dashboard
+                <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 7l5 5m0 0l-5 5m5-5H6"></path></svg>
+            </a>
+        </div>
+    </main>
 
     <script>
         const urlParams = new URLSearchParams(window.location.search);

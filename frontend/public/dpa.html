@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Data Processing Agreement (DPA) | FastSign.</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="output.css" rel="stylesheet">
     <link rel="icon" type="image/png" href="favicon/img.png">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
@@ -216,9 +216,11 @@
                     
                     localStorage.setItem('fastsign_user_name', user.full_name);
                 } else {
+                    const errData = await response.json().catch(() => ({}));
+                    const reason = errData.detail === "session_max_age_exceeded" ? "max_age" : "inactive";
                     localStorage.removeItem('fastsign_logged_in');
                     localStorage.removeItem('fastsign_user_name');
-                    window.location.replace(window.location.pathname + '?expired=true');
+                    window.location.replace(window.location.pathname + '?expired=' + reason);
                 }
             } catch (error) {
                 console.error("Auth check failed:", error);
@@ -228,9 +230,14 @@
         document.addEventListener('DOMContentLoaded', () => {
             const urlParams = new URLSearchParams(window.location.search);
             
-            if (urlParams.get('expired') === 'true') {
+            const expiredReason = urlParams.get('expired');
+            if (expiredReason) {
                 window.history.replaceState({}, document.title, window.location.pathname);
-                showToast("For your security, your session has expired after 7 days. Please log in again.");
+                if (expiredReason === 'max_age') {
+                    showToast("For your security, you've been logged out after 60 days. Please log in again.");
+                } else {
+                    showToast("For your security, you've been logged out due to inactivity. Please log in again.");
+                }
             }
             
             checkAuthAndModifyUI();

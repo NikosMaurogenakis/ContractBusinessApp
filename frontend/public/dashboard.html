@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard | FastSign.</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="output.css" rel="stylesheet">
     <link rel="icon" type="image/png" href="favicon/img.png">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
@@ -402,6 +402,19 @@
         });
     };
 
+    async function redirectToExpiredLogin(response) {
+        let reason = 'inactive';
+        try {
+            const data = await response.json();
+            if (data && data.detail === 'session_max_age_exceeded') {
+                reason = 'max_age';
+            }
+        } catch (e) {}
+        localStorage.removeItem('fastsign_logged_in');
+        localStorage.removeItem('fastsign_user_name');
+        window.location.replace('login.html?expired=' + reason);
+    }
+
     function getInitials(fullName) {
         if (!fullName) return 'U';
 
@@ -487,9 +500,7 @@
                 
                 localStorage.setItem('fastsign_user_name', userData.full_name);
             } else {
-                localStorage.removeItem('fastsign_logged_in');
-                localStorage.removeItem('fastsign_user_name');
-                window.location.href = 'login.html?expired=true';
+                await redirectToExpiredLogin(response);
             }
         } catch (error) {
             console.error("Network error:", error);
@@ -569,8 +580,7 @@
             });
 
             if (response.status === 401) {
-                localStorage.removeItem('fastsign_logged_in');
-                window.location.replace('login.html?expired=true');
+                await redirectToExpiredLogin(response);
                 return;
             }
             
@@ -805,16 +815,44 @@
     };
 
     dropzone.addEventListener('click', function(e) {
-        if (!checkTokenExp()) return;
+
+        if (!checkTokenExp()) {
+            e.preventDefault();
+            return;
+        }
+
         if (userPlan !== 'pro' && userDocCount >= 5) {
             e.preventDefault();
             openUpgradeModal();
+            return;
         }
+
+        fetch('http://localhost:8000/api/auth/me', {
+            method: 'GET',
+            credentials: 'include'
+        }).then(res => {
+            if (res.status === 401) {
+                redirectToExpiredLogin(res);
+            }
+        }).catch(() => {});
     });
 
-    function handleFile(file) {
+    async function handleFile(file) {
         if (!checkTokenExp()) return;
         if (!file) return;
+
+        try {
+            const res = await fetch('http://localhost:8000/api/auth/me', { 
+                method: 'GET', 
+                credentials: 'include' 
+            });
+            
+            if (res.status === 401) {
+                await redirectToExpiredLogin(res);
+                return;
+            }
+        } catch (e) {
+        }
 
         if (file.size > 5 * 1024 * 1024) {
             showToast("The file is too large! Maximum limit 5MB.", "error");
@@ -920,6 +958,11 @@
                 credentials: 'include',
                 body: formData
             });
+
+            if (response.status === 401) {
+                await redirectToExpiredLogin(response);
+                return;
+            }
 
             if (response.status === 429) {
                 showToast("Hourly limit reached (100 documents/hour) for security. Please wait a few minutes before uploading again.", "error");
@@ -1077,9 +1120,7 @@
             });
 
             if (response.status === 401) {
-                localStorage.removeItem('fastsign_logged_in');
-                localStorage.removeItem('fastsign_user_name');
-                window.location.href = 'login.html?expired=true';
+                await redirectToExpiredLogin(response);
                 return;
             }
 
@@ -1172,8 +1213,7 @@
                 });
 
                 if (res.status === 401) {
-                    localStorage.removeItem('fastsign_logged_in');
-                    window.location.replace('login.html?expired=true');
+                    await redirectToExpiredLogin(res);
                     return;
                 }
 
@@ -1230,8 +1270,7 @@
                 });
 
                 if (res.status === 401) {
-                    localStorage.removeItem('fastsign_logged_in');
-                    window.location.replace('login.html?expired=true');
+                    await redirectToExpiredLogin(res);
                     return;
                 }
 
@@ -1300,6 +1339,7 @@
 let currentTab = 'agreements';
 
 function switchTab(tab) {
+    if (!checkTokenExp()) return;
     currentTab = tab;
     const agreementsTab = document.getElementById('tab-agreements');
     const templatesTab = document.getElementById('tab-templates');
@@ -1334,6 +1374,12 @@ async function loadTemplates() {
 
     try {
         const response = await fetch('http://localhost:8000/documents/templates/all', { credentials: 'include' });
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+            return;
+        }
+
         if (!response.ok) return;
         const templates = await response.json();
 
@@ -1411,6 +1457,12 @@ async function uploadNewTemplate(event) {
             credentials: 'include',
             body: formData
         });
+
+        if (res.status === 401) {
+            await redirectToExpiredLogin(res);
+            return;
+        }
+
         if (res.ok) {
             showToast("Template saved successfully!", "success");
             loadTemplates();
@@ -1562,42 +1614,6 @@ function deleteTemplate(id) {
     currentTemplateToDelete = id;
     currentTokenToDelete = null;
     document.getElementById('delete-modal').classList.remove('hidden');
-}
-
-async function uploadFile(file) {
-    if (!file.name.endsWith('.pdf')) {
-        showToast("Only PDF files are allowed.", "error");
-        return;
-    }
-    
-    const formData = new FormData();
-    formData.append('file', file);
-    
-    const templateCheckbox = document.getElementById('save-as-template-checkbox');
-    if (templateCheckbox && templateCheckbox.checked) {
-        formData.append('is_template', 'true');
-    }
-
-    try {
-        const response = await fetch('http://localhost:8000/documents/upload', {
-            method: 'POST',
-            credentials: 'include',
-            body: formData
-        });
-
-        if (response.ok) {
-            const data = await response.json();
-            showToast("Document uploaded successfully!", "success");
-            
-            if (templateCheckbox) templateCheckbox.checked = false;
-            
-            openShareModal(data.secure_token, data.title);
-        } else {
-            showToast("Failed to upload document.", "error");
-        }
-    } catch (err) {
-        console.error(err);
-    }
 }
     </script>
 </body>

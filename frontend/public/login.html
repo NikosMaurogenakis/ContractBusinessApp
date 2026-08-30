@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Log in | FastSign.</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="output.css" rel="stylesheet">
     <link rel="icon" type="image/png" href="favicon/img.png">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
@@ -83,8 +83,13 @@
                 `;
                 form.parentElement.insertBefore(successBox, form);
             }
-            else if (urlParams.get('expired') === 'true') {
+            else if (urlParams.get('expired')) {
                 window.history.replaceState({}, document.title, window.location.pathname);
+
+                const expiredReason = urlParams.get('expired');
+                const expiredMessage = expiredReason === 'max_age'
+                    ? "For your security, you've been logged out after 60 days. Please log in again to continue."
+                    : "For your security, you've been logged out due to inactivity. Please log in again to continue.";
 
                 const expiredBox = document.createElement('div');
                 expiredBox.className = "bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-start mb-5";
@@ -92,7 +97,7 @@
                     <svg class="w-5 h-5 text-blue-500 mr-2 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
                         <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path>
                     </svg>
-                    <p class="text-sm font-medium text-blue-700">For your security, your session has expired after 7 days. Please log in again to continue.</p>
+                    <p class="text-sm font-medium text-blue-700">${expiredMessage}</p>
                 `;
                 form.parentElement.insertBefore(expiredBox, form);
             }

@@ -1,4 +1,4 @@
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
 from app import models
@@ -21,6 +21,7 @@ load_dotenv()
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM")
 FRONTEND_URL = os.getenv("FRONTEND_URL")
+SESSION_ABSOLUTE_CAP_DAYS = 60
 subscribers: dict[int, list[asyncio.Queue]] = {}
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 limiter = Limiter(key_func=get_remote_address)
@@ -104,15 +105,16 @@ def hash_password(password: str) -> str:
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
-def create_access_token(data: dict, expires_delta: timedelta | None = None):
+def create_access_token(data: dict, expires_delta: timedelta | None = None, issued_at: datetime | None = None):
     to_encode = data.copy()
     
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
     else:
-        expire = datetime.now(timezone.utc) + timedelta(days=7)
-        
-    to_encode.update({"exp": expire})
+        expire = datetime.now(timezone.utc) + timedelta(minutes=1) # Να γινει days=7
+
+    iat = issued_at or datetime.now(timezone.utc)
+    to_encode.update({"exp": expire, "iat": iat})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 def send_real_email(receiver_email: str, verify_url: str):
@@ -236,7 +238,7 @@ async def check_for_reminders_real():
             
         await asyncio.sleep(86400)
 
-def get_current_user(request: Request, db: Session = Depends(get_db)):
+def get_current_user(request: Request, response: Response, db: Session = Depends(get_db)):
     token = request.cookies.get("fastsign_token")
     
     if not token:
@@ -256,5 +258,21 @@ def get_current_user(request: Request, db: Session = Depends(get_db)):
         
     if not user.is_verified:
         raise HTTPException(status_code=403, detail="Email not verified")
-        
+
+    iat_raw = payload.get("iat")
+    original_iat = datetime.fromtimestamp(iat_raw, tz=timezone.utc) if iat_raw else datetime.now(timezone.utc)
+
+    if datetime.now(timezone.utc) - original_iat > timedelta(minutes=2): # days=SESSION_ABSOLUTE_CAP_DAYS
+        raise HTTPException(status_code=401, detail="session_max_age_exceeded")
+
+    new_token = create_access_token(data={"sub": user.email}, issued_at=original_iat)
+    response.set_cookie(
+        key="fastsign_token",
+        value=new_token,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+        max_age=7 * 24 * 60 * 60
+    )
+
     return user
