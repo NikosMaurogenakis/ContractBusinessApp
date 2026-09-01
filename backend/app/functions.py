@@ -111,7 +111,7 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None, issu
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
     else:
-        expire = datetime.now(timezone.utc) + timedelta(minutes=1) # Να γινει days=7
+        expire = datetime.now(timezone.utc) + timedelta(days=7)
 
     iat = issued_at or datetime.now(timezone.utc)
     to_encode.update({"exp": expire, "iat": iat})
@@ -238,6 +238,44 @@ async def check_for_reminders_real():
             
         await asyncio.sleep(86400)
 
+async def cleanup_deleted_documents():
+    while True:
+        try:
+            db = SessionLocal()
+            
+            seven_days_ago = datetime.now(timezone.utc) - timedelta(days=7)
+            
+            expired_docs = db.query(models.Document).filter(
+                models.Document.is_deleted == True,
+                models.Document.deleted_at <= seven_days_ago
+            ).all()
+
+            for doc in expired_docs:
+                if doc.file_url and os.path.exists(doc.file_url):
+                    try:
+                        os.remove(doc.file_url)
+                    except Exception as e:
+                        print(f"Failed to remove file {doc.file_url}: {e}")
+                
+                if doc.signed_file_url and os.path.exists(doc.signed_file_url):
+                    try:
+                        os.remove(doc.signed_file_url)
+                    except Exception as e:
+                        print(f"Failed to remove signed file {doc.signed_file_url}: {e}")
+                
+                db.delete(doc)
+            
+            if expired_docs:
+                db.commit()
+                print(f"Cleanup Task: Permanently deleted {len(expired_docs)} documents.")
+                
+            db.close()
+            
+        except Exception as e:
+            print(f"Error in background cleanup task: {e}")
+            
+        await asyncio.sleep(86400)
+
 def get_current_user(request: Request, response: Response, db: Session = Depends(get_db)):
     token = request.cookies.get("fastsign_token")
     
@@ -249,6 +287,11 @@ def get_current_user(request: Request, response: Response, db: Session = Depends
         email: str = payload.get("sub")
         if email is None:
             raise HTTPException(status_code=401, detail="Invalid token")
+        if payload.get("type") != "session":
+            # Prevents email-verification or password-reset tokens (which
+            # carry the same signature/secret) from being used to
+            # authenticate as if they were a real login session.
+            raise HTTPException(status_code=401, detail="Invalid token type")
     except (JWTError, Exception):
         raise HTTPException(status_code=401, detail="Could not validate credentials")
         
@@ -262,10 +305,14 @@ def get_current_user(request: Request, response: Response, db: Session = Depends
     iat_raw = payload.get("iat")
     original_iat = datetime.fromtimestamp(iat_raw, tz=timezone.utc) if iat_raw else datetime.now(timezone.utc)
 
-    if datetime.now(timezone.utc) - original_iat > timedelta(minutes=2): # days=SESSION_ABSOLUTE_CAP_DAYS
+    if datetime.now(timezone.utc) - original_iat > timedelta(days=SESSION_ABSOLUTE_CAP_DAYS):
         raise HTTPException(status_code=401, detail="session_max_age_exceeded")
 
-    new_token = create_access_token(data={"sub": user.email}, issued_at=original_iat)
+    new_token = create_access_token(
+        data={"sub": user.email, "type": "session"},
+        expires_delta=timedelta(days=7),
+        issued_at=original_iat
+    )
     response.set_cookie(
         key="fastsign_token",
         value=new_token,

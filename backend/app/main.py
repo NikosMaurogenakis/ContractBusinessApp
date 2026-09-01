@@ -22,6 +22,7 @@ async def lifespan(app: FastAPI):
     models.Base.metadata.create_all(bind=engine)
     
     asyncio.create_task(check_for_reminders())
+    asyncio.create_task(cleanup_deleted_documents())
     print("Background reminder task started!")
     
     yield
@@ -35,6 +36,7 @@ TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 SUPER_ADMIN_EMAIL = os.getenv("SUPER_ADMIN_EMAIL")
 FRONTEND_URL = os.getenv("FRONTEND_URL")
+BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM")
 stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
@@ -72,13 +74,6 @@ app.add_exception_handler(RateLimitExceeded, custom_rate_limit_handler)
 models.Base.metadata.create_all(bind=engine)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
-
-'''
-@app.on_event("startup")
-async def startup_event_real():
-    asyncio.create_task(check_for_reminders())
-    print("Background reminder task started!")
-'''
 
 @app.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
 @limiter.limit("3/hour")
@@ -128,11 +123,11 @@ async def register_user(request: Request, user: schemas.UserCreate, db: Session 
     db.commit()
 
     verification_token = create_access_token(
-        data={"sub": new_user.email},
+        data={"sub": new_user.email, "type": "verify_email"},
         expires_delta=timedelta(minutes=30)
     )
 
-    verify_url = f"http://localhost:8000/api/auth/verify?token={verification_token}"
+    verify_url = f"{BACKEND_URL}/api/auth/verify?token={verification_token}"
 
     print(f"\n--- MOCK EMAIL (REGISTER) ---", flush=True)
     print(f"To: {new_user.email}", flush=True)
@@ -161,7 +156,10 @@ def login(
     if not user.is_verified:
         raise HTTPException(status_code=403, detail="Please verify your email to log in. Check your inbox.")
         
-    access_token = create_access_token(data={"sub": user.email})
+    access_token = create_access_token(
+        data={"sub": user.email, "type": "session"},
+        expires_delta=timedelta(days=7)
+    )
 
     client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
     new_log = models.ActivityLog(user_id=user.id, action="LOGIN", details="User logged in", ip_address=client_ip)
@@ -178,10 +176,15 @@ def login(
         samesite="strict",
         max_age=7 * 24 * 60 * 60 
     )
-    
+
+    # NOTE: the access_token is no longer echoed in the JSON body.
+    # Auth is carried exclusively by the httponly cookie now, so it can't
+    # be read by JS (protects against token theft via XSS). If your
+    # frontend was reading `access_token` from this response and putting
+    # it in an Authorization header, it needs to be updated to rely on
+    # the cookie instead (make sure fetch/axios calls send credentials).
     return {
-        "access_token": access_token,
-        "token_type": "bearer",
+        "message": "Login successful",
         "full_name": user.full_name
     }
 
@@ -245,23 +248,18 @@ def update_profile(
 
 @app.get("/api/auth/verify")
 def verify_email(token: str, db: Session = Depends(get_db)):
-    FRONTEND_URL = "http://localhost:8080"
-    
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
-        
+        token_type: str = payload.get("type")
+
+        if token_type != "verify_email":
+            return RedirectResponse(url=f"{FRONTEND_URL}/email_error.html")
+
     except Exception:
-        try:
-            payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"verify_signature": False, "verify_exp": False})
-            email = payload.get("sub")
-            if email:
-                user = db.query(models.User).filter(models.User.email == email).first()
-                if user and user.is_verified:
-                    return RedirectResponse(url=f"{FRONTEND_URL}/login.html?already_verified=true")
-        except Exception:
-            pass
-            
+        # Signature/expiry check failed. We no longer decode the token
+        # without verifying it, since an unsigned/forged token could be
+        # used to probe whether an arbitrary email is already verified.
         return RedirectResponse(url=f"{FRONTEND_URL}/email_error.html")
     
     if email is None:
@@ -280,11 +278,17 @@ def verify_email(token: str, db: Session = Depends(get_db)):
     return RedirectResponse(url=f"{FRONTEND_URL}/email_success.html")
 
 @app.get("/api/auth/check-status")
-def check_status(email: str, db: Session = Depends(get_db)):
+@limiter.limit("20/minute")
+def check_status(request: Request, email: str, db: Session = Depends(get_db)):
+    # SECURITY: this endpoint used to mint and return a live access_token
+    # for any email that happened to be verified, with no password check
+    # at all -- anyone who knew a user's email could log in as them.
+    # It now only ever reports a boolean. The frontend should redirect
+    # the user to the normal /login flow once verified=true; it must not
+    # expect an access_token from this response anymore.
     user = db.query(models.User).filter(models.User.email == email).first()
     if user and user.is_verified:
-        token = create_access_token(data={"sub": user.email})
-        return {"verified": True, "access_token": token}
+        return {"verified": True}
     
     return {"verified": False}
 
@@ -302,12 +306,13 @@ def forgot_password(request: Request, body: schemas.ForgotPasswordRequest, db: S
     reset_token = create_access_token(
         data={
             "sub": user.email,
-            "version": user.reset_token_version
+            "version": user.reset_token_version,
+            "type": "password_reset"
         },
         expires_delta=timedelta(minutes=15)
     )
     
-    reset_url = f"http://localhost:8000/api/auth/reset-password/verify?token={reset_token}"
+    reset_url = f"{BACKEND_URL}/api/auth/reset-password/verify?token={reset_token}"
     
     print(f"\n--- MOCK EMAIL ---", flush=True)
     print(f"To: {user.email}", flush=True)
@@ -351,8 +356,9 @@ def reset_password(request: schemas.ResetPasswordRequest, db: Session = Depends(
         payload = jwt.decode(request.token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
         token_version: int = payload.get("version")
+        token_type: str = payload.get("type")
         
-        if email is None:
+        if email is None or token_type != "password_reset":
             raise HTTPException(status_code=400, detail="Invalid token.")
             
     except (JWTError, Exception):
@@ -373,13 +379,12 @@ def reset_password(request: schemas.ResetPasswordRequest, db: Session = Depends(
 
 @app.get("/api/auth/reset-password/verify")
 def verify_reset_link(token: str, db: Session = Depends(get_db)):
-    FRONTEND_URL = "http://localhost:8080"
-    
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
         token_version: int = payload.get("version")
-        if email is None:
+        token_type: str = payload.get("type")
+        if email is None or token_type != "password_reset":
             return RedirectResponse(url=f"{FRONTEND_URL}/forgot_password.html?expired=true")
 
         user = db.query(models.User).filter(models.User.email == email).first()
@@ -402,10 +407,10 @@ def resend_verification(request: Request, body: schemas.ResendVerificationReques
     
     if user and not user.is_verified:
         verification_token = create_access_token(
-            data={"sub": user.email},
+            data={"sub": user.email, "type": "verify_email"},
             expires_delta=timedelta(minutes=30)
         )
-        verify_url = f"http://localhost:8000/api/auth/verify?token={verification_token}"
+        verify_url = f"{BACKEND_URL}/api/auth/verify?token={verification_token}"
         
         print(f"\n--- MOCK EMAIL (RESEND VERIFICATION) ---", flush=True)
         print(f"To: {user.email}", flush=True)

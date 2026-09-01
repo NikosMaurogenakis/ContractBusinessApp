@@ -138,7 +138,7 @@ def get_recent_documents(
 ):
     recent_docs = (
         db.query(Document)
-        .filter(Document.owner_id == current_user.id)
+        .filter(Document.owner_id == current_user.id, Document.is_deleted == False)
         .order_by(Document.created_at.desc())
         .limit(4)
         .all()
@@ -180,7 +180,8 @@ async def stream_documents(request: Request, db: Session = Depends(get_db)):
 def get_all_documents(skip: int = 0, limit: int = 6, search: str = "", current_user = Depends(get_current_user), db: Session = Depends(get_db)):
     
     all_docs = db.query(Document).filter(
-        Document.owner_id == current_user.id
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
     ).order_by(Document.created_at.desc()).all()
 
     if search:
@@ -609,17 +610,13 @@ async def delete_document(
     
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
-
-    if document.file_url and os.path.exists(document.file_url):
-        os.remove(document.file_url)
         
-    if document.signed_file_url and os.path.exists(document.signed_file_url):
-        os.remove(document.signed_file_url)
-        
-    db.delete(document)
+    document.is_deleted = True
+    document.deleted_at = datetime.now(timezone.utc)
     db.commit()
+
     await notify_user(current_user.id, {"type": "updated"})
-    return {"message": "Document deleted successfully"}
+    return {"message": "Document moved to trash (will be permanently deleted in 7 days)"}
 
 @router.get("/templates/all")
 def get_user_templates(db: Session = Depends(get_db), current_user = Depends(get_current_user)):
