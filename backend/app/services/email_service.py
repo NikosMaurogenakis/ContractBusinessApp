@@ -1,0 +1,77 @@
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+
+from app.core.config import settings
+
+sender_email = settings.SUPER_ADMIN_EMAIL
+sender_password = settings.SUPER_SENDER_PASSWORD
+
+
+def send_real_email(receiver_email: str, verify_url: str):
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = "Activate your FastSign Account"
+    msg["From"] = f"FastSign <{sender_email}>"
+    msg["To"] = receiver_email
+
+    html = f"""
+    <html>
+        <body style="font-family: Arial, sans-serif; text-align: center; padding: 40px; background-color: #f5f2eb;">
+            <div style="max-w-md; margin: auto; background: white; padding: 30px; border-radius: 16px; border: 1px solid #e8e4d9;">
+                <h1 style="color: #1a1a1a;">Welcome to FastSign.</h1>
+                <p style="color: #5c5952; margin-bottom: 30px;">Click the button below to securely activate your account.</p>
+                <a href="{verify_url}" style="display: inline-block; padding: 14px 28px; background-color: #000; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold;">Activate Account</a>
+            </div>
+        </body>
+    </html>
+    """
+    msg.attach(MIMEText(html, "html"))
+
+    try:
+        server = smtplib.SMTP_SSL("smtp.gmail.com", 465)
+        server.login(sender_email, sender_password)
+        server.sendmail(sender_email, receiver_email, msg.as_string())
+        server.quit()
+    except Exception as e:
+        print(f"Failed to send email: {e}", flush=True)
+
+
+def send_reminder_email(receiver_email: str, doc_title: str, secure_token: str):
+    print(f"\n--- MOCK EMAIL (REMINDER) ---", flush=True)
+    print(f"To: {receiver_email}", flush=True)
+    print(f"Subject: Action Required: Please sign {doc_title}", flush=True)
+    print(f"Link: {settings.FRONTEND_URL}/sign.html?token={secure_token}", flush=True)
+    print(f"-----------------------------\n", flush=True)
+
+
+def send_reminder_email_real(receiver_email: str, doc_title: str, secure_token: str):
+    sign_url = f"{settings.FRONTEND_URL}/sign.html?token={secure_token}"
+
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = f"Action Required: Please sign {doc_title}"
+    msg["From"] = f"FastSign Reminder <{sender_email}>"
+    msg["To"] = receiver_email
+
+    html = f"""
+    <html>
+        <body style="font-family: Arial, sans-serif; text-align: center; padding: 40px; background-color: #f5f2eb;">
+            <div style="max-w-md; margin: auto; background: white; padding: 30px; border-radius: 16px; border: 1px solid #e8e4d9;">
+                <h1 style="color: #1a1a1a;">Signature Reminder</h1>
+                <p style="color: #5c5952; margin-bottom: 30px;">
+                    This is a gentle reminder that the document <b>"{doc_title}"</b> is still waiting for your signature.
+                </p>
+                <a href="{sign_url}" style="display: inline-block; padding: 14px 28px; background-color: #000; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold;">Review & Sign Now</a>
+            </div>
+        </body>
+    </html>
+    """
+    msg.attach(MIMEText(html, "html"))
+
+    try:
+        server = smtplib.SMTP_SSL("smtp.gmail.com", 465)
+        server.login(sender_email, sender_password)
+        server.sendmail(sender_email, receiver_email, msg.as_string())
+        server.quit()
+        print(f"Reminder email sent to {receiver_email} for '{doc_title}'")
+    except Exception as e:
+        print(f"Failed to send reminder email: {e}")

@@ -1,0 +1,1143 @@
+function checkTokenExp() {
+    const loggedIn = localStorage.getItem('fastsign_logged_in');
+    if (loggedIn !== 'true') {
+        localStorage.removeItem('fastsign_logged_in');
+        localStorage.removeItem('fastsign_user_name');
+        window.location.replace('login.html?expired=true');
+        return false;
+    }
+    return true;
+}
+
+let userPlan;
+let userDocCount = 0;
+
+if (!localStorage.getItem('fastsign_logged_in')) {
+    window.location.replace('login.html');
+    throw new Error("No token found. Stopping script execution.");
+}
+
+window.addEventListener('storage', function (event) {
+    if (event.key === 'fastsign_logged_in' && !event.newValue) {
+        window.location.replace('login.html');
+    }
+});
+
+window.addEventListener('pageshow', function (event) {
+    if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
+        if (!localStorage.getItem('fastsign_logged_in')) {
+            window.location.replace('login.html');
+            return;
+        }
+        location.reload();
+        loadRecentAgreements();
+    }
+});
+
+window.copyToClipboard = function (text, btnElement) {
+    if (!checkTokenExp()) return;
+    navigator.clipboard.writeText(text).then(() => {
+        const originalHtml = btnElement.innerHTML;
+
+        btnElement.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Copied!`;
+        btnElement.classList.remove("bg-black", "hover:bg-gray-800");
+        btnElement.classList.add("bg-green-600", "hover:bg-green-700");
+
+        setTimeout(() => {
+            btnElement.innerHTML = originalHtml;
+            btnElement.classList.remove("bg-green-600", "hover:bg-green-700");
+            btnElement.classList.add("bg-black", "hover:bg-gray-800");
+        }, 2000);
+    }).catch(err => {
+        console.error('Failed to copy text: ', err);
+    });
+};
+
+function updateDashboardUI(userData) {
+    const user = typeof userData === 'string' ? { full_name: userData, email: '' } : userData;
+
+    document.getElementById('welcome-message').textContent = `Welcome, ${user.full_name}`;
+
+    const initials = getInitials(user.full_name);
+    document.getElementById('avatar-btn').textContent = initials;
+
+    document.getElementById('dropdown-name').textContent = user.full_name;
+    if (user.email) {
+        document.getElementById('dropdown-email').textContent = user.email;
+    }
+}
+
+async function loadUserData() {
+    const cachedName = localStorage.getItem('fastsign_user_name');
+    if (cachedName) {
+        updateDashboardUI(cachedName);
+    }
+
+    const userData = await requireAuth();
+    if (!userData) return;
+
+    userPlan = userData.subscription_plan;
+    userDocCount = userData.documents_count || 0;
+
+    if (userPlan !== 'pro' && userDocCount >= 5) {
+        document.getElementById('file-upload').disabled = true;
+        document.getElementById('limit-banner').classList.remove('hidden');
+    }
+
+    updateDashboardUI(userData);
+
+    if (userData.is_admin) {
+        const adminContainer = document.getElementById('admin-menu-container');
+
+        if (adminContainer) {
+            adminContainer.innerHTML = `
+                <div class="border-t border-[#E8E4D9]"></div>
+                <div class="py-1">
+                    <a href="admin.html" class="block px-4 py-2 text-sm font-bold text-blue-600 hover:bg-blue-50 transition">Admin Panel</a>
+                </div>
+            `;
+        }
+    }
+}
+
+const uploadShareModal = document.getElementById('upload-share-modal');
+const uploadShareModalContent = document.getElementById('upload-share-modal-content');
+const closeUploadModalBtn = document.getElementById('close-upload-modal-btn');
+const uploadSendEmailBtn = document.getElementById('upload-send-email-btn');
+
+function openUploadShareModal(secureToken) {
+    if (!checkTokenExp()) return;
+    currentDocumentUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
+    document.getElementById('upload-client-email-input').value = "";
+    document.getElementById('upload-email-error-msg').classList.add('hidden');
+    document.getElementById('upload-email-success-msg').classList.add('hidden');
+
+    uploadShareModal.classList.remove('pointer-events-none', 'opacity-0');
+    uploadShareModalContent.classList.remove('scale-95');
+    uploadShareModalContent.classList.add('scale-100');
+}
+
+function closeUploadShareModal() {
+    if (!checkTokenExp()) return;
+    uploadShareModal.classList.add('pointer-events-none', 'opacity-0');
+    uploadShareModalContent.classList.remove('scale-100');
+    uploadShareModalContent.classList.add('scale-95');
+}
+
+closeUploadModalBtn.addEventListener('click', closeUploadShareModal);
+
+uploadSendEmailBtn.addEventListener('click', async function () {
+    if (!checkTokenExp()) return;
+    const emailInput = document.getElementById('upload-client-email-input').value.trim();
+    const errorMsg = document.getElementById('upload-email-error-msg');
+    const successMsg = document.getElementById('upload-email-success-msg');
+    const btnOriginalText = uploadSendEmailBtn.innerHTML;
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const nonAsciiRegex = /[^\x00-\x7F]/;
+
+    if (nonAsciiRegex.test(emailInput)) {
+        errorMsg.textContent = "The email address must contain only standard English characters.";
+        errorMsg.classList.remove('hidden');
+        successMsg.classList.add('hidden');
+        return;
+    }
+
+    if (!emailRegex.test(emailInput)) {
+        errorMsg.textContent = "Please enter a valid email address (e.g., name@company.com).";
+        errorMsg.classList.remove('hidden');
+        successMsg.classList.add('hidden');
+        return;
+    } else {
+        errorMsg.classList.add('hidden');
+    }
+
+    const secureToken = currentDocumentUrl.split('token=')[1];
+
+    try {
+        uploadSendEmailBtn.innerHTML = "Sending...";
+        uploadSendEmailBtn.disabled = true;
+        uploadSendEmailBtn.classList.add('opacity-80', 'cursor-not-allowed');
+
+        const response = await apiFetch(`/documents/set-signer/${secureToken}`, {
+            method: 'POST',
+            body: { signer_email: emailInput }
+        });
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+            return;
+        }
+
+        if (response.status === 429) {
+            uploadSendEmailBtn.innerHTML = btnOriginalText;
+            uploadSendEmailBtn.disabled = false;
+            uploadSendEmailBtn.classList.remove('opacity-80', 'cursor-not-allowed');
+            errorMsg.textContent = "Security limit triggered (500/day) to prevent account abuse. Please try again tomorrow or contact support.";
+            errorMsg.classList.remove('hidden');
+            return;
+        }
+
+        if (!response.ok) throw new Error("Failed to send");
+
+        uploadSendEmailBtn.innerHTML = "Sent! ✓";
+        uploadSendEmailBtn.classList.remove('bg-black');
+        uploadSendEmailBtn.classList.add('bg-green-600', 'border-green-600', 'text-white');
+        successMsg.classList.remove('hidden');
+
+        setTimeout(() => {
+            closeUploadShareModal();
+
+            setTimeout(() => {
+                uploadSendEmailBtn.innerHTML = btnOriginalText;
+                uploadSendEmailBtn.disabled = false;
+                uploadSendEmailBtn.className = "w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2";
+                successMsg.classList.add('hidden');
+                document.getElementById('upload-client-email-input').value = "";
+            }, 300);
+
+        }, 1500);
+
+    } catch (e) {
+        console.error(e);
+        uploadSendEmailBtn.innerHTML = btnOriginalText;
+        uploadSendEmailBtn.disabled = false;
+        uploadSendEmailBtn.classList.remove('opacity-80', 'cursor-not-allowed');
+        errorMsg.textContent = "Failed to send document. Please try again.";
+        errorMsg.classList.remove('hidden');
+    }
+});
+
+document.addEventListener('DOMContentLoaded', loadUserData);
+
+const avatarBtn = document.getElementById('avatar-btn');
+const avatarDropdown = document.getElementById('avatar-dropdown');
+
+avatarBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    avatarDropdown.classList.toggle('hidden');
+});
+
+document.addEventListener('click', (e) => {
+    if (!avatarDropdown.contains(e.target) && !avatarBtn.contains(e.target)) {
+        avatarDropdown.classList.add('hidden');
+    }
+});
+
+document.getElementById('logout-btn').addEventListener('click', () => logout('login.html'));
+
+const shareModal = document.getElementById('share-modal');
+const shareModalContent = document.getElementById('share-modal-content');
+const closeModalBtn = document.getElementById('close-modal-btn');
+const sendEmailBtn = document.getElementById('send-email-btn');
+const upgradeAfterReachBtn = document.getElementById('upgrade-after-reached');
+const cancelAfterReach = document.getElementById('cancel-after-reach');
+
+let currentDocumentUrl = "";
+
+function openShareModal(secureToken) {
+    if (!checkTokenExp()) return;
+    currentDocumentUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
+    document.getElementById('client-email-input').value = "";
+
+    shareModal.classList.remove('pointer-events-none', 'opacity-0');
+    shareModalContent.classList.remove('scale-95');
+    shareModalContent.classList.add('scale-100');
+}
+
+function closeShareModal() {
+    if (!checkTokenExp()) return;
+    shareModal.classList.add('pointer-events-none', 'opacity-0');
+    shareModalContent.classList.remove('scale-100');
+    shareModalContent.classList.add('scale-95');
+}
+
+closeModalBtn.addEventListener('click', closeShareModal);
+sendEmailBtn.addEventListener('click', async function () {
+    if (!checkTokenExp()) return;
+    const emailInput = document.getElementById('client-email-input').value.trim();
+    const errorMsg = document.getElementById('email-error-msg');
+    const successMsg = document.getElementById('email-success-msg');
+    const btnOriginalText = sendEmailBtn.innerHTML;
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const nonAsciiRegex = /[^\x00-\x7F]/;
+
+    if (nonAsciiRegex.test(emailInput)) {
+        errorMsg.textContent = "The email address must contain only standard English characters.";
+        errorMsg.classList.remove('hidden');
+        successMsg.classList.add('hidden');
+        return;
+    }
+
+    if (!emailRegex.test(emailInput)) {
+        errorMsg.textContent = "Please enter a valid email address (e.g., name@company.com).";
+        errorMsg.classList.remove('hidden');
+        successMsg.classList.add('hidden');
+        return;
+    } else {
+        errorMsg.classList.add('hidden');
+    }
+
+    const secureToken = currentDocumentUrl.split('token=')[1];
+
+    try {
+        sendEmailBtn.innerHTML = "Sending...";
+        sendEmailBtn.disabled = true;
+        sendEmailBtn.classList.add('opacity-80', 'cursor-not-allowed');
+
+        await apiFetch(`/documents/set-signer/${secureToken}`, {
+            method: 'POST',
+            body: { signer_email: emailInput }
+        });
+
+        sendEmailBtn.innerHTML = "Sent! ✓";
+        sendEmailBtn.classList.remove('bg-black');
+        sendEmailBtn.classList.add('bg-green-600', 'border-green-600', 'text-white');
+        successMsg.classList.remove('hidden');
+
+        setTimeout(() => {
+            closeShareModal();
+
+            setTimeout(() => {
+                sendEmailBtn.innerHTML = btnOriginalText;
+                sendEmailBtn.disabled = false;
+                sendEmailBtn.className = "w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2";
+                successMsg.classList.add('hidden');
+                document.getElementById('client-email-input').value = "";
+            }, 300);
+
+        }, 1500);
+
+    } catch (e) {
+        console.error(e);
+        sendEmailBtn.innerHTML = btnOriginalText;
+        sendEmailBtn.disabled = false;
+        sendEmailBtn.classList.remove('opacity-80', 'cursor-not-allowed');
+        errorMsg.textContent = "Failed to send document. Please try again.";
+        errorMsg.classList.remove('hidden');
+    }
+});
+
+upgradeAfterReachBtn.addEventListener('click', async function () {
+    if (!checkTokenExp()) return;
+});
+
+cancelAfterReach.addEventListener('click', async function () {
+    if (!checkTokenExp()) return;
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+    const fileInput = document.getElementById("file-upload");
+    const dropzone = document.getElementById("dropzone");
+    const iconBox = document.getElementById("icon-box");
+    const uploadIcon = document.getElementById("upload-icon");
+    const uploadTitle = document.getElementById("upload-title");
+    const uploadDesc = document.getElementById("upload-desc");
+    const actionContainer = document.getElementById("action-container");
+    const generateBtn = document.getElementById("generate-btn");
+
+    let selectedFile = null;
+
+    fileInput.addEventListener("change", (e) => handleFile(e.target.files[0]));
+
+    dropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropzone.classList.add("border-black", "bg-gray-50");
+    });
+
+    dropzone.addEventListener("dragleave", () => {
+        dropzone.classList.remove("border-black", "bg-gray-50");
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("border-black", "bg-gray-50");
+
+        if (userPlan !== 'pro' && userDocCount >= 5) {
+            openUpgradeModal();
+            return;
+        }
+
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            handleFile(e.dataTransfer.files[0]);
+            fileInput.files = e.dataTransfer.files;
+        }
+    });
+
+    window.openUpgradeModal = function () {
+        document.getElementById('upgrade-modal').classList.remove('hidden');
+    };
+    window.closeUpgradeModal = function () {
+        document.getElementById('upgrade-modal').classList.add('hidden');
+    };
+
+    dropzone.addEventListener('click', function (e) {
+
+        if (!checkTokenExp()) {
+            e.preventDefault();
+            return;
+        }
+
+        if (userPlan !== 'pro' && userDocCount >= 5) {
+            e.preventDefault();
+            openUpgradeModal();
+            return;
+        }
+
+        apiFetch('/api/auth/me').then(res => {
+            if (res.status === 401) {
+                redirectToExpiredLogin(res);
+            }
+        }).catch(() => {});
+    });
+
+    async function handleFile(file) {
+        if (!checkTokenExp()) return;
+        if (!file) return;
+
+        try {
+            const res = await apiFetch('/api/auth/me');
+
+            if (res.status === 401) {
+                await redirectToExpiredLogin(res);
+                return;
+            }
+        } catch (e) {
+        }
+
+        if (file.size > 5 * 1024 * 1024) {
+            showToast("The file is too large! Maximum limit 5MB.", "error");
+            fileInput.value = "";
+            return;
+        }
+
+        if (file.type !== "application/pdf") {
+            showToast("Please select only PDF files.", "error");
+            fileInput.value = "";
+            return;
+        }
+
+        selectedFile = file;
+        updateUIForSuccess(file.name);
+    }
+
+    function updateUIForSuccess(filename) {
+        dropzone.classList.replace("border-gray-300", "border-green-500");
+        dropzone.classList.add("bg-[#F0FDF4]");
+
+        iconBox.classList.replace("bg-[#F5F2EB]", "bg-green-500");
+        iconBox.classList.replace("group-hover:bg-gray-100", "group-hover:bg-green-600");
+        uploadIcon.classList.replace("text-black", "text-white");
+        uploadIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>`;
+
+        uploadTitle.textContent = "File Ready!";
+        uploadTitle.classList.replace("text-[#1A1A1A]", "text-green-600");
+        uploadDesc.innerHTML = `<span class="text-xs text-gray-500 mt-1 block">(Click to change file)</span>`;
+
+        const nameWithoutExt = filename.replace(/\.pdf$/i, "");
+        document.getElementById("custom-filename-input").value = nameWithoutExt;
+
+        actionContainer.classList.remove("max-h-0", "opacity-0");
+        actionContainer.classList.add("max-h-64", "opacity-100", "mt-4");
+    }
+
+    window.openPreviewModal = function (pdfUrl, docTitle) {
+        if (!checkTokenExp()) return;
+        document.getElementById('preview-iframe').src = pdfUrl;
+
+        const titleElement = document.getElementById('preview-modal-title');
+        if (titleElement && docTitle) {
+            titleElement.innerHTML = `
+                <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                Document Preview <span class="text-gray-400 font-normal ml-2 text-sm truncate max-w-[200px] sm:max-w-md">| ${docTitle}</span>
+            `;
+        }
+
+        const modal = document.getElementById('preview-modal');
+        const content = document.getElementById('preview-modal-content');
+        modal.classList.remove('pointer-events-none', 'opacity-0');
+        content.classList.remove('scale-95');
+        content.classList.add('scale-100');
+    };
+
+    window.closePreviewModal = function () {
+        if (!checkTokenExp()) return;
+        const modal = document.getElementById('preview-modal');
+        const content = document.getElementById('preview-modal-content');
+        modal.classList.add('pointer-events-none', 'opacity-0');
+        content.classList.remove('scale-100');
+        content.classList.add('scale-95');
+
+        setTimeout(() => {
+            document.getElementById('preview-iframe').src = "";
+        }, 300);
+    };
+
+    generateBtn.addEventListener("click", async () => {
+        if (!checkTokenExp()) return;
+        if (!selectedFile) {
+            showToast("Please first select a valid PDF file.", "error");
+            return;
+        }
+
+        const originalText = generateBtn.textContent;
+        generateBtn.textContent = "Generating...";
+        generateBtn.disabled = true;
+        generateBtn.classList.add("opacity-75", "cursor-not-allowed");
+
+        let customName = document.getElementById("custom-filename-input").value.trim() || selectedFile.name;
+
+        if (!customName.toLowerCase().endsWith('.pdf')) {
+            customName += '.pdf';
+        }
+
+        const finalRenamedFile = new File([selectedFile], customName, { type: selectedFile.type });
+
+        const formData = new FormData();
+        formData.append("file", finalRenamedFile);
+
+        const templateCheckbox = document.getElementById('save-as-template-checkbox');
+        if (templateCheckbox && templateCheckbox.checked) {
+            formData.append('is_template', 'true');
+        }
+
+        try {
+            const response = await apiFetch("/documents/upload", {
+                method: "POST",
+                body: formData
+            });
+
+            if (response.status === 401) {
+                await redirectToExpiredLogin(response);
+                return;
+            }
+
+            if (response.status === 429) {
+                showToast("Hourly limit reached (100 documents/hour) for security. Please wait a few minutes before uploading again.", "error");
+                throw new Error("Limit_Reached");
+            }
+
+            if (response.status === 403) {
+                openUpgradeModal();
+
+                userDocCount = 5;
+                document.getElementById('file-upload').disabled = true;
+
+                fileInput.value = "";
+                selectedFile = null;
+                actionContainer.classList.remove("max-h-64", "opacity-100", "mt-4");
+                actionContainer.classList.add("max-h-0", "opacity-0");
+                dropzone.classList.replace("border-green-500", "border-gray-300");
+                dropzone.classList.remove("bg-[#F0FDF4]");
+                iconBox.classList.replace("bg-green-500", "bg-[#F5F2EB]");
+                iconBox.classList.replace("group-hover:bg-green-600", "group-hover:bg-gray-100");
+                uploadIcon.classList.replace("text-white", "text-black");
+                uploadIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>`;
+                uploadTitle.textContent = "Upload new agreement";
+                uploadTitle.classList.replace("text-green-600", "text-[#1A1A1A]");
+                uploadDesc.innerHTML = `<span class="text-[#8A857A] text-sm font-medium">Drag and drop your PDF here, or click to browse (Max 5MB)</span>`;
+
+                throw new Error("Limit_Reached");
+            }
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.detail || "Error in server");
+            }
+
+            const data = await response.json();
+
+            if (templateCheckbox) templateCheckbox.checked = false;
+
+            userDocCount++;
+            if (userPlan !== 'pro' && userDocCount >= 5) {
+                document.getElementById('file-upload').disabled = true;
+            }
+
+            openUploadShareModal(data.secure_token);
+
+            refreshCurrentList();
+
+            setTimeout(() => {
+                fileInput.value = "";
+                selectedFile = null;
+                actionContainer.classList.remove("max-h-64", "opacity-100", "mt-4");
+                actionContainer.classList.add("max-h-0", "opacity-0");
+                dropzone.classList.replace("border-green-500", "border-gray-300");
+                dropzone.classList.remove("bg-[#F0FDF4]");
+                iconBox.classList.replace("bg-green-500", "bg-[#F5F2EB]");
+                iconBox.classList.replace("group-hover:bg-green-600", "group-hover:bg-gray-100");
+                uploadIcon.classList.replace("text-white", "text-black");
+                uploadIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>`;
+                uploadTitle.textContent = "Upload new agreement";
+                uploadTitle.classList.replace("text-green-600", "text-[#1A1A1A]");
+                uploadDesc.innerHTML = `<span class="text-[#8A857A] text-sm font-medium">Drag and drop your PDF here, or click to browse (Max 5MB)</span>`;
+            }, 1000);
+
+        } catch (error) {
+            console.error("Upload error:", error);
+            if (error.message !== "Limit_Reached") {
+                showToast(error.message === "Error in server" ? "There was a problem loading the data. Try refreshing the page." : error.message, "error");
+            }
+        } finally {
+            generateBtn.textContent = originalText;
+            generateBtn.disabled = false;
+            generateBtn.classList.remove("opacity-75", "cursor-not-allowed");
+        }
+    });
+});
+
+function generateAgreementHTML(docData) {
+    const isSigned = docData.status === 'signed';
+
+    const previewUrl = isSigned
+        ? `${API_URL}/documents/view-signed/${docData.secure_token}`
+        : `${API_URL}/documents/view/${docData.secure_token}`;
+
+    const signUrl = `http://localhost:8080/sign.html?token=${docData.secure_token}`;
+
+    const statusColor = isSigned ? 'bg-green-500' : 'bg-orange-400';
+    const statusTextColor = isSigned ? 'text-green-600' : 'text-orange-500';
+
+    let dateString = "Unknown date";
+    if (docData.created_at) {
+        let dateStr = docData.created_at;
+        if (!dateStr.endsWith('Z') && !dateStr.includes('+')) dateStr += 'Z';
+        const dateObj = new Date(dateStr);
+        if (!isNaN(dateObj)) {
+            dateString = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+    }
+
+    const safeTitle = docData.title.replace(/'/g, "\\'");
+
+    const mainActionButtons = isSigned ? `
+        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview Signed</button>
+        <a href="${previewUrl}" target="_blank" class="px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-green-700 transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+            Download PDF
+        </a>
+    ` : `
+        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview</button>
+        <button onclick="copyToClipboard('${signUrl}', this)" class="px-4 py-2 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+            Copy Link
+        </button>
+    `;
+
+    const secondaryActions = `
+        ${!isSigned && !docData.signer_email ? `<button onclick="openShareModal('${docData.secure_token}')" title="Send via Email" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg></button>` : ''}
+        <button onclick="renameDocument('${docData.secure_token}', '${safeTitle}')" title="Rename" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg></button>
+        <button onclick="deleteDocument('${docData.secure_token}')" title="Delete" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>
+    `;
+
+    return `
+        <div id="doc-row-${docData.secure_token}" class="border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
+            <div class="flex-grow min-w-0">
+                <div class="flex items-center gap-2 mb-1">
+                    <span class="w-2 h-2 rounded-full ${statusColor}"></span>
+                    <span class="text-xs font-bold ${statusTextColor} tracking-wider uppercase">${docData.status}</span>
+                    ${docData.signer_email ? `<span class="text-xs text-gray-400">(${docData.signer_email})</span>` : ''}
+
+                    ${!isSigned && docData.reminder_sent ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 select-none uppercase tracking-wider">🔔 Reminder Sent</span>` : ''}
+
+                </div>
+                <h4 id="doc-title-${docData.secure_token}" class="text-lg font-bold text-[#1A1A1A] line-clamp-2 break-words" title="${docData.title}">${docData.title}</h4>
+                <p class="text-sm text-[#8A857A]">${dateString}</p>
+            </div>
+            <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+                ${mainActionButtons}
+                <div class="flex items-center gap-1 border-l border-gray-200 pl-2">
+                    ${secondaryActions}
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+async function loadRecentAgreements() {
+    const listContainer = document.getElementById("agreements-list");
+
+    try {
+        const response = await apiFetch("/documents/recent");
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+            return;
+        }
+
+        if (!response.ok) throw new Error("Failed to upload documents");
+
+        const documents = await response.json();
+
+        listContainer.innerHTML = "";
+
+        if (documents.length === 0) {
+            listContainer.classList.add("flex", "flex-col", "items-center", "justify-center");
+            listContainer.innerHTML = `<div class="p-6 text-center text-gray-500 font-medium">There are no recent documents.</div>`;
+            return;
+        }
+
+        listContainer.classList.remove("flex", "flex-col", "items-center", "justify-center");
+
+        let finalHtml = "";
+        documents.forEach(doc => {
+            finalHtml += generateAgreementHTML(doc);
+        });
+        listContainer.innerHTML = finalHtml;
+
+    } catch (error) {
+        console.error(error);
+        listContainer.innerHTML = `<div class="p-6 text-center text-red-500 font-medium">Error loading data. Try refreshing the page.</div>`;
+    }
+}
+
+let currentTokenToRename = null;
+let currentTemplateToRename = null;
+let currentTokenToDelete = null;
+let currentTemplateToDelete = null;
+
+function refreshCurrentList() {
+    if (typeof loadRecentAgreements === 'function') {
+        loadRecentAgreements();
+    } else if (typeof loadRecentAgreements === 'function') {
+        loadRecentAgreements();
+    }
+}
+
+function renameDocument(token, currentTitle) {
+    if (!checkTokenExp()) return;
+    currentTokenToRename = token;
+    currentTemplateToRename = null;
+    document.getElementById('rename-input').value = currentTitle;
+    document.getElementById('rename-modal').classList.remove('hidden');
+}
+
+function renameTemplate(id, currentTitle) {
+    if (!checkTokenExp()) return;
+    currentTemplateToRename = id;
+    currentTokenToRename = null;
+    document.getElementById('rename-input').value = currentTitle;
+    document.getElementById('rename-modal').classList.remove('hidden');
+}
+
+function closeRenameModal() {
+    if (!checkTokenExp()) return;
+    currentTokenToRename = null;
+    currentTemplateToRename = null;
+    document.getElementById('rename-modal').classList.add('hidden');
+}
+
+document.getElementById('confirm-rename-btn').addEventListener('click', async function () {
+    if (!checkTokenExp()) return;
+    if (!currentTokenToRename && !currentTemplateToRename) return;
+
+    const newTitle = document.getElementById('rename-input').value.trim();
+    if (!newTitle) return;
+
+    const btn = this;
+    const originalText = btn.innerHTML;
+    btn.innerHTML = "Saving...";
+
+    try {
+        const path = currentTokenToRename
+            ? `/documents/${currentTokenToRename}/rename`
+            : `/documents/templates/${currentTemplateToRename}/rename`;
+
+        const res = await apiFetch(path, {
+            method: 'PUT',
+            body: { new_title: newTitle }
+        });
+
+        if (res.status === 401) {
+            await redirectToExpiredLogin(res);
+            return;
+        }
+
+        if (res.ok) {
+            closeRenameModal();
+            if (currentTokenToRename) {
+                refreshCurrentList();
+            } else if (currentTemplateToRename) {
+                loadTemplates();
+            }
+        } else {
+            showToast("Failed to rename document.", "error");
+        }
+    } catch (err) {
+        console.error(err);
+        showToast("Network error.", "error");
+    } finally {
+        btn.innerHTML = originalText;
+    }
+});
+
+function deleteDocument(token) {
+    if (!checkTokenExp()) return;
+    currentTokenToDelete = token;
+    currentTemplateToDelete = null;
+    document.getElementById('delete-modal').classList.remove('hidden');
+}
+
+function closeDeleteModal() {
+    if (!checkTokenExp()) return;
+    currentTokenToDelete = null;
+    currentTemplateToDelete = null;
+    document.getElementById('delete-modal').classList.add('hidden');
+}
+
+document.getElementById('confirm-delete-btn').addEventListener('click', async function () {
+    if (!checkTokenExp()) return;
+    if (!currentTokenToDelete && !currentTemplateToDelete) return;
+
+    const btn = this;
+    const originalText = btn.innerHTML;
+    btn.innerHTML = "Deleting...";
+
+    try {
+        const path = currentTokenToDelete
+            ? `/documents/${currentTokenToDelete}`
+            : `/documents/templates/${currentTemplateToDelete}`;
+
+        const res = await apiFetch(path, { method: 'DELETE' });
+
+        if (res.status === 401) {
+            await redirectToExpiredLogin(res);
+            return;
+        }
+
+        if (res.ok) {
+            closeDeleteModal();
+
+            if (currentTokenToDelete) {
+                loadRecentAgreements();
+                showToast("Document deleted.", "success");
+            } else if (currentTemplateToDelete) {
+                loadTemplates();
+                showToast("Template deleted.", "success");
+            }
+        } else {
+            showToast("Failed to delete.", "error");
+        }
+    } catch (err) {
+        console.error(err);
+        showToast("Network error.", "error");
+    } finally {
+        btn.innerHTML = originalText;
+    }
+});
+
+loadRecentAgreements();
+
+let sseSource = null;
+
+function startSSE() {
+    if (localStorage.getItem('fastsign_logged_in') === 'true' && !sseSource) {
+        sseSource = new EventSource(`${API_URL}/documents/stream`, { withCredentials: true });
+        if (sseSource) {
+            sseSource.onmessage = () => {
+                if (currentTab === 'agreements') {
+                    if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
+                } else {
+                    if (typeof loadTemplates === 'function') loadTemplates();
+                }
+            };
+        }
+    }
+}
+
+function stopSSE() {
+    if (sseSource) {
+        sseSource.close();
+        sseSource = null;
+    }
+}
+
+startSSE();
+
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+        stopSSE();
+    } else {
+        startSSE();
+        if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
+    }
+});
+
+window.addEventListener("beforeunload", () => {
+    stopSSE();
+});
+
+let currentTab = 'agreements';
+
+function switchTab(tab) {
+    if (!checkTokenExp()) return;
+    currentTab = tab;
+    const agreementsTab = document.getElementById('tab-agreements');
+    const templatesTab = document.getElementById('tab-templates');
+    const viewAllAgreements = document.getElementById('view-all-container');
+    const viewAllTemplates = document.getElementById('view-all-templates-container');
+
+    if (tab === 'agreements') {
+        agreementsTab.className = "text-xl font-bold text-[#1A1A1A] border-b-2 border-[#1A1A1A] pb-1 transition";
+        templatesTab.className = "text-xl font-bold text-gray-400 hover:text-[#1A1A1A] border-b-2 border-transparent pb-1 transition";
+
+        if (viewAllAgreements) viewAllAgreements.classList.remove('hidden');
+        if (viewAllTemplates) viewAllTemplates.classList.add('hidden');
+
+        loadRecentAgreements();
+    } else {
+        templatesTab.className = "text-xl font-bold text-[#1A1A1A] border-b-2 border-[#1A1A1A] pb-1 transition";
+        agreementsTab.className = "text-xl font-bold text-gray-400 hover:text-[#1A1A1A] border-b-2 border-transparent pb-1 transition";
+
+        if (viewAllAgreements) viewAllAgreements.classList.add('hidden');
+        if (viewAllTemplates) viewAllTemplates.classList.remove('hidden');
+
+        loadTemplates();
+    }
+}
+
+async function loadTemplates() {
+    const container = document.getElementById('agreements-list');
+
+    container.classList.remove("flex", "flex-col", "items-center", "justify-center");
+
+    container.innerHTML = `<div class="p-6 text-center text-gray-500 font-medium">Loading templates...</div>`;
+
+    try {
+        const response = await apiFetch('/documents/templates/all');
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+            return;
+        }
+
+        if (!response.ok) return;
+        const templates = await response.json();
+
+        if (templates.length === 0) {
+            container.innerHTML = `
+                <div class="p-10 text-center text-gray-500 flex flex-col items-center justify-center">
+                    <p class="font-bold text-gray-700">No templates yet</p>
+                    <p class="text-sm mt-2 max-w-xs">Check the "Save as template" box when uploading a new document to save it here.</p>
+                </div>
+            `;
+            return;
+        }
+
+        const sliced = templates.slice(0, 4);
+
+        container.innerHTML = sliced.map(tpl => {
+            const safeTitle = tpl.title.replace(/'/g, "\\'");
+            const previewUrl = `${API_URL}/documents/templates/${tpl.id}/view`;
+
+            let dateString = "Unknown date";
+            if (tpl.created_at) {
+                let dateStr = tpl.created_at;
+                if (!dateStr.endsWith('Z') && !dateStr.includes('+')) dateStr += 'Z';
+                const dateObj = new Date(dateStr);
+                if (!isNaN(dateObj)) {
+                    dateString = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                }
+            }
+
+            return `
+                <div id="template-row-${tpl.id}" class="border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
+                    <div class="flex-grow min-w-0">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="text-xs font-bold text-blue-600 tracking-wider uppercase">TEMPLATE</span>
+                        </div>
+                        <h4 class="text-lg font-bold text-[#1A1A1A] line-clamp-2 break-words" title="${tpl.title}">${tpl.title}</h4>
+
+                        <p class="text-sm text-[#8A857A]">${dateString}</p>
+                    </div>
+                    <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+                        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">
+                            Preview
+                        </button>
+
+                        <button id="use-btn-${tpl.id}" onclick="useTemplate('${tpl.id}', '${safeTitle}')" class="px-4 py-2 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
+                            Use Template
+                        </button>
+                        <div class="flex items-center gap-1 border-l border-gray-200 pl-2">
+                            <button onclick="renameTemplate('${tpl.id}', '${safeTitle}')" title="Rename" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                            </button>
+                            <button onclick="deleteTemplate('${tpl.id}')" title="Delete" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    } catch (err) {
+        console.error(err);
+    }
+}
+
+async function uploadNewTemplate(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+        const res = await apiFetch('/documents/templates/upload', {
+            method: 'POST',
+            body: formData
+        });
+
+        if (res.status === 401) {
+            await redirectToExpiredLogin(res);
+            return;
+        }
+
+        if (res.ok) {
+            showToast("Template saved successfully!", "success");
+            loadTemplates();
+        } else {
+            const err = await res.json();
+            showToast(err.detail || "Failed to upload template.", "error");
+        }
+    } catch (e) {
+        console.error(e);
+        showToast("Network error uploading template.", "error");
+    } finally {
+        event.target.value = '';
+    }
+}
+
+let currentUseTemplateId = null;
+let currentUseTemplateOriginalTitle = "";
+
+function useTemplate(templateId, title) {
+    if (!checkTokenExp()) return;
+    currentUseTemplateId = templateId;
+    currentUseTemplateOriginalTitle = title;
+
+    document.getElementById('use-template-name-input').value = title;
+    document.getElementById('use-template-email-input').value = "";
+    document.getElementById('use-template-error-msg').classList.add('hidden');
+    document.getElementById('use-template-modal').classList.remove('hidden');
+}
+
+function closeUseTemplateModal() {
+    currentUseTemplateId = null;
+    document.getElementById('use-template-modal').classList.add('hidden');
+}
+
+async function processTemplateUse(action) {
+    if (!checkTokenExp() || !currentUseTemplateId) return;
+
+    const nameInput = document.getElementById('use-template-name-input').value.trim();
+    const emailInput = document.getElementById('use-template-email-input').value.trim();
+    const errorMsg = document.getElementById('use-template-error-msg');
+
+    if (action === 'email') {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailInput || !emailRegex.test(emailInput) || /[^\x00-\x7F]/.test(emailInput)) {
+            errorMsg.classList.remove('hidden');
+            return;
+        }
+    }
+    errorMsg.classList.add('hidden');
+
+    const sendBtn = document.getElementById('use-template-send-btn');
+    const copyBtn = document.getElementById('use-template-copy-btn');
+    const originalSendHtml = sendBtn.innerHTML;
+    const originalCopyHtml = copyBtn.innerHTML;
+
+    if (action === 'email') {
+        sendBtn.innerHTML = "Processing...";
+    } else {
+        copyBtn.innerHTML = "Creating...";
+    }
+    sendBtn.disabled = true; copyBtn.disabled = true;
+
+    try {
+        const res = await apiFetch(`/documents/templates/${currentUseTemplateId}/use`, {
+            method: 'POST',
+            body: {}
+        });
+
+        if (res.status === 403) {
+            closeUseTemplateModal();
+            openUpgradeModal();
+            throw new Error("Limit_Reached");
+        }
+
+        if (!res.ok) throw new Error("Failed to create document.");
+        const data = await res.json();
+        const secureToken = data.secure_token;
+        const signUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
+
+        if (nameInput && nameInput !== currentUseTemplateOriginalTitle) {
+            await apiFetch(`/documents/${secureToken}/rename`, {
+                method: 'PUT',
+                body: { new_title: nameInput }
+            });
+        }
+
+        if (action === 'email') {
+            await apiFetch(`/documents/set-signer/${secureToken}`, {
+                method: 'POST',
+                body: { signer_email: emailInput }
+            });
+            closeUseTemplateModal();
+            showInteractiveToast("Agreement created & sent! <u class='font-bold ml-1 text-blue-300'>View in Agreements &rarr;</u>");
+        } else {
+            await navigator.clipboard.writeText(signUrl);
+            closeUseTemplateModal();
+            showInteractiveToast("Agreement created & signing link copied! <u class='font-bold ml-1 text-blue-300'>View in Agreements &rarr;</u>");
+        }
+
+        userDocCount++;
+        if (userPlan !== 'pro' && userDocCount >= 5) {
+            document.getElementById('file-upload').disabled = true;
+        }
+
+        loadRecentAgreements();
+
+    } catch (e) {
+        console.error(e);
+        alert("Error processing template.");
+    } finally {
+        sendBtn.innerHTML = originalSendHtml;
+        copyBtn.innerHTML = originalCopyHtml;
+        sendBtn.disabled = false; copyBtn.disabled = false;
+    }
+}
+
+function showInteractiveToast(htmlContent) {
+    const toast = document.createElement("div");
+
+    toast.className = `fixed top-5 right-5 bg-gray-900 text-white px-6 py-4 rounded-xl shadow-2xl transform transition-all duration-300 translate-y-[-100%] opacity-0 z-50 flex items-center gap-3 cursor-pointer hover:bg-black border border-gray-800`;
+
+    toast.innerHTML = `<svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> <span class="text-sm">${htmlContent}</span>`;
+
+    toast.addEventListener('click', () => {
+        switchTab('agreements');
+        toast.remove();
+    });
+
+    document.body.appendChild(toast);
+
+    setTimeout(() => toast.classList.remove("translate-y-[-100%]", "opacity-0"), 10);
+
+    setTimeout(() => {
+        if (document.body.contains(toast)) {
+            toast.classList.add("translate-y-[-100%]", "opacity-0");
+            setTimeout(() => toast.remove(), 400);
+        }
+    }, 5000);
+}
+
+function deleteTemplate(id) {
+    if (!checkTokenExp()) return;
+    currentTemplateToDelete = id;
+    currentTokenToDelete = null;
+    document.getElementById('delete-modal').classList.remove('hidden');
+}

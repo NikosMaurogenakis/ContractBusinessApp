@@ -1,0 +1,519 @@
+function checkTokenExp() {
+    if (localStorage.getItem('fastsign_logged_in') !== 'true') {
+        localStorage.removeItem('fastsign_logged_in');
+        localStorage.removeItem('fastsign_user_name');
+        window.location.replace('login.html?expired=true');
+        return false;
+    }
+    return true;
+}
+
+if (!localStorage.getItem('fastsign_logged_in')) {
+    window.location.replace('login.html');
+    throw new Error("No token found. Stopping script execution.");
+}
+
+window.addEventListener('storage', function (event) {
+    if (event.key === 'fastsign_logged_in' && !event.newValue) {
+        window.location.replace('login.html');
+    }
+});
+
+window.addEventListener('pageshow', function (event) {
+    if (event.persisted || (window.performance && window.performance.getEntriesByType("navigation")[0].type === "back_forward")) {
+        if (!localStorage.getItem('fastsign_logged_in')) {
+            window.location.replace('login.html');
+        }
+        location.reload();
+    }
+});
+
+function updateUI(userData) {
+
+    document.getElementById('avatar-btn').textContent = getInitials(userData.full_name);
+    document.getElementById('dropdown-name').textContent = userData.full_name;
+    document.getElementById('profile-name').value = userData.full_name;
+
+    if (userData.email) {
+        document.getElementById('dropdown-email').textContent = userData.email;
+        document.getElementById('profile-email').value = userData.email;
+    }
+
+    if (userData.email_notifications !== undefined) {
+        document.getElementById('notification-toggle').checked = userData.email_notifications;
+    }
+
+    if (userData.automated_reminders !== undefined) {
+        document.getElementById('reminder-toggle').checked = userData.automated_reminders;
+    }
+
+    if (userData.subscription_plan !== undefined) {
+
+        const storageKey = 'fastsign_plan_' + userData.email;
+        const previousPlan = localStorage.getItem(storageKey);
+
+        if (previousPlan === 'pro' && userData.subscription_plan === 'free') {
+            document.getElementById('downgrade-modal').classList.remove('hidden');
+        }
+
+        localStorage.setItem(storageKey, userData.subscription_plan);
+
+        const planNameEl = document.getElementById('plan-name-display');
+        const manageBtn = document.getElementById('manage-billing-btn');
+        const upgradeCard = document.getElementById('upgrade-card');
+        const statusDot = document.getElementById('plan-status-dot');
+
+        if (userData.subscription_plan === 'pro') {
+
+            const cycleText = userData.billing_cycle === 'year' ?
+                '<span class="text-sm text-gray-500 font-normal ml-1">(Annual)</span>' :
+                '<span class="text-sm text-gray-500 font-normal ml-1">(Monthly)</span>';
+
+            if (userData.cancel_at) {
+                const endDate = new Date(userData.cancel_at * 1000);
+                const today = new Date();
+                const diffTime = Math.abs(endDate - today);
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+                planNameEl.innerHTML = `FastSign Unlimited ${cycleText} <span class="text-xs font-bold text-yellow-800 bg-yellow-100 border border-yellow-200 px-2.5 py-0.5 rounded-full ml-2 uppercase tracking-wider shadow-sm">Ends in ${diffDays} days</span>`;
+                statusDot.className = 'w-2.5 h-2.5 bg-yellow-400 rounded-full animate-pulse';
+            } else {
+                planNameEl.innerHTML = `FastSign Unlimited ${cycleText} <span class="text-xs font-bold text-green-700 bg-green-100 border border-green-200 px-2.5 py-0.5 rounded-full ml-2 uppercase tracking-wider shadow-sm">Active</span>`;
+                statusDot.className = 'w-2.5 h-2.5 bg-green-500 rounded-full';
+            }
+            manageBtn.classList.remove('hidden');
+            manageBtn.classList.add('flex');
+            upgradeCard.classList.add('hidden');
+        } else {
+            const docCount = userData.documents_count || 0;
+            const trialNotice = document.getElementById('trial-notice');
+
+            if (docCount < 5) {
+                planNameEl.innerHTML = `Free Plan <span class="text-sm font-medium text-gray-500 ml-1">(${docCount}/5 uploads used)</span>`;
+            } else {
+                planNameEl.innerHTML = `Free Plan <span class="text-sm font-bold text-red-500 ml-1">(Limit Reached)</span>`;
+                statusDot.classList.replace('bg-green-500', 'bg-red-500');
+            }
+            if (trialNotice) trialNotice.classList.add('hidden');
+
+            manageBtn.classList.add('hidden');
+            manageBtn.classList.remove('flex');
+            upgradeCard.classList.remove('hidden');
+        }
+    }
+}
+
+let selectedInterval = 'monthly';
+const btnMonthly = document.getElementById('btn-monthly');
+const btnAnnual = document.getElementById('btn-annual');
+const priceDisplay = document.getElementById('price-display');
+const billingSubtext = document.getElementById('billing-subtext');
+
+btnMonthly.addEventListener('click', () => {
+    selectedInterval = 'monthly';
+    btnMonthly.classList.add('bg-gray-100', 'text-gray-900');
+    btnMonthly.classList.remove('text-gray-500');
+    btnAnnual.classList.remove('bg-gray-100', 'text-gray-900');
+    btnAnnual.classList.add('text-gray-500');
+
+    priceDisplay.innerHTML = '$29<span class="text-base text-gray-500 font-medium">/mo</span>';
+    billingSubtext.textContent = 'Billed $29 every month';
+});
+
+btnAnnual.addEventListener('click', () => {
+    selectedInterval = 'annual';
+    btnAnnual.classList.add('bg-gray-100', 'text-gray-900');
+    btnAnnual.classList.remove('text-gray-500');
+    btnMonthly.classList.remove('bg-gray-100', 'text-gray-900');
+    btnMonthly.classList.add('text-gray-500');
+
+    priceDisplay.innerHTML = '$24<span class="text-base text-gray-500 font-medium">/mo</span>';
+    billingSubtext.textContent = 'Billed $288 every year (-20%)';
+});
+
+async function initSettings() {
+    const cachedName = localStorage.getItem('fastsign_user_name');
+    if (cachedName) updateUI({ full_name: cachedName, email: "Loading..." });
+
+    const data = await requireAuth();
+    if (!data) return;
+
+    updateUI(data);
+
+    if (window.location.hash === '#subscription') {
+        requestAnimationFrame(() => {
+            const subCard = document.getElementById('subscription');
+            if (subCard) {
+                subCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        });
+    }
+
+    if (data.is_admin) {
+        const adminContainer = document.getElementById('admin-menu-container');
+        if (adminContainer) {
+            adminContainer.innerHTML = `
+                <div class="border-t border-[#E8E4D9]"></div>
+                <div class="py-1">
+                    <a href="admin.html" class="block px-4 py-2 text-sm font-bold text-blue-600 hover:bg-blue-50 transition">Admin Panel</a>
+                </div>
+            `;
+        }
+    }
+}
+
+document.getElementById('reminder-toggle').addEventListener('change', async (e) => {
+    if (!checkTokenExp()) return;
+    const isEnabled = e.target.checked;
+    try {
+        const response = await apiFetch('/api/auth/settings', {
+            method: 'PUT',
+            body: { automated_reminders: isEnabled }
+        });
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+            return;
+        }
+
+        if (response.ok) {
+            showToast(isEnabled ? "Automated reminders enabled" : "Automated reminders disabled", "success");
+        } else {
+            throw new Error("Failed to update");
+        }
+    } catch (err) {
+        showToast("Failed to update setting.", "error");
+        e.target.checked = !isEnabled;
+    }
+});
+
+document.getElementById('profile-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!checkTokenExp()) return;
+    const newName = document.getElementById('profile-name').value.trim();
+    const btn = e.target.querySelector('button');
+    const originalText = btn.textContent;
+
+    btn.textContent = "Saving...";
+    btn.disabled = true;
+
+    try {
+        const response = await apiFetch('/api/auth/name', {
+            method: 'PUT',
+            body: { full_name: newName }
+        });
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+            return;
+        }
+
+        if (response.ok) {
+            const data = await response.json();
+
+            localStorage.setItem('fastsign_user_name', data.full_name);
+
+            updateUI({ full_name: data.full_name, email: document.getElementById('profile-email').value });
+
+            showToast("Profile updated successfully!", "success");
+        } else {
+            const errorData = await response.json();
+            showToast(errorData.detail || "Failed to update profile.", "error");
+        }
+    } catch (error) {
+        showToast("Network error. Please try again.", "error");
+    } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+});
+
+document.getElementById('notification-toggle').addEventListener('change', async (e) => {
+    if (!checkTokenExp()) return;
+    const isEnabled = e.target.checked;
+    try {
+        const response = await apiFetch('/api/auth/settings', {
+            method: 'PUT',
+            body: { email_notifications: isEnabled }
+        });
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+            return;
+        }
+
+        if (response.ok) {
+            showToast(isEnabled ? "Email notifications enabled" : "Email notifications disabled", "success");
+        } else {
+            throw new Error("Failed to update");
+        }
+    } catch (err) {
+        showToast("Failed to update setting.", "error");
+        e.target.checked = !isEnabled;
+    }
+});
+
+const newPasswordInput = document.getElementById('new-password');
+const togglePasswordBtn = document.getElementById('togglePassword');
+const eyeIcon = document.getElementById('eyeIcon');
+
+togglePasswordBtn.addEventListener('click', () => {
+    if (!checkTokenExp()) return;
+    if (newPasswordInput.type === 'password') {
+        newPasswordInput.type = 'text';
+        eyeIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path>`;
+    } else {
+        newPasswordInput.type = 'password';
+        eyeIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>`;
+    }
+});
+
+const rules = {
+    length: { regex: /.{8,}/, element: document.getElementById('rule-length') },
+    upper: { regex: /[A-ZΆΈΉΊΌΎΏΑ-Ω]/, element: document.getElementById('rule-upper') },
+    number: { regex: /[0-9]/, element: document.getElementById('rule-number') },
+    special: { regex: /[^A-Za-z0-9Ά-Ωά-ωάέήίόύώΆΈΉΊΌΎΏ]/, element: document.getElementById('rule-special') }
+};
+
+function updateRuleUI(element, isValid) {
+    const svg = element.querySelector('svg');
+    if (isValid) {
+        element.classList.remove('text-gray-400');
+        element.classList.add('text-green-600');
+        svg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>`;
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+    } else {
+        element.classList.remove('text-green-600');
+        element.classList.add('text-gray-400');
+        svg.innerHTML = `<circle cx="12" cy="12" r="4"></circle>`;
+        svg.setAttribute('fill', 'currentColor');
+        svg.removeAttribute('stroke');
+    }
+}
+
+newPasswordInput.addEventListener('input', (e) => {
+    const val = e.target.value;
+    Object.keys(rules).forEach(key => {
+        const isValid = rules[key].regex.test(val);
+        updateRuleUI(rules[key].element, isValid);
+    });
+});
+
+document.getElementById('upgrade-btn').addEventListener('click', async () => {
+    const btn = document.getElementById('upgrade-btn');
+    btn.textContent = "Redirecting...";
+    btn.disabled = true;
+
+    try {
+        const response = await apiFetch('/api/stripe/create-checkout-session', {
+            method: 'POST',
+            body: { interval: selectedInterval }
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            window.location.href = data.url;
+        } else {
+            showToast("Something went wrong with the payment.", "error");
+            btn.textContent = "Upgrade to Unlimited";
+            btn.disabled = false;
+        }
+    } catch (e) {
+        showToast("Network error.", "error");
+        btn.textContent = "Upgrade to Unlimited";
+        btn.disabled = false;
+    }
+});
+
+document.getElementById('manage-billing-btn').addEventListener('click', async () => {
+    if (!checkTokenExp()) return;
+    const btn = document.getElementById('manage-billing-btn');
+    const originalHtml = btn.innerHTML;
+
+    btn.innerHTML = `<span>Loading...</span>`;
+    btn.disabled = true;
+
+    try {
+        const response = await apiFetch('/api/stripe/create-portal-session', {
+            method: 'POST'
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            window.location.href = data.url;
+        } else {
+            const err = await response.json().catch(() => ({}));
+            showToast(err.detail || "Could not open billing portal.", "error");
+            btn.innerHTML = originalHtml;
+            btn.disabled = false;
+        }
+    } catch (e) {
+        showToast("Network error. Please try again.", "error");
+        btn.innerHTML = originalHtml;
+        btn.disabled = false;
+    }
+});
+
+document.getElementById('password-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!checkTokenExp()) return;
+    const currentPassword = document.getElementById('current-password').value;
+    const newPassword = newPasswordInput.value;
+    const confirmPassword = document.getElementById('confirm-password').value;
+
+    if (newPassword !== confirmPassword) {
+        showToast("New passwords do not match!", "error");
+        return;
+    }
+
+    if (currentPassword === newPassword) {
+        showToast("New password cannot be the same as the current one!", "error");
+        return;
+    }
+
+    const allValid = Object.values(rules).every(rule => rule.regex.test(newPassword));
+    if (!allValid) {
+        showToast("Please ensure all password rules are met.", "error");
+        return;
+    }
+
+    const btn = e.target.querySelector('button[type="submit"]');
+    const originalText = btn.textContent;
+    btn.textContent = "Updating...";
+    btn.disabled = true;
+
+    try {
+        const response = await apiFetch('/api/auth/password', {
+            method: 'PUT',
+            body: {
+                current_password: currentPassword,
+                new_password: newPassword
+            }
+        });
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+            return;
+        }
+
+        if (response.ok) {
+            showToast("Password updated successfully!", "success");
+            document.getElementById('password-form').reset();
+            Object.values(rules).forEach(rule => updateRuleUI(rule.element, false));
+        } else {
+            const errorData = await response.json();
+            showToast(errorData.detail || "Failed to update password.", "error");
+        }
+    } catch (error) {
+        showToast("Network error. Please try again.", "error");
+    } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+});
+
+document.getElementById('forgot-current-password-btn').addEventListener('click', async function () {
+    if (!checkTokenExp()) return;
+    const userEmail = document.getElementById('profile-email').value;
+    const btn = this;
+    const originalText = btn.textContent;
+
+    if (!userEmail || userEmail === "Loading...") {
+        showToast("Please wait for your profile to load.", "error");
+        return;
+    }
+
+    btn.textContent = "Sending...";
+    btn.classList.add("opacity-50", "pointer-events-none");
+
+    try {
+        const response = await apiFetch('/api/auth/forgot-password', {
+            method: 'POST',
+            body: { email: userEmail }
+        });
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+            return;
+        }
+
+        if (response.ok) {
+            showToast("A reset link has been sent to your email!", "success");
+
+            setTimeout(() => {
+                localStorage.removeItem('fastsign_logged_in');
+                localStorage.removeItem('fastsign_user_name');
+                window.location.replace('login.html');
+            }, 2500);
+        } else {
+            const errorData = await response.json();
+            showToast(errorData.detail || "Failed to send reset link.", "error");
+            btn.textContent = originalText;
+            btn.classList.remove("opacity-50", "pointer-events-none");
+        }
+    } catch (error) {
+        showToast("Network error. Please try again.", "error");
+        btn.textContent = originalText;
+        btn.classList.remove("opacity-50", "pointer-events-none");
+    }
+});
+
+document.addEventListener('DOMContentLoaded', initSettings);
+
+const avatarBtn = document.getElementById('avatar-btn');
+const dropdown = document.getElementById('avatar-dropdown');
+avatarBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    dropdown.classList.toggle('hidden');
+});
+document.addEventListener('click', (e) => {
+    if (!dropdown.contains(e.target) && !avatarBtn.contains(e.target)) {
+        dropdown.classList.add('hidden');
+    }
+});
+
+const logoutBtn = document.getElementById('logout-btn');
+if (logoutBtn) {
+    logoutBtn.addEventListener('click', () => logout('login.html'));
+}
+
+function openDeleteAccountModal() {
+    if (!checkTokenExp()) return;
+    document.getElementById('delete-account-modal').classList.remove('hidden');
+}
+
+function closeDeleteAccountModal() {
+    if (!checkTokenExp()) return;
+    document.getElementById('delete-account-modal').classList.add('hidden');
+}
+
+document.getElementById('confirm-delete-account-btn').addEventListener('click', async function () {
+    if (!checkTokenExp()) return;
+    const btn = this;
+    const originalText = btn.textContent;
+    btn.textContent = "Deleting...";
+    btn.disabled = true;
+
+    try {
+        const response = await apiFetch('/api/auth/account', {
+            method: 'DELETE'
+        });
+
+        if (response.ok) {
+            localStorage.clear();
+
+            window.location.replace('index.html');
+        } else {
+            const errorData = await response.json();
+            showToast(errorData.detail || "Failed to delete account.", "error");
+            btn.textContent = originalText;
+            btn.disabled = false;
+            closeDeleteAccountModal();
+        }
+    } catch (error) {
+        showToast("Network error. Please try again.", "error");
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+});

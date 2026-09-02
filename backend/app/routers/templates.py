@@ -1,0 +1,129 @@
+from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request
+from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
+from urllib.parse import quote
+import pymupdf as fitz
+import os, uuid, shutil
+from app.db.models import Document, Template, ActivityLog
+from app.db.database import get_db
+from app.schemas import documents as schemas
+from app.core.config import settings
+from app.core.security import limiter, get_current_user
+from app.services.background_jobs import notify_user
+
+router = APIRouter(prefix="/documents/templates", tags=["Templates"])
+
+UPLOAD_DIR = "uploads"
+TEMPLATE_DIR = "templates_storage"
+
+@router.get("/all")
+def get_user_templates(db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    templates = db.query(Template).filter(Template.owner_id == current_user.id).order_by(Template.created_at.desc()).all()
+    return [{"id": t.id, "title": t.title, "created_at": t.created_at.isoformat() if t.created_at else None} for t in templates]
+
+
+@router.post("/upload")
+@limiter.limit("100/hour")
+async def upload_template(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    if file.content_type != "application/pdf" and not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
+
+    file_bytes = await file.read()
+    if len(file_bytes) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File size exceeds the 5MB limit.")
+    if not file_bytes.startswith(b"%PDF-"):
+        raise HTTPException(status_code=400, detail="Security Alert: Invalid PDF signature (Magic bytes mismatch).")
+
+    try:
+        pdf_check = fitz.open(stream=file_bytes, filetype="pdf")
+        pdf_check.close()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Security Alert: Corrupted or disguised file detected.")
+
+    filename = f"{uuid.uuid4()}_{file.filename}"
+    file_path = os.path.join(TEMPLATE_DIR, filename)
+    with open(file_path, "wb") as buffer:
+        buffer.write(file_bytes)
+
+    title = os.path.splitext(file.filename)[0]
+    new_template = Template(title=title, file_path=file_path, owner_id=current_user.id)
+    db.add(new_template)
+    db.commit()
+    db.refresh(new_template)
+
+    return {"message": "Template created successfully", "id": new_template.id}
+
+
+@router.put("/{template_id}/rename")
+async def rename_template(template_id: str, data: schemas.RenameDocumentRequest, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    template.title = data.new_title.strip()
+    db.commit()
+    await notify_user(current_user.id, {"type": "updated"})
+    return {"message": "Template renamed successfully"}
+
+
+@router.post("/{template_id}/use")
+async def use_template(request: Request, template_id: str, data: schemas.UseTemplateRequest, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    if current_user.subscription_plan != "pro" and current_user.total_uploads >= 5:
+        raise HTTPException(status_code=403, detail="You have reached the limit of 5 free documents. Please upgrade to Pro for unlimited access.")
+
+    template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
+    if not template or not os.path.exists(template.file_path):
+        raise HTTPException(status_code=404, detail="Template not found.")
+
+    new_filename = f"{uuid.uuid4()}_from_template.pdf"
+    new_file_path = os.path.join(UPLOAD_DIR, new_filename)
+    shutil.copyfile(template.file_path, new_file_path)
+
+    secure_token = str(uuid.uuid4())
+    new_doc = Document(
+        title=template.title, file_url=new_file_path, secure_token=secure_token,
+        signer_email=data.signer_email, owner_id=current_user.id
+    )
+    client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
+    new_log = ActivityLog(user_id=current_user.id, action="USE_TEMPLATE", details=f"Generated document from template: {template.title}", ip_address=client_ip)
+    db.add(new_log)
+
+    if current_user.subscription_plan != "pro":
+        current_user.total_uploads = (current_user.total_uploads or 0) + 1
+
+    db.add(new_doc)
+    db.commit()
+    db.refresh(new_doc)
+
+    await notify_user(current_user.id, {"type": "created"})
+
+    return {
+        "message": "Document generated from template",
+        "secure_token": secure_token,
+        "signing_url": f"{settings.FRONTEND_URL}/sign.html?token={secure_token}"
+    }
+
+
+@router.delete("/{template_id}")
+async def delete_template(template_id: str, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    if os.path.exists(template.file_path):
+        os.remove(template.file_path)
+
+    db.delete(template)
+    db.commit()
+    await notify_user(current_user.id, {"type": "updated"})
+    return {"message": "Template deleted successfully"}
+
+
+@router.get("/{template_id}/view")
+def view_template(template_id: str, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
+    if not template or not os.path.exists(template.file_path):
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    encoded_title = quote(f"{template.title}.pdf")
+    return FileResponse(template.file_path, media_type="application/pdf", headers={"Content-Disposition": f"inline; filename*=utf-8''{encoded_title}"})

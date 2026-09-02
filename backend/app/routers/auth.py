@@ -1,0 +1,314 @@
+from datetime import timedelta, datetime, timezone
+from fastapi import APIRouter, Depends, HTTPException, status, Request, Response
+from fastapi.responses import RedirectResponse
+from sqlalchemy.orm import Session
+from jose import jwt, JWTError, ExpiredSignatureError
+import httpx, os, re, stripe
+from disposable_email_domains import blocklist
+from app.db import models
+from app.db.database import get_db
+from app.schemas import auth as schemas
+from app.core.config import settings
+from app.core.security import (
+    limiter, pwd_context, verify_password, hash_password,
+    create_access_token, get_current_user
+)
+
+router = APIRouter(prefix="/api/auth", tags=["Auth"])
+
+
+@router.post("/register", status_code=status.HTTP_201_CREATED)
+@limiter.limit("3/hour")
+async def register_user(request: Request, user: schemas.UserCreate, db: Session = Depends(get_db)):
+    domain = user.email.split('@')[-1].lower()
+    if domain in blocklist:
+        raise HTTPException(status_code=400, detail="Please use a valid email address (Gmail, Outlook, or a work email).")
+
+    if settings.RECAPTCHA_SECRET_KEY:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                "https://www.google.com/recaptcha/api/siteverify",
+                data={"secret": settings.RECAPTCHA_SECRET_KEY, "response": user.recaptcha_token}
+            )
+            result = response.json()
+            if not result.get("success") or result.get("score", 0) < 0.5:
+                raise HTTPException(status_code=400, detail="Security verification failed (Bot activity detected).")
+
+    existing_user = db.query(models.User).filter(models.User.email == user.email).first()
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Email already registered")
+
+    hashed_pwd = pwd_context.hash(user.password[:72])
+
+    new_user = models.User(full_name=user.full_name, email=user.email, hashed_password=hashed_pwd)
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
+    client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
+    new_log = models.ActivityLog(user_id=new_user.id, action="REGISTER", details="Account created", ip_address=client_ip)
+    db.add(new_log)
+    db.commit()
+
+    verification_token = create_access_token(data={"sub": new_user.email, "type": "verify_email"}, expires_delta=timedelta(minutes=30))
+    verify_url = f"{settings.BACKEND_URL}/api/auth/verify?token={verification_token}"
+
+    print(f"\n--- MOCK EMAIL (REGISTER) ---", flush=True)
+    print(f"To: {new_user.email}", flush=True)
+    print(f"Subject: Verify your FastSign account", flush=True)
+    print(f"Link: {verify_url}", flush=True)
+    print(f"-----------------------------\n", flush=True)
+
+    return {"message": "User created successfully. Please check your email to verify.", "pending_email": new_user.email}
+
+
+@router.post("/login")
+@limiter.limit("5/minute")
+def login(request: Request, response: Response, user_credentials: schemas.UserLogin, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.email == user_credentials.email).first()
+
+    if not user or not verify_password(user_credentials.password, user.hashed_password):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    if not user.is_verified:
+        raise HTTPException(status_code=403, detail="Please verify your email to log in. Check your inbox.")
+
+    access_token = create_access_token(data={"sub": user.email, "type": "session"}, expires_delta=timedelta(days=7))
+
+    client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
+    new_log = models.ActivityLog(user_id=user.id, action="LOGIN", details="User logged in", ip_address=client_ip)
+    db.add(new_log)
+
+    user.last_login = datetime.now(timezone.utc)
+    db.commit()
+
+    response.set_cookie(key="fastsign_token", value=access_token, httponly=True, secure=True, samesite="strict", max_age=7 * 24 * 60 * 60)
+
+    return {"message": "Login successful", "full_name": user.full_name}
+
+
+@router.post("/logout")
+def logout(response: Response):
+    response.delete_cookie("fastsign_token", httponly=True, secure=True, samesite="strict")
+    return {"message": "Logged out successfully"}
+
+
+@router.get("/me")
+def get_current_user_info(current_user: models.User = Depends(get_current_user)):
+    cancel_at = None
+    if current_user.subscription_plan == "pro" and current_user.stripe_customer_id:
+        try:
+            subscriptions = stripe.Subscription.list(customer=current_user.stripe_customer_id, status="all")
+            for sub in subscriptions.data:
+                if sub.status in ["active", "trialing"]:
+                    if sub.cancel_at_period_end or sub.cancel_at:
+                        cancel_at = sub.cancel_at or sub.current_period_end
+                    print(f"DEBUG STRIPE: Sub Status = {sub.status}, Canceled = {bool(cancel_at)}")
+                    break
+        except Exception as e:
+            print(f"Stripe Fetch Error: {e}")
+
+    return {
+        "id": current_user.id,
+        "full_name": current_user.full_name,
+        "email": current_user.email,
+        "is_verified": current_user.is_verified,
+        "is_admin": current_user.email == settings.SUPER_ADMIN_EMAIL,
+        "subscription_plan": current_user.subscription_plan,
+        "billing_cycle": current_user.billing_cycle,
+        "cancel_at": cancel_at,
+        "documents_count": current_user.total_uploads or 0,
+        "email_notifications": current_user.email_notifications,
+        "automated_reminders": getattr(current_user, 'automated_reminders', True)
+    }
+
+
+@router.put("/name")
+def update_profile(data: schemas.ProfileUpdateRequest, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    current_user.full_name = data.full_name
+    db.commit()
+    return {"message": "Profile updated successfully", "full_name": current_user.full_name}
+
+
+@router.get("/verify")
+def verify_email(token: str, db: Session = Depends(get_db)):
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        email: str = payload.get("sub")
+        token_type: str = payload.get("type")
+        if token_type != "verify_email":
+            return RedirectResponse(url=f"{settings.FRONTEND_URL}/email_error.html")
+    except Exception:
+        return RedirectResponse(url=f"{settings.FRONTEND_URL}/email_error.html")
+
+    if email is None:
+        return RedirectResponse(url=f"{settings.FRONTEND_URL}/email_error.html")
+
+    user = db.query(models.User).filter(models.User.email == email).first()
+    if not user:
+        return RedirectResponse(url=f"{settings.FRONTEND_URL}/email_error.html")
+
+    if user.is_verified:
+        return RedirectResponse(url=f"{settings.FRONTEND_URL}/login.html?already_verified=true")
+
+    user.is_verified = True
+    db.commit()
+    return RedirectResponse(url=f"{settings.FRONTEND_URL}/email_success.html")
+
+
+@router.get("/check-status")
+@limiter.limit("20/minute")
+def check_status(request: Request, email: str, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.email == email).first()
+    if user and user.is_verified:
+        return {"verified": True}
+    return {"verified": False}
+
+
+@router.post("/forgot-password")
+@limiter.limit("3/15minutes")
+def forgot_password(request: Request, body: schemas.ForgotPasswordRequest, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.email == body.email).first()
+    if not user:
+        return {"message": "If an account exists, a reset link has been sent."}
+
+    user.reset_token_version += 1
+    db.commit()
+
+    reset_token = create_access_token(
+        data={"sub": user.email, "version": user.reset_token_version, "type": "password_reset"},
+        expires_delta=timedelta(minutes=15)
+    )
+    reset_url = f"{settings.BACKEND_URL}/api/auth/reset-password/verify?token={reset_token}"
+
+    print(f"\n--- MOCK EMAIL ---", flush=True)
+    print(f"To: {user.email}", flush=True)
+    print(f"Subject: Reset your FastSign password", flush=True)
+    print(f"Link: {reset_url}", flush=True)
+    print(f"------------------\n", flush=True)
+
+    return {"message": "If an account exists, a reset link has been sent."}
+
+
+@router.put("/password")
+def update_password(data: schemas.PasswordUpdateRequest, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    if not pwd_context.verify(data.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=400, detail="Incorrect current password")
+
+    if data.current_password == data.new_password:
+        raise HTTPException(status_code=400, detail="New password cannot be the same as the current password")
+
+    new_pwd = data.new_password
+    if len(new_pwd) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters long")
+    if not re.search(r"[A-ZΆΈΉΊΌΎΏΑ-Ω]", new_pwd):
+        raise HTTPException(status_code=400, detail="Password must contain at least one uppercase letter")
+    if not re.search(r"[0-9]", new_pwd):
+        raise HTTPException(status_code=400, detail="Password must contain at least one number")
+    if not re.search(r"[^A-Za-z0-9Ά-Ωά-ωάέήίόύώΆΈΉΊΌΎΏ]", new_pwd):
+        raise HTTPException(status_code=400, detail="Password must contain at least one special character")
+
+    current_user.hashed_password = pwd_context.hash(new_pwd)
+    db.commit()
+    return {"message": "Password updated successfully"}
+
+
+@router.post("/reset-password")
+def reset_password(request: schemas.ResetPasswordRequest, db: Session = Depends(get_db)):
+    try:
+        payload = jwt.decode(request.token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        email: str = payload.get("sub")
+        token_version: int = payload.get("version")
+        token_type: str = payload.get("type")
+        if email is None or token_type != "password_reset":
+            raise HTTPException(status_code=400, detail="Invalid token.")
+    except (JWTError, Exception):
+        raise HTTPException(status_code=400, detail="The reset link has expired or is invalid.")
+
+    user = db.query(models.User).filter(models.User.email == email).first()
+    if not user or token_version != user.reset_token_version:
+        raise HTTPException(status_code=400, detail="The reset link has expired or is invalid.")
+
+    user.hashed_password = hash_password(request.new_password)
+    user.reset_token_version += 1
+    db.commit()
+    return {"message": "Password has been reset successfully."}
+
+
+@router.get("/reset-password/verify")
+def verify_reset_link(token: str, db: Session = Depends(get_db)):
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        email: str = payload.get("sub")
+        token_version: int = payload.get("version")
+        token_type: str = payload.get("type")
+        if email is None or token_type != "password_reset":
+            return RedirectResponse(url=f"{settings.FRONTEND_URL}/forgot_password.html?expired=true")
+
+        user = db.query(models.User).filter(models.User.email == email).first()
+        if not user or token_version != user.reset_token_version:
+            return RedirectResponse(url=f"{settings.FRONTEND_URL}/forgot_password.html?expired=true")
+    except ExpiredSignatureError:
+        return RedirectResponse(url=f"{settings.FRONTEND_URL}/forgot_password.html?expired=true")
+    except (JWTError, Exception):
+        return RedirectResponse(url=f"{settings.FRONTEND_URL}/forgot_password.html?expired=true")
+
+    return RedirectResponse(url=f"{settings.FRONTEND_URL}/reset_password.html?token={token}")
+
+
+@router.post("/resend-verification")
+@limiter.limit("3/15minutes")
+def resend_verification(request: Request, body: schemas.ResendVerificationRequest, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.email == body.email).first()
+    if user and not user.is_verified:
+        verification_token = create_access_token(data={"sub": user.email, "type": "verify_email"}, expires_delta=timedelta(minutes=30))
+        verify_url = f"{settings.BACKEND_URL}/api/auth/verify?token={verification_token}"
+
+        print(f"\n--- MOCK EMAIL (RESEND VERIFICATION) ---", flush=True)
+        print(f"To: {user.email}", flush=True)
+        print(f"Subject: Verify your FastSign account", flush=True)
+        print(f"Link: {verify_url}", flush=True)
+        print(f"----------------------------------------\n", flush=True)
+
+    return {"message": "If an unverified account exists, a new verification link has been sent."}
+
+
+@router.delete("/account")
+def delete_user_account(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    if current_user.stripe_customer_id:
+        try:
+            stripe.Customer.delete(current_user.stripe_customer_id)
+            print(f"Stripe Customer {current_user.stripe_customer_id} deleted successfully.")
+        except Exception as e:
+            print(f"Failed to delete Stripe customer for {current_user.email}: {e}")
+
+    db.query(models.ActivityLog).filter(models.ActivityLog.user_id == current_user.id).update({"user_id": None})
+
+    user_docs = db.query(models.Document).filter(models.Document.owner_id == current_user.id).all()
+    for doc in user_docs:
+        if doc.file_url and os.path.exists(doc.file_url):
+            os.remove(doc.file_url)
+        if doc.signed_file_url and os.path.exists(doc.signed_file_url):
+            os.remove(doc.signed_file_url)
+
+    user_templates = db.query(models.Template).filter(models.Template.owner_id == current_user.id).all()
+    for tpl in user_templates:
+        if tpl.file_path and os.path.exists(tpl.file_path):
+            os.remove(tpl.file_path)
+
+    db.query(models.Document).filter(models.Document.owner_id == current_user.id).delete()
+    db.query(models.Template).filter(models.Template.owner_id == current_user.id).delete()
+
+    db.delete(current_user)
+    db.commit()
+    return {"message": "Account, Stripe subscriptions, and all associated documents deleted successfully"}
+
+
+@router.put("/settings")
+async def update_settings(settings_data: schemas.SettingsUpdate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    if settings_data.email_notifications is not None:
+        current_user.email_notifications = settings_data.email_notifications
+    if settings_data.automated_reminders is not None:
+        current_user.automated_reminders = settings_data.automated_reminders
+    db.commit()
+    return {"message": "Settings updated"}
