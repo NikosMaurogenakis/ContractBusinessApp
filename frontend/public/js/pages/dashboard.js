@@ -327,6 +327,137 @@ cancelAfterReach.addEventListener('click', async function () {
     if (!checkTokenExp()) return;
 });
 
+let sigPositionTemplateId = null;
+let sigPositionCurrentPage = 1;
+let sigPositionTotalPages = 1;
+let sigPositionSelected = null;
+let sigPositionOnDoneCallback = null;
+
+const sigPositionModal = document.getElementById('signature-position-modal');
+const sigPositionImage = document.getElementById('sig-position-page-image');
+const sigPositionMarker = document.getElementById('sig-position-marker');
+const sigPositionImageWrapper = document.getElementById('sig-position-image-wrapper');
+const sigPositionPageInfo = document.getElementById('sig-position-page-info');
+const sigPositionPrevBtn = document.getElementById('sig-position-prev-page');
+const sigPositionNextBtn = document.getElementById('sig-position-next-page');
+const saveSigPositionBtn = document.getElementById('save-sig-position-btn');
+const skipSigPositionBtn = document.getElementById('skip-sig-position-btn');
+const closeSigPositionBtn = document.getElementById('close-sig-position-modal-btn');
+
+async function openSignaturePositionModal(templateId, onDone) {
+    sigPositionTemplateId = templateId;
+    sigPositionCurrentPage = 1;
+    sigPositionSelected = null;
+    sigPositionOnDoneCallback = onDone;
+    saveSigPositionBtn.disabled = true;
+    sigPositionMarker.classList.add('hidden');
+
+    try {
+        const res = await apiFetch(`/documents/templates/${templateId}/page-count`);
+        sigPositionTotalPages = res.ok ? (await res.json()).page_count : 1;
+    } catch (e) {
+        sigPositionTotalPages = 1;
+    }
+
+    sigPositionModal.classList.remove('hidden');
+    loadSigPositionPage(1);
+}
+
+function closeSignaturePositionModal() {
+    sigPositionModal.classList.add('hidden');
+    if (sigPositionOnDoneCallback) {
+        const cb = sigPositionOnDoneCallback;
+        sigPositionOnDoneCallback = null;
+        cb();
+    }
+}
+
+function updateSigPositionPager() {
+    sigPositionPageInfo.textContent = `Page ${sigPositionCurrentPage} of ${sigPositionTotalPages}`;
+    sigPositionPrevBtn.disabled = sigPositionCurrentPage <= 1;
+    sigPositionNextBtn.disabled = sigPositionCurrentPage >= sigPositionTotalPages;
+}
+
+function loadSigPositionPage(pageNum) {
+    sigPositionCurrentPage = pageNum;
+    sigPositionMarker.classList.add('hidden');
+    saveSigPositionBtn.disabled = true;
+    sigPositionImage.src = `${API_URL}/documents/templates/${sigPositionTemplateId}/preview-image?page=${pageNum}`;
+    updateSigPositionPager();
+}
+
+sigPositionPrevBtn.addEventListener('click', () => {
+    if (sigPositionCurrentPage > 1) loadSigPositionPage(sigPositionCurrentPage - 1);
+});
+sigPositionNextBtn.addEventListener('click', () => {
+    if (sigPositionCurrentPage < sigPositionTotalPages) loadSigPositionPage(sigPositionCurrentPage + 1);
+});
+
+sigPositionImageWrapper.addEventListener('click', (e) => {
+    const rect = sigPositionImage.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const clickY = e.clientY - rect.top;
+
+    if (clickX < 0 || clickY < 0 || clickX > rect.width || clickY > rect.height) return;
+
+    const markerWidthPx = 90;
+    const markerHeightPx = 36;
+
+    let boxLeftPx = clickX - (markerWidthPx / 2);
+    let boxTopPx = clickY - (markerHeightPx / 2);
+
+    boxLeftPx = Math.max(0, Math.min(boxLeftPx, rect.width - markerWidthPx));
+    boxTopPx = Math.max(0, Math.min(boxTopPx, rect.height - markerHeightPx));
+
+    sigPositionSelected = {
+        page: sigPositionCurrentPage,
+        x: boxLeftPx / rect.width,
+        y: boxTopPx / rect.height
+    };
+
+    sigPositionMarker.style.left = `${boxLeftPx}px`;
+    sigPositionMarker.style.top = `${boxTopPx}px`;
+    sigPositionMarker.classList.remove('hidden');
+
+    saveSigPositionBtn.disabled = false;
+});
+
+saveSigPositionBtn.addEventListener('click', async () => {
+    if (!sigPositionSelected) return;
+
+    const originalText = saveSigPositionBtn.textContent;
+    saveSigPositionBtn.textContent = 'Saving...';
+    saveSigPositionBtn.disabled = true;
+
+    try {
+        const res = await apiFetch(`/documents/templates/${sigPositionTemplateId}/signature-position`, {
+            method: 'PUT',
+            body: { page: sigPositionSelected.page, x: sigPositionSelected.x, y: sigPositionSelected.y }
+        });
+
+        if (res.status === 401) {
+            await redirectToExpiredLogin(res);
+            return;
+        }
+
+        if (res.ok) {
+            showToast("Signature position saved!", "success");
+            closeSignaturePositionModal();
+        } else {
+            showToast("Failed to save signature position.", "error");
+            saveSigPositionBtn.textContent = originalText;
+            saveSigPositionBtn.disabled = false;
+        }
+    } catch (e) {
+        showToast("Network error.", "error");
+        saveSigPositionBtn.textContent = originalText;
+        saveSigPositionBtn.disabled = false;
+    }
+});
+
+skipSigPositionBtn.addEventListener('click', closeSignaturePositionModal);
+closeSigPositionBtn.addEventListener('click', closeSignaturePositionModal);
+
 document.addEventListener("DOMContentLoaded", () => {
     const fileInput = document.getElementById("file-upload");
     const dropzone = document.getElementById("dropzone");
@@ -555,9 +686,15 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById('file-upload').disabled = true;
             }
 
-            openUploadShareModal(data.secure_token);
-
             refreshCurrentList();
+
+            if (data.is_template && data.template_id) {
+                openSignaturePositionModal(data.template_id, () => {
+                    openUploadShareModal(data.secure_token);
+                });
+            } else {
+                openUploadShareModal(data.secure_token);
+            }
 
             setTimeout(() => {
                 fileInput.value = "";
@@ -861,7 +998,11 @@ document.addEventListener("visibilitychange", () => {
         stopSSE();
     } else {
         startSSE();
-        if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
+        if (currentTab === 'agreements') {
+            if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
+        } else {
+            if (typeof loadTemplates === 'function') loadTemplates();
+        }
     }
 });
 

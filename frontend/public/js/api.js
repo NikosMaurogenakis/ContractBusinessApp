@@ -7,7 +7,8 @@ async function apiFetch(path, options = {}) {
         headers: { ...(options.headers || {}) }
     };
 
-    if (opts.body && typeof opts.body !== "string") {
+    const isFormData = opts.body instanceof FormData;
+    if (opts.body && typeof opts.body !== "string" && !isFormData) {
         opts.headers["Content-Type"] = "application/json";
         opts.body = JSON.stringify(opts.body);
     }

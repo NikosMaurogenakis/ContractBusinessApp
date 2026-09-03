@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request
+from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from urllib.parse import quote
@@ -82,7 +82,10 @@ async def use_template(request: Request, template_id: str, data: schemas.UseTemp
     secure_token = str(uuid.uuid4())
     new_doc = Document(
         title=template.title, file_url=new_file_path, secure_token=secure_token,
-        signer_email=data.signer_email, owner_id=current_user.id
+        signer_email=data.signer_email, owner_id=current_user.id,
+        signature_page=template.signature_page,
+        signature_x=template.signature_x,    
+        signature_y=template.signature_y
     )
     client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
     new_log = ActivityLog(user_id=current_user.id, action="USE_TEMPLATE", details=f"Generated document from template: {template.title}", ip_address=client_ip)
@@ -127,3 +130,54 @@ def view_template(template_id: str, db: Session = Depends(get_db), current_user 
 
     encoded_title = quote(f"{template.title}.pdf")
     return FileResponse(template.file_path, media_type="application/pdf", headers={"Content-Disposition": f"inline; filename*=utf-8''{encoded_title}"})
+
+@router.put("/{template_id}/signature-position")
+async def set_signature_position(
+    template_id: str,
+    data: schemas.SetSignaturePositionRequest,
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
+):
+    template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    if data.page < 1:
+        raise HTTPException(status_code=400, detail="Invalid page number")
+    if not (0 <= data.x <= 1) or not (0 <= data.y <= 1):
+        raise HTTPException(status_code=400, detail="Coordinates must be between 0 and 1")
+
+    template.signature_page = data.page
+    template.signature_x = data.x
+    template.signature_y = data.y
+    db.commit()
+
+    return {"message": "Signature position saved"}
+
+@router.get("/{template_id}/page-count")
+def get_template_page_count(template_id: str, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
+    if not template or not os.path.exists(template.file_path):
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    pdf_doc = fitz.open(template.file_path)
+    count = len(pdf_doc)
+    pdf_doc.close()
+    return {"page_count": count}
+
+@router.get("/{template_id}/preview-image")
+def get_template_preview_image(template_id: str, page: int = 1, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
+    if not template or not os.path.exists(template.file_path):
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    pdf_doc = fitz.open(template.file_path)
+    if page < 1 or page > len(pdf_doc):
+        pdf_doc.close()
+        raise HTTPException(status_code=400, detail="Invalid page number")
+
+    pix = pdf_doc[page - 1].get_pixmap(dpi=150)
+    img_bytes = pix.tobytes("png")
+    pdf_doc.close()
+
+    return Response(content=img_bytes, media_type="image/png")

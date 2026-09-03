@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Boolean
+from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Boolean, Float
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from datetime import datetime, timezone
@@ -48,6 +48,10 @@ class Document(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     signed_at = Column(DateTime, nullable=True)
 
+    signature_page = Column(Integer, nullable=True)
+    signature_x = Column(Float, nullable=True)
+    signature_y = Column(Float, nullable=True)
+
     owner = relationship("User", back_populates="documents")
 
 class Template(Base):
@@ -58,6 +62,10 @@ class Template(Base):
     file_path = Column(String, nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     owner_id = Column(String, ForeignKey("users.id"))
+
+    signature_page = Column(Integer, nullable=True)
+    signature_x = Column(Float, nullable=True)
+    signature_y = Column(Float, nullable=True)
 
     owner = relationship("User", back_populates="templates")
 

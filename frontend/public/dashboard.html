@@ -117,11 +117,19 @@
                     </div>
                 </div>
 
-                <div class="w-full max-w-md mb-5 flex items-center justify-start gap-2 pl-1">
+                <div class="w-full max-w-md mb-5 flex items-center justify-start gap-1.5 pl-1">
                     <input type="checkbox" id="save-as-template-checkbox" class="w-4 h-4 text-[#1A1A1A] border-[#E8E4D9] rounded focus:ring-0 cursor-pointer">
                     <label for="save-as-template-checkbox" class="text-xs font-semibold text-[#5C5952] cursor-pointer select-none">
                         Save as template for future use
                     </label>
+                    <div class="relative group flex items-center">
+                        <svg class="w-3.5 h-3.5 text-gray-300 hover:text-gray-500 cursor-help transition" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"></path>
+                        </svg>
+                        <div class="hidden group-hover:block absolute left-0 bottom-full mb-2 w-60 bg-gray-900 text-white text-[11px] leading-snug rounded-lg px-3 py-2 shadow-lg z-20">
+                            Choose exactly where the signature lands on the document. Otherwise, it's added on a summary page at the end.
+                        </div>
+                    </div>
                 </div>
 
                 <button id="generate-btn" class="w-full max-w-md btn-shine bg-black text-[#F5F2EB] px-10 py-4 rounded-xl text-lg font-bold shadow-xl hover:bg-gray-800 transition transform hover:-translate-y-1">
@@ -298,6 +306,40 @@
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
                     Send via Email
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="signature-position-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="p-5 border-b border-gray-100 flex items-center justify-between">
+                <h3 class="text-lg font-bold text-[#1A1A1A]">Click where the signature should go</h3>
+                <button id="close-sig-position-modal-btn" class="text-gray-400 hover:text-black">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+
+            <div class="p-4 flex items-center justify-between gap-3 border-b border-gray-100 bg-gray-50">
+                <button id="sig-position-prev-page" class="px-3 py-1.5 text-sm font-bold border border-gray-200 rounded-lg hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed">&larr; Prev</button>
+                <span id="sig-position-page-info" class="text-sm font-semibold text-gray-600">Page 1 of 1</span>
+                <button id="sig-position-next-page" class="px-3 py-1.5 text-sm font-bold border border-gray-200 rounded-lg hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed">Next &rarr;</button>
+            </div>
+
+            <div class="flex-grow overflow-auto p-4 bg-gray-100 flex justify-center">
+                <div id="sig-position-image-wrapper" class="relative inline-block cursor-crosshair">
+                    <img id="sig-position-page-image" class="max-w-full block select-none" draggable="false" alt="Document page preview">
+                    <div id="sig-position-marker" class="hidden absolute w-[90px] h-[36px] border-2 border-blue-600 bg-blue-500/20 rounded flex items-center justify-center pointer-events-none transition-all duration-150">
+                        <span class="text-[9px] font-bold text-blue-700 uppercase tracking-wider">Signature</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-5 border-t border-gray-100 flex items-center justify-between gap-3">
+                <p class="text-xs text-gray-400">Click anywhere on the document above.</p>
+                <div class="flex gap-2">
+                    <button id="skip-sig-position-btn" class="px-4 py-2.5 text-sm font-bold text-gray-500 hover:text-black transition">Skip for now</button>
+                    <button id="save-sig-position-btn" disabled class="px-6 py-2.5 bg-black text-white rounded-xl text-sm font-bold hover:bg-gray-800 transition disabled:opacity-40 disabled:cursor-not-allowed">Save Position</button>
+                </div>
             </div>
         </div>
     </div>

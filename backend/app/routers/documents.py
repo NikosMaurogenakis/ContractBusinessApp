@@ -124,6 +124,8 @@ async def upload_document(
 
     db.commit()
     db.refresh(new_doc)
+    if saved_as_template:
+        db.refresh(new_template)
 
     await notify_user(current_user.id, {"type": "created"})
 
@@ -131,7 +133,8 @@ async def upload_document(
         "message": "Document uploaded successfully",
         "secure_token": secure_token,
         "title": new_doc.title,
-        "is_template": saved_as_template
+        "is_template": saved_as_template,
+        "template_id": new_template.id if saved_as_template else None
     }
 
 
@@ -358,6 +361,17 @@ async def sign_document(
     sig_img_path = vectors_to_image(data.signature_data)
 
     pdf_doc = fitz.open(document.file_url)
+    
+    if document.signature_page and 1 <= document.signature_page <= len(pdf_doc):
+        target_page = pdf_doc[document.signature_page - 1]
+        box_width, box_height = 180, 70
+
+        box_x = document.signature_x * target_page.rect.width
+        box_y = document.signature_y * target_page.rect.height
+
+        sig_rect_inline = fitz.Rect(box_x, box_y, box_x + box_width, box_y + box_height) & target_page.rect
+        target_page.insert_image(sig_rect_inline, filename=sig_img_path)
+
     page = pdf_doc.new_page(width=595, height=842)
     
     page.draw_rect(fitz.Rect(30, 30, 565, 812), color=(0.9, 0.9, 0.9), width=1)

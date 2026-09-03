@@ -19,3 +19,8 @@ class SignDocumentRequest(BaseModel):
     signer_name: Optional[str] = None
     signer_email: Optional[str] = None
     signer_timestamp: Optional[str] = None
+
+class SetSignaturePositionRequest(BaseModel):
+    page: int
+    x: float
+    y: float
