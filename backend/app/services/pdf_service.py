@@ -7,21 +7,30 @@ from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "static")
 
-
-def vectors_to_image(paths, width=600, height=200):
+def vectors_to_image(paths, width=1800, height=600):
     img = Image.new("RGBA", (width, height), (255, 255, 255, 0))
     draw = ImageDraw.Draw(img)
 
+    all_x, all_y = [], []
     for path in paths:
         if len(path) < 2:
             continue
         points = [(pt["x"] * width, pt["y"] * height) for pt in path]
-        draw.line(points, fill=(0, 0, 0, 255), width=4)
+        draw.line(points, fill=(0, 0, 0, 255), width=12)
+        all_x.extend(p[0] for p in points)
+        all_y.extend(p[1] for p in points)
+
+    if all_x and all_y:
+        pad = 20
+        left = max(0, min(all_x) - pad)
+        top = max(0, min(all_y) - pad)
+        right = min(width, max(all_x) + pad)
+        bottom = min(height, max(all_y) + pad)
+        img = img.crop((left, top, right, bottom))
 
     img_path = "/tmp/temp_signature.png"
     img.save(img_path, "PNG")
     return img_path
-
 
 def find_project_file(filename: str) -> Optional[str]:
     if os.path.exists(filename):

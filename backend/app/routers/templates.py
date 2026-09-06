@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from urllib.parse import quote
 import pymupdf as fitz
 import os, uuid, shutil
-from app.db.models import Document, Template, ActivityLog
+from app.db.models import Document, Template, ActivityLog, TemplateSignatureField, DocumentSignatureField
 from app.db.database import get_db
 from app.schemas import documents as schemas
 from app.core.config import settings
@@ -19,8 +19,12 @@ TEMPLATE_DIR = "templates_storage"
 @router.get("/all")
 def get_user_templates(db: Session = Depends(get_db), current_user = Depends(get_current_user)):
     templates = db.query(Template).filter(Template.owner_id == current_user.id).order_by(Template.created_at.desc()).all()
-    return [{"id": t.id, "title": t.title, "created_at": t.created_at.isoformat() if t.created_at else None} for t in templates]
-
+    return [{
+        "id": t.id,
+        "title": t.title,
+        "created_at": t.created_at.isoformat() if t.created_at else None,
+        "has_signature_position": len(t.signature_fields) > 0
+    } for t in templates]
 
 @router.post("/upload")
 @limiter.limit("100/hour")
@@ -80,13 +84,18 @@ async def use_template(request: Request, template_id: str, data: schemas.UseTemp
     shutil.copyfile(template.file_path, new_file_path)
 
     secure_token = str(uuid.uuid4())
+
+    new_doc_id = uuid.uuid4().hex
     new_doc = Document(
+        id=new_doc_id,
         title=template.title, file_url=new_file_path, secure_token=secure_token,
-        signer_email=data.signer_email, owner_id=current_user.id,
-        signature_page=template.signature_page,
-        signature_x=template.signature_x,    
-        signature_y=template.signature_y
+        signer_email=data.signer_email, owner_id=current_user.id
     )
+    db.add(new_doc)
+
+    for field in template.signature_fields:
+        db.add(DocumentSignatureField(document_id=new_doc_id, page=field.page, x=field.x, y=field.y))
+
     client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
     new_log = ActivityLog(user_id=current_user.id, action="USE_TEMPLATE", details=f"Generated document from template: {template.title}", ip_address=client_ip)
     db.add(new_log)
@@ -94,7 +103,6 @@ async def use_template(request: Request, template_id: str, data: schemas.UseTemp
     if current_user.subscription_plan != "pro":
         current_user.total_uploads = (current_user.total_uploads or 0) + 1
 
-    db.add(new_doc)
     db.commit()
     db.refresh(new_doc)
 
@@ -131,10 +139,19 @@ def view_template(template_id: str, db: Session = Depends(get_db), current_user 
     encoded_title = quote(f"{template.title}.pdf")
     return FileResponse(template.file_path, media_type="application/pdf", headers={"Content-Disposition": f"inline; filename*=utf-8''{encoded_title}"})
 
-@router.put("/{template_id}/signature-position")
-async def set_signature_position(
+@router.get("/{template_id}/signature-positions")
+def get_signature_positions(template_id: str, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    return [{"page": f.page, "x": f.x, "y": f.y} for f in template.signature_fields]
+
+
+@router.put("/{template_id}/signature-positions")
+async def set_signature_positions(
     template_id: str,
-    data: schemas.SetSignaturePositionRequest,
+    data: schemas.SetSignaturePositionsRequest,
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
 ):
@@ -142,17 +159,19 @@ async def set_signature_position(
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
 
-    if data.page < 1:
-        raise HTTPException(status_code=400, detail="Invalid page number")
-    if not (0 <= data.x <= 1) or not (0 <= data.y <= 1):
-        raise HTTPException(status_code=400, detail="Coordinates must be between 0 and 1")
+    for pos in data.positions:
+        if pos.page < 1:
+            raise HTTPException(status_code=400, detail="Invalid page number")
+        if not (0 <= pos.x <= 1) or not (0 <= pos.y <= 1):
+            raise HTTPException(status_code=400, detail="Coordinates must be between 0 and 1")
 
-    template.signature_page = data.page
-    template.signature_x = data.x
-    template.signature_y = data.y
+    db.query(TemplateSignatureField).filter(TemplateSignatureField.template_id == template_id).delete()
+
+    for pos in data.positions:
+        db.add(TemplateSignatureField(template_id=template_id, page=pos.page, x=pos.x, y=pos.y))
+
     db.commit()
-
-    return {"message": "Signature position saved"}
+    return {"message": "Signature positions saved", "count": len(data.positions)}
 
 @router.get("/{template_id}/page-count")
 def get_template_page_count(template_id: str, db: Session = Depends(get_db), current_user = Depends(get_current_user)):

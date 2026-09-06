@@ -86,14 +86,29 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 document.addEventListener('DOMContentLoaded', () => {
-    if (!localStorage.getItem('fastsign_cookies_accepted')) {
+    const cookieNotice = document.getElementById('cookie-notice');
+    const acceptCookiesBtn = document.getElementById('accept-cookies');
+    const declineCookiesBtn = document.getElementById('decline-cookies');
+
+    const existingChoice = localStorage.getItem('fastsign_cookies_choice');
+
+    if (!existingChoice && cookieNotice) {
         setTimeout(() => {
-            document.getElementById('cookie-notice').classList.remove('translate-y-full');
+            cookieNotice.classList.remove('translate-y-full');
         }, 1000);
     }
 
-    document.getElementById('accept-cookies').addEventListener('click', () => {
-        localStorage.setItem('fastsign_cookies_accepted', 'true');
-        document.getElementById('cookie-notice').classList.add('translate-y-full');
-    });
+    function recordCookieChoice(choice) {
+        localStorage.setItem('fastsign_cookies_choice', choice);
+        localStorage.setItem('fastsign_cookies_choice_date', new Date().toISOString());
+        if (cookieNotice) cookieNotice.classList.add('translate-y-full');
+    }
+
+    if (acceptCookiesBtn) {
+        acceptCookiesBtn.addEventListener('click', () => recordCookieChoice('accepted'));
+    }
+
+    if (declineCookiesBtn) {
+        declineCookiesBtn.addEventListener('click', () => recordCookieChoice('declined'));
+    }
 });

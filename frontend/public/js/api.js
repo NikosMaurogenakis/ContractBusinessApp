@@ -15,3 +15,24 @@ async function apiFetch(path, options = {}) {
 
     return fetch(`${API_URL}${path}`, opts);
 }
+
+function extractFieldErrors(errData) {
+    const fieldErrors = {};
+    let generalMessage = null;
+
+    if (typeof errData?.detail === 'string') {
+        generalMessage = errData.detail;
+    } else if (Array.isArray(errData?.detail)) {
+        errData.detail.forEach(e => {
+            const field = Array.isArray(e.loc) ? e.loc[e.loc.length - 1] : null;
+            const msg = (e.msg || '').replace(/^Value error,\s*/, '') || 'Invalid value.';
+            if (field) {
+                fieldErrors[field] = msg;
+            } else {
+                generalMessage = msg;
+            }
+        });
+    }
+
+    return { fieldErrors, generalMessage };
+}

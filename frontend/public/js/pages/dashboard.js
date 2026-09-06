@@ -327,15 +327,19 @@ cancelAfterReach.addEventListener('click', async function () {
     if (!checkTokenExp()) return;
 });
 
-let sigPositionTemplateId = null;
+let sigPositionEntityType = null;
+let sigPositionEntityId = null;
+let sigPositionLinkedTemplateId = null;
 let sigPositionCurrentPage = 1;
 let sigPositionTotalPages = 1;
-let sigPositionSelected = null;
+let sigPositionFields = [];
 let sigPositionOnDoneCallback = null;
+let draggingFieldIndex = null;
+let sigPositionSigners = [];
+let sigPositionActiveSignerId = null;
 
 const sigPositionModal = document.getElementById('signature-position-modal');
 const sigPositionImage = document.getElementById('sig-position-page-image');
-const sigPositionMarker = document.getElementById('sig-position-marker');
 const sigPositionImageWrapper = document.getElementById('sig-position-image-wrapper');
 const sigPositionPageInfo = document.getElementById('sig-position-page-info');
 const sigPositionPrevBtn = document.getElementById('sig-position-prev-page');
@@ -344,23 +348,92 @@ const saveSigPositionBtn = document.getElementById('save-sig-position-btn');
 const skipSigPositionBtn = document.getElementById('skip-sig-position-btn');
 const closeSigPositionBtn = document.getElementById('close-sig-position-modal-btn');
 
-async function openSignaturePositionModal(templateId, onDone) {
-    sigPositionTemplateId = templateId;
+const BOX_WIDTH_PT = 140;
+const SIGNATURE_HEIGHT_PT = 50;
+const NAME_LABEL_HEIGHT_PT = 16;
+const TOTAL_HEIGHT_PT = SIGNATURE_HEIGHT_PT + NAME_LABEL_HEIGHT_PT;
+const PREVIEW_DPI = 150;
+
+function getMarkerSizePx() {
+    const rect = sigPositionImage.getBoundingClientRect();
+    const scaleX = rect.width / sigPositionImage.naturalWidth;
+    const scaleY = rect.height / sigPositionImage.naturalHeight;
+    const ptToPx = PREVIEW_DPI / 72;
+    return {
+        w: BOX_WIDTH_PT * ptToPx * scaleX,
+        h: TOTAL_HEIGHT_PT * ptToPx * scaleY,
+        sigH: SIGNATURE_HEIGHT_PT * ptToPx * scaleY
+    };
+}
+
+async function openSignaturePositionModal(entityType, entityId, onDone, linkedTemplateId = null) {
+    sigPositionEntityType = entityType;
+    sigPositionEntityId = entityId;
+    sigPositionLinkedTemplateId = linkedTemplateId;
     sigPositionCurrentPage = 1;
-    sigPositionSelected = null;
+    sigPositionFields = [];
+    sigPositionSigners = [];
+    sigPositionActiveSignerId = null;
     sigPositionOnDoneCallback = onDone;
     saveSigPositionBtn.disabled = true;
-    sigPositionMarker.classList.add('hidden');
+
+    const basePath = entityType === 'template' ? `/documents/templates/${entityId}` : `/documents/${entityId}`;
 
     try {
-        const res = await apiFetch(`/documents/templates/${templateId}/page-count`);
+        const res = await apiFetch(`${basePath}/page-count`);
         sigPositionTotalPages = res.ok ? (await res.json()).page_count : 1;
     } catch (e) {
         sigPositionTotalPages = 1;
     }
 
+    try {
+        const posRes = await apiFetch(`${basePath}/signature-positions`);
+        if (posRes.ok) sigPositionFields = await posRes.json();
+    } catch (e) {}
+
+    if (entityType === 'document') {
+        try {
+            const signersRes = await apiFetch(`/documents/${entityId}/signers`);
+            if (signersRes.ok) sigPositionSigners = await signersRes.json();
+        } catch (e) {}
+    }
+
+    renderSignerSelector();
+
     sigPositionModal.classList.remove('hidden');
     loadSigPositionPage(1);
+}
+
+function renderSignerSelector() {
+    const selectorEl = document.getElementById('sig-position-signer-selector');
+
+    if (sigPositionSigners.length < 2) {
+        selectorEl.classList.add('hidden');
+        sigPositionActiveSignerId = sigPositionSigners.length === 1 ? sigPositionSigners[0].id : null;
+        return;
+    }
+
+    if (!sigPositionActiveSignerId || !sigPositionSigners.find(s => s.id === sigPositionActiveSignerId)) {
+        sigPositionActiveSignerId = sigPositionSigners[0].id;
+    }
+
+    selectorEl.classList.remove('hidden');
+    selectorEl.innerHTML = `<span class="text-xs font-semibold text-gray-500">Placing for:</span>` +
+        sigPositionSigners.map((signer, index) => {
+            const color = getSignerColor(index);
+            const isActive = signer.id === sigPositionActiveSignerId;
+            return `
+                <button onclick="setActiveSigner('${signer.id}')" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition" style="background-color: ${color}1A; color: ${color}; border: 2px solid ${isActive ? color : 'transparent'}; opacity: ${isActive ? '1' : '0.55'};">
+                    <span class="w-2 h-2 rounded-full" style="background-color: ${color};"></span>
+                    ${signer.name || signer.email}
+                </button>
+            `;
+        }).join('');
+}
+
+function setActiveSigner(signerId) {
+    sigPositionActiveSignerId = signerId;
+    renderSignerSelector();
 }
 
 function closeSignaturePositionModal() {
@@ -378,12 +451,136 @@ function updateSigPositionPager() {
     sigPositionNextBtn.disabled = sigPositionCurrentPage >= sigPositionTotalPages;
 }
 
+function updateSigPositionSaveState() {
+    saveSigPositionBtn.disabled = sigPositionFields.length === 0;
+    saveSigPositionBtn.textContent = sigPositionFields.length > 0
+        ? `Save Position${sigPositionFields.length > 1 ? 's' : ''} (${sigPositionFields.length})`
+        : 'Save Position';
+}
+
 function loadSigPositionPage(pageNum) {
     sigPositionCurrentPage = pageNum;
-    sigPositionMarker.classList.add('hidden');
-    saveSigPositionBtn.disabled = true;
-    sigPositionImage.src = `${API_URL}/documents/templates/${sigPositionTemplateId}/preview-image?page=${pageNum}`;
+    sigPositionImage.onload = () => renderSigPositionMarkers();
+    const basePath = sigPositionEntityType === 'template' ? `/documents/templates/${sigPositionEntityId}` : `/documents/${sigPositionEntityId}`;
+    sigPositionImage.src = `${API_URL}${basePath}/preview-image?page=${pageNum}`;
     updateSigPositionPager();
+    updateSigPositionSaveState();
+}
+
+function renderSigPositionMarkers() {
+    sigPositionImageWrapper.querySelectorAll('.sig-field-marker').forEach(el => el.remove());
+
+    const rect = sigPositionImage.getBoundingClientRect();
+    const wrapperRect = sigPositionImageWrapper.getBoundingClientRect();
+    const offsetLeft = rect.left - wrapperRect.left;
+    const offsetTop = rect.top - wrapperRect.top;
+
+    sigPositionFields.forEach((field, index) => {
+        if (field.page !== sigPositionCurrentPage) return;
+
+        const signerIndex = sigPositionSigners.findIndex(s => s.id === field.signer_id);
+        const color = signerIndex >= 0 ? getSignerColor(signerIndex) : '#2563eb';
+        const signerLabel = signerIndex >= 0 ? (sigPositionSigners[signerIndex].name || sigPositionSigners[signerIndex].email.split('@')[0]) : 'Signature';
+
+        const { w: markerW, h: markerH, sigH: markerSigH } = getMarkerSizePx();
+
+        const marker = document.createElement('div');
+        marker.className = 'sig-field-marker absolute rounded';
+        marker.style.width = `${markerW}px`;
+        marker.style.height = `${markerH}px`;
+        marker.style.left = `${offsetLeft + field.x * rect.width}px`;
+        marker.style.top = `${offsetTop + field.y * rect.height}px`;
+        marker.style.cursor = 'grab';
+        marker.style.border = `2px solid ${color}`;
+        marker.style.backgroundColor = `${color}1A`;
+        marker.dataset.index = index;
+
+        marker.innerHTML = `
+            <div class="flex flex-col w-full h-full pointer-events-none">
+                <div class="flex-grow flex items-center justify-center border-b" style="border-color: ${color}66;">
+                    <span class="text-[9px] font-bold uppercase tracking-wider" style="color: ${color};">${signerLabel}</span>
+                </div>
+                <div class="flex items-center justify-center" style="height: ${markerH - markerSigH}px;">
+                    <span class="text-[7px] font-semibold" style="color: ${color}B3;">Name</span>
+                </div>
+            </div>
+            <button class="sig-field-remove absolute -top-2 -right-2 w-4 h-4 bg-red-600 text-white rounded-full flex items-center justify-center text-[10px] leading-none hover:bg-red-700 pointer-events-auto">×</button>
+        `;
+
+        marker.addEventListener('mousedown', startDragMarker);
+        marker.addEventListener('touchstart', startDragMarker, { passive: false });
+
+        marker.querySelector('.sig-field-remove').addEventListener('click', (e) => {
+            e.stopPropagation();
+            sigPositionFields.splice(index, 1);
+            renderSigPositionMarkers();
+            updateSigPositionSaveState();
+        });
+
+        sigPositionImageWrapper.appendChild(marker);
+    });
+}
+
+function getEventXY(e) {
+    if (e.type.includes('touch')) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    return { x: e.clientX, y: e.clientY };
+}
+
+function startDragMarker(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    draggingFieldIndex = parseInt(e.currentTarget.dataset.index, 10);
+    e.currentTarget.style.cursor = 'grabbing';
+
+    document.addEventListener('mousemove', onDragMarker);
+    document.addEventListener('mouseup', stopDragMarker);
+    document.addEventListener('touchmove', onDragMarker, { passive: false });
+    document.addEventListener('touchend', stopDragMarker);
+}
+
+function onDragMarker(e) {
+    if (draggingFieldIndex === null) return;
+    e.preventDefault();
+
+    const marker = sigPositionImageWrapper.querySelector(`.sig-field-marker[data-index="${draggingFieldIndex}"]`);
+    if (!marker) return;
+
+    const rect = sigPositionImage.getBoundingClientRect();
+    const wrapperRect = sigPositionImageWrapper.getBoundingClientRect();
+    const { x: clientX, y: clientY } = getEventXY(e);
+    const { w: markerW, h: markerH } = getMarkerSizePx();
+
+    const offsetLeft = rect.left - wrapperRect.left;
+    const offsetTop = rect.top - wrapperRect.top;
+
+    let leftPx = clientX - wrapperRect.left - markerW / 2;
+    let topPx = clientY - wrapperRect.top - markerH / 2;
+
+    leftPx = Math.max(offsetLeft, Math.min(leftPx, offsetLeft + rect.width - markerW));
+    topPx = Math.max(offsetTop, Math.min(topPx, offsetTop + rect.height - markerH));
+
+    marker.style.left = `${leftPx}px`;
+    marker.style.top = `${topPx}px`;
+
+    marker.dataset.pendingX = (leftPx - offsetLeft) / rect.width;
+    marker.dataset.pendingY = (topPx - offsetTop) / rect.height;
+}
+
+function stopDragMarker() {
+    if (draggingFieldIndex === null) return;
+
+    const marker = sigPositionImageWrapper.querySelector(`.sig-field-marker[data-index="${draggingFieldIndex}"]`);
+    if (marker && marker.dataset.pendingX !== undefined) {
+        sigPositionFields[draggingFieldIndex].x = parseFloat(marker.dataset.pendingX);
+        sigPositionFields[draggingFieldIndex].y = parseFloat(marker.dataset.pendingY);
+        marker.style.cursor = 'grab';
+    }
+
+    draggingFieldIndex = null;
+    document.removeEventListener('mousemove', onDragMarker);
+    document.removeEventListener('mouseup', stopDragMarker);
+    document.removeEventListener('touchmove', onDragMarker);
+    document.removeEventListener('touchend', stopDragMarker);
 }
 
 sigPositionPrevBtn.addEventListener('click', () => {
@@ -394,57 +591,64 @@ sigPositionNextBtn.addEventListener('click', () => {
 });
 
 sigPositionImageWrapper.addEventListener('click', (e) => {
+    if (e.target.closest('.sig-field-marker')) return;
+
     const rect = sigPositionImage.getBoundingClientRect();
     const clickX = e.clientX - rect.left;
     const clickY = e.clientY - rect.top;
 
     if (clickX < 0 || clickY < 0 || clickX > rect.width || clickY > rect.height) return;
 
-    const markerWidthPx = 90;
-    const markerHeightPx = 36;
+    const { w: markerW, h: markerH } = getMarkerSizePx();
 
-    let boxLeftPx = clickX - (markerWidthPx / 2);
-    let boxTopPx = clickY - (markerHeightPx / 2);
+    let relX = (clickX - markerW / 2) / rect.width;
+    let relY = (clickY - markerH / 2) / rect.height;
 
-    boxLeftPx = Math.max(0, Math.min(boxLeftPx, rect.width - markerWidthPx));
-    boxTopPx = Math.max(0, Math.min(boxTopPx, rect.height - markerHeightPx));
+    relX = Math.max(0, Math.min(relX, 1 - markerW / rect.width));
+    relY = Math.max(0, Math.min(relY, 1 - markerH / rect.height));
 
-    sigPositionSelected = {
-        page: sigPositionCurrentPage,
-        x: boxLeftPx / rect.width,
-        y: boxTopPx / rect.height
-    };
+    sigPositionFields.push({ page: sigPositionCurrentPage, x: relX, y: relY, signer_id: sigPositionActiveSignerId });
+    renderSigPositionMarkers();
+    updateSigPositionSaveState();
+});
 
-    sigPositionMarker.style.left = `${boxLeftPx}px`;
-    sigPositionMarker.style.top = `${boxTopPx}px`;
-    sigPositionMarker.classList.remove('hidden');
-
-    saveSigPositionBtn.disabled = false;
+window.addEventListener('resize', () => {
+    if (!sigPositionModal.classList.contains('hidden')) renderSigPositionMarkers();
 });
 
 saveSigPositionBtn.addEventListener('click', async () => {
-    if (!sigPositionSelected) return;
+    if (sigPositionFields.length === 0) return;
 
     const originalText = saveSigPositionBtn.textContent;
     saveSigPositionBtn.textContent = 'Saving...';
     saveSigPositionBtn.disabled = true;
 
+    const basePath = sigPositionEntityType === 'template' ? `/documents/templates/${sigPositionEntityId}` : `/documents/${sigPositionEntityId}`;
+
     try {
-        const res = await apiFetch(`/documents/templates/${sigPositionTemplateId}/signature-position`, {
+        const res = await apiFetch(`${basePath}/signature-positions`, {
             method: 'PUT',
-            body: { page: sigPositionSelected.page, x: sigPositionSelected.x, y: sigPositionSelected.y }
+            body: { positions: sigPositionFields.map(f => ({ page: f.page, x: f.x, y: f.y, signer_id: f.signer_id || null })) }
         });
 
-        if (res.status === 401) {
-            await redirectToExpiredLogin(res);
-            return;
-        }
+        if (res.status === 401) { await redirectToExpiredLogin(res); return; }
 
         if (res.ok) {
-            showToast("Signature position saved!", "success");
+            if (sigPositionLinkedTemplateId) {
+                try {
+                    await apiFetch(`/documents/templates/${sigPositionLinkedTemplateId}/signature-positions`, {
+                        method: 'PUT',
+                        body: { positions: sigPositionFields.map(f => ({ page: f.page, x: f.x, y: f.y })) }
+                    });
+                } catch (e) {
+                    console.error("Failed to sync position to template:", e);
+                }
+            }
+
+            showToast(`${sigPositionFields.length} signature position(s) saved!`, "success");
             closeSignaturePositionModal();
         } else {
-            showToast("Failed to save signature position.", "error");
+            showToast("Failed to save signature positions.", "error");
             saveSigPositionBtn.textContent = originalText;
             saveSigPositionBtn.disabled = false;
         }
@@ -504,23 +708,10 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     dropzone.addEventListener('click', function (e) {
-
-        if (!checkTokenExp()) {
-            e.preventDefault();
-            return;
-        }
-
-        if (userPlan !== 'pro' && userDocCount >= 5) {
-            e.preventDefault();
-            openUpgradeModal();
-            return;
-        }
-
-        apiFetch('/api/auth/me').then(res => {
-            if (res.status === 401) {
-                redirectToExpiredLogin(res);
-            }
-        }).catch(() => {});
+        if (!e.isTrusted) return;
+        if (!checkTokenExp()) { e.preventDefault(); return; }
+        if (userPlan !== 'pro' && userDocCount >= 5) { e.preventDefault(); openUpgradeModal(); return; }
+        apiFetch('/api/auth/me').then(res => { if (res.status === 401) { redirectToExpiredLogin(res); } }).catch(() => {});
     });
 
     async function handleFile(file) {
@@ -688,13 +879,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
             refreshCurrentList();
 
-            if (data.is_template && data.template_id) {
-                openSignaturePositionModal(data.template_id, () => {
-                    openUploadShareModal(data.secure_token);
-                });
-            } else {
+            openSignaturePositionModal('document', data.secure_token, () => {
                 openUploadShareModal(data.secure_token);
-            }
+            }, data.is_template ? data.template_id : null);
 
             setTimeout(() => {
                 fileInput.value = "";
@@ -766,6 +953,8 @@ function generateAgreementHTML(docData) {
     const secondaryActions = `
         ${!isSigned && !docData.signer_email ? `<button onclick="openShareModal('${docData.secure_token}')" title="Send via Email" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg></button>` : ''}
         <button onclick="renameDocument('${docData.secure_token}', '${safeTitle}')" title="Rename" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg></button>
+        ${!isSigned ? `<button onclick="openSignaturePositionModal('document', '${docData.secure_token}', () => {})" title="Set Signature Position" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg></button>` : ''}
+        ${!isSigned ? `<button onclick="openManageSignersModal('${docData.secure_token}')" title="Manage Signers" class="p-2 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-3.13a4 4 0 10-4-4 4 4 0 004 4zm6 0a4 4 0 10-4-4"></path></svg></button>` : ''}
         <button onclick="deleteDocument('${docData.secure_token}')" title="Delete" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>
     `;
 
@@ -778,7 +967,6 @@ function generateAgreementHTML(docData) {
                     ${docData.signer_email ? `<span class="text-xs text-gray-400">(${docData.signer_email})</span>` : ''}
 
                     ${!isSigned && docData.reminder_sent ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 select-none uppercase tracking-wider">🔔 Reminder Sent</span>` : ''}
-
                 </div>
                 <h4 id="doc-title-${docData.secure_token}" class="text-lg font-bold text-[#1A1A1A] line-clamp-2 break-words" title="${docData.title}">${docData.title}</h4>
                 <p class="text-sm text-[#8A857A]">${dateString}</p>
@@ -833,6 +1021,7 @@ async function loadRecentAgreements() {
 let currentTokenToRename = null;
 let currentTemplateToRename = null;
 let currentTokenToDelete = null;
+let currentSignerToRemove = null;
 let currentTemplateToDelete = null;
 
 function refreshCurrentList() {
@@ -921,18 +1110,38 @@ function closeDeleteModal() {
     if (!checkTokenExp()) return;
     currentTokenToDelete = null;
     currentTemplateToDelete = null;
+    currentPermanentDeleteToken = null;
+    currentSignerToRemove = null;
+    isBulkDelete = false;
     document.getElementById('delete-modal').classList.add('hidden');
 }
 
 document.getElementById('confirm-delete-btn').addEventListener('click', async function () {
     if (!checkTokenExp()) return;
-    if (!currentTokenToDelete && !currentTemplateToDelete) return;
+    if (!currentTokenToDelete && !currentTemplateToDelete && !currentSignerToRemove) return;
 
     const btn = this;
     const originalText = btn.innerHTML;
     btn.innerHTML = "Deleting...";
+    btn.disabled = true;
 
     try {
+        if (currentSignerToRemove) {
+            const res = await apiFetch(`/documents/${currentSignersDocToken}/signers/${currentSignerToRemove}`, { method: 'DELETE' });
+
+            if (res.status === 401) { await redirectToExpiredLogin(res); return; }
+
+            if (res.ok) {
+                closeDeleteModal();
+                await loadSignersList();
+                document.getElementById('manage-signers-modal').classList.remove('hidden');
+            } else {
+                const err = await res.json().catch(() => ({}));
+                showToast(err.detail || "Failed to remove signer.", "error");
+            }
+            return;
+        }
+
         const path = currentTokenToDelete
             ? `/documents/${currentTokenToDelete}`
             : `/documents/templates/${currentTemplateToDelete}`;
@@ -962,6 +1171,7 @@ document.getElementById('confirm-delete-btn').addEventListener('click', async fu
         showToast("Network error.", "error");
     } finally {
         btn.innerHTML = originalText;
+        btn.disabled = false;
     }
 });
 
@@ -1105,7 +1315,10 @@ async function loadTemplates() {
                             <button onclick="renameTemplate('${tpl.id}', '${safeTitle}')" title="Rename" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                             </button>
-                            <button onclick="deleteTemplate('${tpl.id}')" title="Delete" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors">
+                            <button onclick="openSignaturePositionModal('template', '${tpl.id}', () => {})" title="Set Signature Position" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            </button>
+                            <button onclick="deleteTemplate('${tpl.id}', ${tpl.has_signature_position})" title="Delete" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                             </button>
                         </div>
@@ -1276,9 +1489,176 @@ function showInteractiveToast(htmlContent) {
     }, 5000);
 }
 
-function deleteTemplate(id) {
+function deleteTemplate(id, hasSignaturePosition) {
     if (!checkTokenExp()) return;
+    isBulkDelete = false;
     currentTemplateToDelete = id;
     currentTokenToDelete = null;
+
+    const modalText = hasSignaturePosition
+        ? "This template has a saved signature position. Deleting it will also remove that setting permanently. Are you sure?"
+        : "Are you sure you want to delete this template? This action cannot be undone.";
+
+    document.querySelector('#delete-modal p').textContent = modalText;
     document.getElementById('delete-modal').classList.remove('hidden');
 }
+
+let currentSignersDocToken = null;
+let currentSignersList = [];
+
+const SIGNER_COLORS = ['#2563eb', '#16a34a', '#9333ea', '#ea580c', '#db2777', '#0891b2'];
+
+function getSignerColor(index) {
+    return SIGNER_COLORS[index % SIGNER_COLORS.length];
+}
+
+async function openManageSignersModal(token) {
+    if (!checkTokenExp()) return;
+    currentSignersDocToken = token;
+    document.getElementById('new-signer-email-input').value = '';
+    document.getElementById('new-signer-name-input').value = '';
+    document.getElementById('signer-add-error').classList.add('hidden');
+    document.getElementById('manage-signers-modal').classList.remove('hidden');
+    await loadSignersList();
+}
+
+function closeManageSignersModal() {
+    document.getElementById('manage-signers-modal').classList.add('hidden');
+    currentSignersDocToken = null;
+}
+
+async function loadSignersList() {
+    const listEl = document.getElementById('signers-list');
+    listEl.innerHTML = `<p class="text-sm text-gray-400 text-center py-4">Loading...</p>`;
+
+    try {
+        const res = await apiFetch(`/documents/${currentSignersDocToken}/signers`);
+        if (res.status === 401) { await redirectToExpiredLogin(res); return; }
+        if (!res.ok) throw new Error();
+
+        currentSignersList = await res.json();
+        renderSignersList();
+    } catch (e) {
+        listEl.innerHTML = `<p class="text-sm text-red-500 text-center py-4">Failed to load signers.</p>`;
+    }
+}
+
+function renderSignersList() {
+    const listEl = document.getElementById('signers-list');
+
+    if (currentSignersList.length === 0) {
+        listEl.innerHTML = `<p class="text-sm text-gray-400 text-center py-4">No signers added yet.</p>`;
+    } else {
+        listEl.innerHTML = currentSignersList.map((signer, index) => {
+            const color = getSignerColor(index);
+            const statusBadge = signer.status === 'signed'
+                ? `<span class="text-[10px] font-bold text-green-700 bg-green-50 px-2 py-0.5 rounded border border-green-200 uppercase">Signed</span>`
+                : `<span class="text-[10px] font-bold text-orange-700 bg-orange-50 px-2 py-0.5 rounded border border-orange-200 uppercase">Pending</span>`;
+
+            const removeBtn = signer.status === 'signed'
+                ? ''
+                : `<button onclick="removeSigner('${signer.id}')" class="text-gray-300 hover:text-red-600 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>`;
+
+            return `
+                <div class="flex items-center justify-between bg-gray-50 rounded-xl px-3 py-2.5 gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${color};"></span>
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-[#1A1A1A] truncate">${signer.name || signer.email}</p>
+                            ${signer.name ? `<p class="text-xs text-gray-500 truncate">${signer.email}</p>` : ''}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                        ${statusBadge}
+                        ${removeBtn}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    document.getElementById('send-to-signers-btn').disabled = currentSignersList.length < 2;
+}
+
+document.getElementById('add-signer-btn').addEventListener('click', async () => {
+    const emailInput = document.getElementById('new-signer-email-input');
+    const nameInput = document.getElementById('new-signer-name-input');
+    const errorEl = document.getElementById('signer-add-error');
+
+    const email = emailInput.value.trim();
+    const name = nameInput.value.trim();
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+        errorEl.textContent = "Please enter a valid email address.";
+        errorEl.classList.remove('hidden');
+        return;
+    }
+    errorEl.classList.add('hidden');
+
+    const btn = document.getElementById('add-signer-btn');
+    const originalText = btn.textContent;
+    btn.textContent = "Adding...";
+    btn.disabled = true;
+
+    try {
+        const res = await apiFetch(`/documents/${currentSignersDocToken}/signers`, {
+            method: 'POST',
+            body: { signers: [{ email: email, name: name || null }] }
+        });
+
+        if (res.status === 401) { await redirectToExpiredLogin(res); return; }
+
+        if (res.ok) {
+            emailInput.value = '';
+            nameInput.value = '';
+            await loadSignersList();
+        } else {
+            const err = await res.json().catch(() => ({}));
+            const { fieldErrors, generalMessage } = extractFieldErrors(err);
+            errorEl.textContent = generalMessage || Object.values(fieldErrors)[0] || "Failed to add signer.";
+            errorEl.classList.remove('hidden');
+        }
+    } catch (e) {
+        errorEl.textContent = "Network error.";
+        errorEl.classList.remove('hidden');
+    } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+});
+
+function removeSigner(signerId) {
+    currentSignerToRemove = signerId;
+    document.querySelector('#delete-modal p').textContent = "Remove this signer? They will no longer be able to sign this document.";
+    document.getElementById('delete-modal').classList.remove('hidden');
+}
+
+document.getElementById('send-to-signers-btn').addEventListener('click', async () => {
+    const btn = document.getElementById('send-to-signers-btn');
+    const originalText = btn.textContent;
+    btn.textContent = "Sending...";
+    btn.disabled = true;
+
+    try {
+        const res = await apiFetch(`/documents/${currentSignersDocToken}/send-to-signers`, { method: 'POST' });
+        if (res.status === 401) { await redirectToExpiredLogin(res); return; }
+
+        if (res.ok) {
+            showToast("Invitations sent to all signers!", "success");
+            closeManageSignersModal();
+            refreshCurrentList();
+        } else {
+            const err = await res.json().catch(() => ({}));
+            showToast(err.detail || "Failed to send invitations.", "error");
+            btn.textContent = originalText;
+            btn.disabled = false;
+        }
+    } catch (e) {
+        showToast("Network error.", "error");
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+});
+
+document.getElementById('close-manage-signers-btn').addEventListener('click', closeManageSignersModal);

@@ -1,6 +1,6 @@
-from pydantic import BaseModel, EmailStr
-from typing import Optional
-
+from pydantic import BaseModel, EmailStr, Field, field_validator
+from typing import List, Optional, Any
+import re
 
 class AssignSignerRequest(BaseModel):
     signer_email: EmailStr
@@ -15,12 +15,67 @@ class RenameDocumentRequest(BaseModel):
     new_title: str
 
 class SignDocumentRequest(BaseModel):
-    signature_data: list
-    signer_name: Optional[str] = None
-    signer_email: Optional[str] = None
+    signature_data: List[Any]
+    signer_name: str = Field(..., min_length=2, max_length=100)
+    signer_email: EmailStr
     signer_timestamp: Optional[str] = None
 
-class SetSignaturePositionRequest(BaseModel):
+    @field_validator('signature_data')
+    @classmethod
+    def signature_must_not_be_empty(cls, v):
+        if not v or len(v) == 0:
+            raise ValueError('Signature cannot be empty')
+        return v
+
+    @field_validator('signer_name')
+    @classmethod
+    def name_must_not_be_blank(cls, v):
+        if not v.strip():
+            raise ValueError('Name cannot be blank')
+        return v.strip()
+
+    @field_validator('signer_name')
+    @classmethod
+    def name_must_look_like_a_name(cls, v):
+        v = v.strip()
+        if not v:
+            raise ValueError('Name cannot be blank')
+        if not re.match(r'^[A-Za-zΑ-Ωα-ωΆ-Ώά-ώ\s\'-]+$', v):
+            raise ValueError('Name must contain only letters')
+        return v
+
+    @field_validator('signer_email')
+    @classmethod
+    def email_must_be_ascii(cls, v):
+        if not str(v).isascii():
+            raise ValueError('Email must contain only standard English characters')
+        return v
+
+class SignatureFieldItem(BaseModel):
     page: int
     x: float
     y: float
+    signer_id: Optional[str] = None
+
+class SetSignaturePositionsRequest(BaseModel):
+    positions: List[SignatureFieldItem]
+
+class SignerInput(BaseModel):
+    email: EmailStr
+    name: Optional[str] = None
+
+class AddSignersRequest(BaseModel):
+    signers: List[SignerInput]
+
+    @field_validator('signers')
+    @classmethod
+    def must_not_be_empty(cls, v):
+        if len(v) == 0:
+            raise ValueError('At least one signer is required')
+        emails_seen = set()
+        for s in v:
+            e = s.email.lower()
+            if e in emails_seen:
+                raise ValueError('Duplicate signer email in request')
+            emails_seen.add(e)
+        return v

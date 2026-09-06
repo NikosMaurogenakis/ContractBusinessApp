@@ -2,6 +2,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const urlParams = new URLSearchParams(window.location.search);
     const token = urlParams.get('token');
     let magicToken = urlParams.get('magic');
+    const signerId = urlParams.get('signer');
 
     const gate = document.getElementById('security-gate');
     const unavailableScreen = document.getElementById('unavailable-screen');
@@ -17,12 +18,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.checkAccess = async function (emailToVerify) {
         try {
             let fetchPath = `/documents/${token}/status`;
+            const qp = new URLSearchParams();
 
-            if (magicToken && !emailToVerify) {
-                fetchPath += `?magic=${magicToken}`;
+            if (signerId) {
+                qp.set('signer', signerId);
+            } else if (magicToken && !emailToVerify) {
+                qp.set('magic', magicToken);
             } else if (emailToVerify) {
-                fetchPath += `?email=${encodeURIComponent(emailToVerify)}`;
+                qp.set('email', emailToVerify);
             }
+
+            const qpString = qp.toString();
+            if (qpString) fetchPath += `?${qpString}`;
 
             const response = await apiFetch(fetchPath);
 
@@ -34,9 +41,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const data = await response.json();
 
-            if (data.status === 'signed') {
+            if (!data.is_multi_signer && data.status === 'signed') {
                 unavailableScreen.classList.remove('hidden');
                 gate.classList.add('hidden');
+                return false;
+            }
+
+            if (data.is_multi_signer && data.signer_status === 'signed') {
+                showPostSignState(data.all_signed, token, signerId);
                 return false;
             }
 
@@ -60,7 +72,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     emailInput.classList.add('bg-gray-100', 'cursor-not-allowed', 'text-gray-500');
                 }
 
-                loadPdfIntoIframe(token, magicToken);
+                loadPdfIntoIframe(token, magicToken, signerId);
                 setTimeout(resizeCanvas, 300);
                 return true;
             }
@@ -71,6 +83,26 @@ document.addEventListener('DOMContentLoaded', async () => {
             return false;
         }
     };
+
+    const nameInputForHint = document.getElementById('signer-name-input');
+    if (nameInputForHint && !document.getElementById('signer-name-hint')) {
+        nameInputForHint.insertAdjacentHTML('afterend', `
+            <p id="signer-name-hint" class="text-xs text-gray-400 mt-1">Letters only (any language) — spaces, hyphens and apostrophes allowed.</p>
+        `);
+    }
+
+    const emailInputForClear = document.getElementById('signer-email-input');
+
+    if (nameInputForHint) {
+        nameInputForHint.addEventListener('input', () => {
+            nameInputForHint.classList.remove('border-red-500', 'ring-2', 'ring-red-500');
+        });
+    }
+    if (emailInputForClear) {
+        emailInputForClear.addEventListener('input', () => {
+            emailInputForClear.classList.remove('border-red-500', 'ring-2', 'ring-red-500');
+        });
+    }
 
     await checkAccess();
 
@@ -132,17 +164,55 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 });
 
-function loadPdfIntoIframe(token, currentMagicToken) {
+function loadPdfIntoIframe(token, currentMagicToken, signerId) {
     let pdfUrl = `${API_URL}/documents/view/${token}`;
+    const params = new URLSearchParams();
 
-    if (currentMagicToken) {
-        pdfUrl += `?magic=${currentMagicToken}#navpanes=0&toolbar=0&view=FitH`;
-    } else {
-        pdfUrl += `#navpanes=0&toolbar=0&view=FitH`;
+    if (signerId) {
+        params.set('signer', signerId);
+    } else if (currentMagicToken) {
+        params.set('magic', currentMagicToken);
     }
+
+    const paramsString = params.toString();
+    if (paramsString) pdfUrl += `?${paramsString}`;
+    pdfUrl += `#navpanes=0&toolbar=0&view=FitH`;
 
     const iframe = document.getElementById('pdf-iframe');
     if (iframe) iframe.src = pdfUrl;
+}
+
+function showPostSignState(allSigned, token, signerId) {
+    const mainContentEl = document.getElementById('main-signing-content');
+    document.getElementById('security-gate').classList.add('hidden');
+    document.getElementById('unavailable-screen').classList.add('hidden');
+    mainContentEl.classList.remove('hidden');
+
+    if (allSigned) {
+        mainContentEl.innerHTML = `
+            <div class="text-center py-12">
+                <div class="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
+                    <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                </div>
+                <h1 class="text-3xl font-extrabold text-black mb-3">Document Signed!</h1>
+                <p class="text-gray-600 max-w-md mx-auto mb-8">All signers have completed this agreement. A copy has been sent to your email.</p>
+                <a href="${API_URL}/documents/view-signed/${token}?signer=${signerId}" target="_blank" class="inline-flex items-center gap-2 bg-black text-white font-bold px-8 py-4 rounded-xl hover:bg-gray-800 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    Download Signed Document
+                </a>
+            </div>
+        `;
+    } else {
+        mainContentEl.innerHTML = `
+            <div class="text-center py-12">
+                <div class="w-20 h-20 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
+                    <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                </div>
+                <h1 class="text-3xl font-extrabold text-black mb-3">You've already signed</h1>
+                <p class="text-gray-600 max-w-md mx-auto">We're waiting for the other signer(s) to complete this agreement. You'll receive a copy by email once everyone has signed.</p>
+            </div>
+        `;
+    }
 }
 
 const canvas = document.getElementById('signature-pad');
@@ -265,30 +335,30 @@ if (submitBtn) {
         const emailValue = emailInput.value.trim();
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         const nonAsciiRegex = /[^\x00-\x7F]/;
+        const nameFormatRegex = /^[A-Za-zΑ-Ωα-ωΆ-Ώά-ώ\s'-]+$/;
 
-        if (nonAsciiRegex.test(emailValue)) {
-            signatureError.textContent = "The email address must contain only standard English characters.";
-            signatureError.classList.remove('hidden');
+        const isNameValid = nameValue.length >= 2 && nameFormatRegex.test(nameValue);
+        const isEmailValid = emailRegex.test(emailValue) && !nonAsciiRegex.test(emailValue);
 
-            submitBtn.classList.add('animate-pulse');
-            setTimeout(() => submitBtn.classList.remove('animate-pulse'), 500);
-            return;
-        }
+        nameInput.classList.toggle('border-red-500', !isNameValid);
+        nameInput.classList.toggle('ring-2', !isNameValid);
+        nameInput.classList.toggle('ring-red-500', !isNameValid);
 
-        let detailsValid = true;
-        if (!nameValue || nameValue.length < 2 || !emailRegex.test(emailValue)) {
-            detailsValid = false;
-        }
+        emailInput.classList.toggle('border-red-500', !isEmailValid);
+        emailInput.classList.toggle('ring-2', !isEmailValid);
+        emailInput.classList.toggle('ring-red-500', !isEmailValid);
+
+        const detailsValid = isNameValid && isEmailValid;
 
         if (isSignatureEmpty || !isChecked || !detailsValid) {
-            let errorMsg = "Please check the following: ";
             let errors = [];
 
-            if (!detailsValid) errors.push("fill in a valid Name and Email");
+            if (!isNameValid) errors.push("enter a valid full name (letters only)");
+            if (!isEmailValid) errors.push("enter a valid email address");
             if (isSignatureEmpty) errors.push("draw your signature");
             if (!isChecked) errors.push("agree to the legal terms");
 
-            signatureError.textContent = errorMsg + errors.join(", ") + ".";
+            signatureError.textContent = "Please " + errors.join(", ") + ".";
             signatureError.classList.remove('hidden');
 
             submitBtn.classList.add('animate-pulse');
@@ -321,36 +391,59 @@ if (submitBtn) {
 
         const urlParams = new URLSearchParams(window.location.search);
         const currentToken = urlParams.get('token');
+        const currentSignerId = urlParams.get('signer');
 
         try {
-            const response = await apiFetch(`/documents/sign/${currentToken}`, {
+            let signPath = `/documents/sign/${currentToken}`;
+            if (currentSignerId) signPath += `?signer=${currentSignerId}`;
+
+            const response = await apiFetch(signPath, {
                 method: 'POST',
                 body: payload
             });
 
             if (response.ok) {
                 const result = await response.json();
-
                 const mainContent = document.getElementById('main-signing-content');
-                mainContent.innerHTML = `
-                    <div class="text-center py-12">
-                        <div class="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
-                            <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+
+                if (result.all_signed === false) {
+                    mainContent.innerHTML = `
+                        <div class="text-center py-12">
+                            <div class="w-20 h-20 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
+                                <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                            </div>
+                            <h1 class="text-3xl font-extrabold text-black mb-3">Your signature was recorded!</h1>
+                            <p class="text-gray-600 max-w-md mx-auto">We're waiting for the other signer(s) to complete this agreement. You'll receive a copy by email once everyone has signed.</p>
                         </div>
-                        <h1 class="text-3xl font-extrabold text-black mb-3">Document Signed!</h1>
-                        <p class="text-gray-600 max-w-md mx-auto mb-8">Thank you for completing this agreement. A copy of the signed document has been sent to your email.</p>
-                        <a href="${result.download_url}" target="_blank" class="inline-flex items-center gap-2 bg-black text-white font-bold px-8 py-4 rounded-xl hover:bg-gray-800 transition">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                            Download Signed Document
-                        </a>
-                    </div>
-                `;
+                    `;
+                } else {
+                    mainContent.innerHTML = `
+                        <div class="text-center py-12">
+                            <div class="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
+                                <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                            </div>
+                            <h1 class="text-3xl font-extrabold text-black mb-3">Document Signed!</h1>
+                            <p class="text-gray-600 max-w-md mx-auto mb-8">Thank you for completing this agreement. A copy of the signed document has been sent to your email.</p>
+                            <a href="${result.download_url}" target="_blank" class="inline-flex items-center gap-2 bg-black text-white font-bold px-8 py-4 rounded-xl hover:bg-gray-800 transition">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                Download Signed Document
+                            </a>
+                        </div>
+                    `;
+                }
             } else {
-                const errData = await response.json();
-                signatureError.textContent = errData.detail || "Failed to sign document.";
+                const errData = await response.json().catch(() => ({}));
+                const { fieldErrors, generalMessage } = extractFieldErrors(errData);
+
+                const allMessages = [...Object.values(fieldErrors)];
+                if (generalMessage) allMessages.push(generalMessage);
+
+                signatureError.textContent = allMessages.length > 0 ? allMessages.join(' ') : "Failed to sign document.";
                 signatureError.classList.remove('hidden');
+
                 submitBtn.disabled = false;
                 submitBtn.innerHTML = originalBtnText;
+                submitBtn.classList.remove('opacity-80', 'cursor-not-allowed');
             }
         } catch (e) {
             console.error(e);
@@ -358,6 +451,7 @@ if (submitBtn) {
             signatureError.classList.remove('hidden');
             submitBtn.disabled = false;
             submitBtn.innerHTML = originalBtnText;
+            submitBtn.classList.remove('opacity-80', 'cursor-not-allowed');
         }
     });
 }

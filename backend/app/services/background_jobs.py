@@ -1,7 +1,6 @@
 import asyncio
 import os
 from datetime import datetime, timedelta, timezone
-
 from app.db import models
 from app.db.database import SessionLocal
 from app.services.email_service import send_reminder_email

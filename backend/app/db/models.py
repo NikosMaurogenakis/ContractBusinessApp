@@ -43,16 +43,28 @@ class Document(Base):
     secure_token = Column(String, unique=True, index=True, nullable=False)
     is_viewed = Column(Boolean, default=False)
     reminder_sent = Column(Boolean, default=False)
+    signers = relationship("DocumentSigner", back_populates="document", cascade="all, delete-orphan")
     is_deleted = Column(Boolean, default=False)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     signed_at = Column(DateTime, nullable=True)
 
-    signature_page = Column(Integer, nullable=True)
-    signature_x = Column(Float, nullable=True)
-    signature_y = Column(Float, nullable=True)
+    signature_fields = relationship("DocumentSignatureField", back_populates="document", cascade="all, delete-orphan")
 
     owner = relationship("User", back_populates="documents")
+
+class DocumentSigner(Base):
+    __tablename__ = "document_signers"
+
+    id = Column(String, primary_key=True, default=lambda: uuid.uuid4().hex, index=True)
+    document_id = Column(String, ForeignKey("documents.id"), nullable=False)
+    email = Column(String, nullable=False)
+    name = Column(String, nullable=True)
+    status = Column(String, default="pending")
+    signed_at = Column(DateTime(timezone=True), nullable=True)
+    order_index = Column(Integer, default=0)
+
+    document = relationship("Document", back_populates="signers")
 
 class Template(Base):
     __tablename__ = "templates"
@@ -63,9 +75,7 @@ class Template(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     owner_id = Column(String, ForeignKey("users.id"))
 
-    signature_page = Column(Integer, nullable=True)
-    signature_x = Column(Float, nullable=True)
-    signature_y = Column(Float, nullable=True)
+    signature_fields = relationship("TemplateSignatureField", back_populates="template", cascade="all, delete-orphan")
 
     owner = relationship("User", back_populates="templates")
 
@@ -82,3 +92,26 @@ class ActivityLog(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User")
+
+class TemplateSignatureField(Base):
+    __tablename__ = "template_signature_fields"
+
+    id = Column(Integer, primary_key=True, index=True)
+    template_id = Column(String, ForeignKey("templates.id"), nullable=False)
+    page = Column(Integer, nullable=False)
+    x = Column(Float, nullable=False)
+    y = Column(Float, nullable=False)
+
+    template = relationship("Template", back_populates="signature_fields")
+
+class DocumentSignatureField(Base):
+    __tablename__ = "document_signature_fields"
+
+    id = Column(Integer, primary_key=True, index=True)
+    document_id = Column(String, ForeignKey("documents.id"), nullable=False)
+    signer_id = Column(String, ForeignKey("document_signers.id"), nullable=True)
+    page = Column(Integer, nullable=False)
+    x = Column(Float, nullable=False)
+    y = Column(Float, nullable=False)
+
+    document = relationship("Document", back_populates="signature_fields")

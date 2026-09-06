@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request, Header, Query, Form
+from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request, Header, Query, Form, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
-from app.db.models import Document, User, Template, ActivityLog
+from app.db.models import Document, User, Template, ActivityLog, DocumentSignatureField, DocumentSigner
+from app.db import models
 from app.db.database import get_db
 from app.core.security import limiter, get_current_user
 from app.core.config import settings
@@ -13,9 +14,9 @@ from app.schemas import documents as schemas
 from urllib.parse import quote
 from typing import Optional
 import pymupdf as fitz
-import asyncio, json, os, uuid, shutil, unicodedata
+from PIL import Image
+import asyncio, json, os, uuid, shutil
 from jose import jwt, JWTError
-from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -210,16 +211,25 @@ def view_document(
     secure_token: str, 
     request: Request,
     magic: Optional[str] = Query(None),
+    signer: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
-    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.is_deleted == False
+    ).first()
+
     if not document or not os.path.exists(document.file_url):
         raise HTTPException(status_code=404, detail="Document not found or deleted.")
 
     is_authorized = False
-    if not document.signer_email:
+
+    if document.signers:
+        if signer and any(s.id == signer for s in document.signers):
+            is_authorized = True
+    elif not document.signer_email:
         is_authorized = True
-        
+
     token = request.cookies.get("fastsign_token")
     if token:
         try:
@@ -229,7 +239,7 @@ def view_document(
         except JWTError:
             pass
             
-    if magic and document.signer_email:
+    if magic and document.signer_email and not document.signers:
         try:
             payload = jwt.decode(magic, SECRET_KEY, algorithms=[ALGORITHM])
             if payload.get("sub") == document.signer_email and payload.get("doc") == secure_token:
@@ -249,10 +259,15 @@ def view_document(
 
 @router.get("/info/{secure_token}")
 def get_document_info(secure_token: str, db: Session = Depends(get_db)):
-    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.is_deleted == False
+    ).first()
+
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
-    
+
     owner = db.query(User).filter(User.id == document.owner_id).first()
     
     return {
@@ -311,10 +326,15 @@ async def set_signer_email(
 @router.post("/verify-access/{secure_token}")
 @limiter.limit("5/minute")
 def verify_access(request: Request, secure_token: str, data: schemas.VerifyAccessRequest, db: Session = Depends(get_db)):
-    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.is_deleted == False
+    ).first()
+
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
-        
+
     if not document.signer_email:
         return {"access_granted": True}
         
@@ -329,18 +349,186 @@ def verify_access(request: Request, secure_token: str, data: schemas.VerifyAcces
     else:
         raise HTTPException(status_code=403, detail="Unauthorized email address.")
 
+async def sign_multi_signer_document(document: Document, signer_id: Optional[str], data: schemas.SignDocumentRequest, request: Request, db: Session):
+    if not signer_id:
+        raise HTTPException(status_code=400, detail="Missing signer identifier")
+
+    current_signer = next((s for s in document.signers if s.id == signer_id), None)
+    if not current_signer:
+        raise HTTPException(status_code=404, detail="Signer not found for this document")
+
+    if current_signer.status == "signed":
+        raise HTTPException(status_code=400, detail="You have already signed this document")
+
+    if document.status == "signed":
+        raise HTTPException(status_code=400, detail="Document is already fully signed")
+
+    forwarded_for = request.headers.get("x-forwarded-for")
+    client_ip = forwarded_for.split(",")[0].strip() if forwarded_for else (request.client.host or "Unknown IP")
+
+    signer_name = data.signer_name
+
+    sig_img_path = vectors_to_image(data.signature_data)
+    pdf_doc = fitz.open(document.file_url)
+
+    my_fields = [f for f in document.signature_fields if f.signer_id == current_signer.id]
+    unicode_font_path = get_unicode_font_path()
+
+    for field in my_fields:
+        if 1 <= field.page <= len(pdf_doc):
+            target_page = pdf_doc[field.page - 1]
+            box_width, box_height = 140, 50
+            box_x = field.x * target_page.rect.width
+            box_y = field.y * target_page.rect.height
+            img_w, img_h = Image.open(sig_img_path).size
+            img_aspect = img_w / img_h
+            box_aspect = box_width / box_height
+
+            if img_aspect > box_aspect:
+                fit_w = box_width
+                fit_h = box_width / img_aspect
+            else:
+                fit_h = box_height
+                fit_w = box_height * img_aspect
+
+            offset_x = (box_width - fit_w) / 2
+            offset_y = (box_height - fit_h) / 2
+
+            sig_rect_inline = fitz.Rect(
+                box_x + offset_x, box_y + offset_y,
+                box_x + offset_x + fit_w, box_y + offset_y + fit_h
+            ) & target_page.rect
+            target_page.insert_image(sig_rect_inline, filename=sig_img_path)
+
+            label_rect = fitz.Rect(box_x, box_y + box_height + 2, box_x + box_width, box_y + box_height + 18) & target_page.rect
+
+            if unicode_font_path:
+                target_page.insert_textbox(label_rect, signer_name, fontsize=10, fontfile=unicode_font_path, fontname="F0-signer", color=(0.3, 0.3, 0.3), align=fitz.TEXT_ALIGN_CENTER)
+            else:
+                target_page.insert_textbox(label_rect, signer_name, fontsize=10, fontname="helv", color=(0.3, 0.3, 0.3), align=fitz.TEXT_ALIGN_CENTER)
+
+    temp_path = document.file_url + ".tmp"
+    pdf_doc.save(temp_path)
+    pdf_doc.close()
+    os.replace(temp_path, document.file_url)
+
+    if os.path.exists(sig_img_path):
+        os.remove(sig_img_path)
+
+    current_signer.status = "signed"
+    current_signer.name = signer_name
+    current_signer.signed_at = datetime.now(timezone.utc)
+    db.commit()
+
+    await notify_user(document.owner_id, {"type": "updated"})
+
+    all_signed = all(s.status == "signed" for s in document.signers)
+
+    if not all_signed:
+        if document.owner and document.owner.email_notifications:
+            print(f"\n📧 EMAIL NOTIFICATION: [{current_signer.email}] signed [{document.title}] — waiting for other signers\n")
+        return {"message": "Your signature has been recorded. Waiting for other signers.", "all_signed": False}
+
+    pdf_doc = fitz.open(document.file_url)
+    page = pdf_doc.new_page(width=595, height=842)
+
+    page.draw_rect(fitz.Rect(30, 30, 565, 812), color=(0.9, 0.9, 0.9), width=1)
+
+    logo_font_size = 22
+    logo_text = "FastSign"
+    text_width = fitz.get_text_length(logo_text, fontname="hebo", fontsize=logo_font_size)
+    page.insert_text(fitz.Point(50, 70), logo_text, fontsize=logo_font_size, fontname="hebo", color=(0, 0, 0))
+    page.insert_text(fitz.Point(50 + text_width, 70), ".", fontsize=logo_font_size, fontname="hebo", color=(37/255, 99/255, 235/255))
+    page.insert_text(fitz.Point(50, 100), "DIGITAL SIGNATURE AUDIT TRAIL", fontsize=13, fontname="hebo", color=(0.2, 0.2, 0.2))
+    page.draw_line(fitz.Point(50, 115), fitz.Point(545, 115), color=(0.8, 0.8, 0.8), width=1)
+
+    unicode_font_file = get_unicode_font_path()
+    if unicode_font_file:
+        page.insert_font(fontname="UniversalFont", fontfile=unicode_font_file)
+        font_name_to_use = "UniversalFont"
+    else:
+        font_name_to_use = "hebo"
+
+    y = 150
+    page.insert_text(fitz.Point(50, y), "Document Title:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+    page.insert_text(fitz.Point(170, y), str(document.title), fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+    y += 25
+    page.insert_text(fitz.Point(50, y), "Document ID:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+    page.insert_text(fitz.Point(170, y), str(document.secure_token), fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+    y += 35
+
+    for idx, s in enumerate(sorted(document.signers, key=lambda x: x.order_index)):
+        page.insert_text(fitz.Point(50, y), f"Signer {idx + 1}:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+        page.insert_text(fitz.Point(170, y), f"{s.name} <{s.email}>", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+        y += 20
+        page.insert_text(fitz.Point(50, y), "Signed At:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+        page.insert_text(fitz.Point(170, y), s.signed_at.strftime("%Y-%m-%d %H:%M:%S UTC") if s.signed_at else "-", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+        y += 30
+
+    page.insert_text(fitz.Point(50, y), "Client IP (last signer):", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+    page.insert_text(fitz.Point(220, y), client_ip, fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+    y += 25
+    page.insert_text(fitz.Point(50, y), "Status:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+    page.insert_text(fitz.Point(170, y), "COMPLETED & LEGALLY BINDING", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+
+    page.insert_text(
+        fitz.Point(50, 780),
+        "This document was electronically signed via FastSign in compliance with eIDAS & global regulations.",
+        fontsize=8, fontname="hebo", color=(0.5, 0.5, 0.5)
+    )
+
+    if not document.owner or document.owner.subscription_plan != "pro":
+        watermark_text = "GENERATED VIA FASTSIGN FREE TRIAL - NOT FOR COMMERCIAL OR LEGAL USE."
+        for i in range(len(pdf_doc)):
+            p = pdf_doc[i]
+            p.insert_text(fitz.Point(30, p.rect.height - 20), watermark_text, fontsize=10, fontname="hebo", color=(0.8, 0, 0))
+
+    signed_filename = f"signed_{document.secure_token}.pdf"
+    signed_file_path = os.path.join(SIGNED_DIR, signed_filename)
+    pdf_doc.save(signed_file_path)
+    pdf_doc.close()
+
+    await asyncio.to_thread(apply_digital_seal, signed_file_path)
+
+    document.status = "signed"
+    document.signed_file_url = signed_file_path
+    document.signed_at = datetime.now(timezone.utc)
+    db.commit()
+    await notify_user(document.owner_id, {"type": "updated"})
+
+    if document.owner and document.owner.email_notifications:
+        print(f"\n📧 EMAIL NOTIFICATION: All signers completed [{document.title}]\n")
+
+    download_url = f"http://localhost:8000/documents/view-signed/{document.secure_token}?signer={current_signer.id}"
+
+    print(f"\n{'='*60}")
+    print(f"🎉 [MULTI-SIGNER DOCUMENT FULLY SIGNED]")
+    print(f"📍 Last signer IP: {client_ip}")
+    print(f"🔗 Download Link: {download_url}")
+    print(f"{'='*60}\n")
+
+    return {"message": "Document fully signed!", "download_url": download_url, "all_signed": True}
 
 @router.post("/sign/{secure_token}")
 async def sign_document(
     secure_token: str, 
     data: schemas.SignDocumentRequest, 
     request: Request,
+    signer: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
-    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+    
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.is_deleted == False
+    ).first()
+
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
-        
+
+    if document.signers:
+        return await sign_multi_signer_document(document, signer, data, request, db)
+
     if document.status == "signed":
         raise HTTPException(status_code=400, detail="Document is already signed")
 
@@ -350,8 +538,8 @@ async def sign_document(
     else:
         client_ip = request.client.host or "Unknown IP"
 
-    signer_email = data.signer_email or document.signer_email or "Unknown Email"
-    signer_name = data.signer_name or "Authorized Signer"
+    signer_email = data.signer_email
+    signer_name = data.signer_name
     
     if data.signer_timestamp:
         signed_time_display = data.signer_timestamp
@@ -362,15 +550,57 @@ async def sign_document(
 
     pdf_doc = fitz.open(document.file_url)
     
-    if document.signature_page and 1 <= document.signature_page <= len(pdf_doc):
-        target_page = pdf_doc[document.signature_page - 1]
-        box_width, box_height = 180, 70
+    for field in document.signature_fields:
+        if 1 <= field.page <= len(pdf_doc):
+            target_page = pdf_doc[field.page - 1]
+            box_width, box_height = 140, 50
+            box_x = field.x * target_page.rect.width
+            box_y = field.y * target_page.rect.height
 
-        box_x = document.signature_x * target_page.rect.width
-        box_y = document.signature_y * target_page.rect.height
+            img_w, img_h = Image.open(sig_img_path).size
+            img_aspect = img_w / img_h
+            box_aspect = box_width / box_height
 
-        sig_rect_inline = fitz.Rect(box_x, box_y, box_x + box_width, box_y + box_height) & target_page.rect
-        target_page.insert_image(sig_rect_inline, filename=sig_img_path)
+            if img_aspect > box_aspect:
+                fit_w = box_width
+                fit_h = box_width / img_aspect
+            else:
+                fit_h = box_height
+                fit_w = box_height * img_aspect
+
+            offset_x = (box_width - fit_w) / 2
+            offset_y = (box_height - fit_h) / 2
+
+            sig_rect_inline = fitz.Rect(
+                box_x + offset_x, box_y + offset_y,
+                box_x + offset_x + fit_w, box_y + offset_y + fit_h
+            ) & target_page.rect
+            target_page.insert_image(sig_rect_inline, filename=sig_img_path)
+
+            signer_label = data.signer_name or "Signed electronically"
+            label_rect = fitz.Rect(box_x, box_y + box_height + 2, box_x + box_width, box_y + box_height + 18) & target_page.rect
+
+            unicode_font_path = get_unicode_font_path()
+
+            if unicode_font_path:
+                target_page.insert_textbox(
+                    label_rect,
+                    signer_label,
+                    fontsize=10,
+                    fontfile=unicode_font_path,
+                    fontname="F0-signer",
+                    color=(0.3, 0.3, 0.3),
+                    align=fitz.TEXT_ALIGN_CENTER
+                )
+            else:
+                target_page.insert_textbox(
+                    label_rect,
+                    signer_label,
+                    fontsize=10,
+                    fontname="helv",
+                    color=(0.3, 0.3, 0.3),
+                    align=fitz.TEXT_ALIGN_CENTER
+                )
 
     page = pdf_doc.new_page(width=595, height=842)
     
@@ -428,7 +658,25 @@ async def sign_document(
     page.draw_line(fitz.Point(50, y + 10), fitz.Point(545, y + 10), color=(0.8, 0.8, 0.8), width=1)
     
     page.insert_text(fitz.Point(50, y + 40), "Digital Signature:", fontsize=11, fontname="hebo")
-    sig_rect = fitz.Rect(50, y + 55, 300, y + 155)
+
+    audit_sig_box_x, audit_sig_box_y = 50, y + 55
+    audit_sig_box_width, audit_sig_box_height = 180, 60
+
+    audit_img_w, audit_img_h = Image.open(sig_img_path).size
+    audit_img_aspect = audit_img_w / audit_img_h
+    audit_box_aspect = audit_sig_box_width / audit_sig_box_height
+
+    if audit_img_aspect > audit_box_aspect:
+        audit_fit_w = audit_sig_box_width
+        audit_fit_h = audit_sig_box_width / audit_img_aspect
+    else:
+        audit_fit_h = audit_sig_box_height
+        audit_fit_w = audit_sig_box_height * audit_img_aspect
+
+    sig_rect = fitz.Rect(
+        audit_sig_box_x, audit_sig_box_y,
+        audit_sig_box_x + audit_fit_w, audit_sig_box_y + audit_fit_h
+    )
     page.insert_image(sig_rect, filename=sig_img_path)
     
     page.insert_text(
@@ -500,15 +748,25 @@ async def sign_document(
 def view_signed_document(
     secure_token: str, 
     request: Request,
-    magic: Optional[str] = Query(None), 
+    magic: Optional[str] = Query(None),
+    signer: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
-    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+    
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.is_deleted == False
+    ).first()
+
     if not document or not document.signed_file_url or not os.path.exists(document.signed_file_url):
         raise HTTPException(status_code=404, detail="Signed document not found.")
 
     is_authorized = False
-    if not document.signer_email:
+
+    if document.signers:
+        if signer and any(s.id == signer for s in document.signers):
+            is_authorized = True
+    elif not document.signer_email:
         is_authorized = True
 
     token = request.cookies.get("fastsign_token")
@@ -521,7 +779,7 @@ def view_signed_document(
         except JWTError:
             pass
 
-    if magic and document.signer_email:
+    if magic and document.signer_email and not document.signers:
         try:
             payload = jwt.decode(magic, SECRET_KEY, algorithms=[ALGORITHM])
             if payload.get("sub") == document.signer_email and payload.get("doc") == secure_token:
@@ -531,7 +789,7 @@ def view_signed_document(
 
     if not is_authorized:
         raise HTTPException(status_code=403, detail="Access Denied. You are not authorized to view this document.")
-        
+
     encoded_title = quote(f"Signed_{document.title}.pdf")
     return FileResponse(
         document.signed_file_url, 
@@ -540,10 +798,12 @@ def view_signed_document(
     )
 
 @router.get("/{secure_token}/status")
-def get_document_status(secure_token: str, request: Request, email: Optional[str] = None, magic: Optional[str] = None, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
-    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+def get_document_status(secure_token: str, request: Request, email: Optional[str] = None, magic: Optional[str] = None, signer: Optional[str] = None, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
 
-    document = db.query(Document).filter(Document.secure_token == secure_token).first()
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.is_deleted == False
+    ).first()
 
     if not document:
         raise HTTPException(status_code=404, detail="Document not found or deleted")
@@ -559,6 +819,33 @@ def get_document_status(secure_token: str, request: Request, email: Optional[str
                 is_owner = True
         except JWTError:
             pass
+
+    sender_name = document.owner.full_name if document.owner else "Secure Sender"
+    sender_email = document.owner.email if document.owner else ""
+
+    if document.signers:
+        current_signer = next((s for s in document.signers if s.id == signer), None)
+
+        if not is_owner and not current_signer:
+            raise HTTPException(status_code=403, detail="Access Denied. You are not authorized to view this document.")
+
+        if not is_owner and not document.is_viewed:
+            document.is_viewed = True
+            db.commit()
+            if document.owner and document.owner.email_notifications:
+                print(f"\n📧 EMAIL NOTIFICATION: [{current_signer.email if current_signer else 'A signer'}] opened [{document.title}]\n")
+
+        return {
+            "status": document.status,
+            "title": document.title,
+            "sender_name": sender_name,
+            "sender_email": sender_email,
+            "signer_email": current_signer.email if current_signer else None,
+            "requires_verification": False,
+            "is_multi_signer": True,
+            "signer_status": current_signer.status if current_signer else None,
+            "all_signed": document.status == "signed"
+        }
 
     if not is_owner and not document.is_viewed:
         document.is_viewed = True
@@ -583,16 +870,14 @@ def get_document_status(secure_token: str, request: Request, email: Optional[str
             except JWTError:
                 pass
 
-    sender_name = document.owner.full_name if document.owner else "Secure Sender"
-    sender_email = document.owner.email if document.owner else ""
-
     return {
         "status": document.status,
         "title": document.title,
         "sender_name": sender_name,
         "sender_email": sender_email,
         "signer_email": document.signer_email,
-        "requires_verification": bool(document.signer_email) and not is_verified
+        "requires_verification": bool(document.signer_email) and not is_verified,
+        "is_multi_signer": False
     }
 
 @router.put("/{secure_token}/rename")
@@ -603,8 +888,9 @@ async def rename_document(
     current_user = Depends(get_current_user)
 ):
     document = db.query(Document).filter(
-        Document.secure_token == secure_token, 
-        Document.owner_id == current_user.id
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
     ).first()
     
     if not document:
@@ -622,8 +908,9 @@ async def delete_document(
     current_user = Depends(get_current_user)
 ):
     document = db.query(Document).filter(
-        Document.secure_token == secure_token, 
-        Document.owner_id == current_user.id
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
     ).first()
     
     if not document:
@@ -635,3 +922,235 @@ async def delete_document(
 
     await notify_user(current_user.id, {"type": "updated"})
     return {"message": "Document moved to trash (will be permanently deleted in 7 days)"}
+
+@router.get("/trash")
+def get_trash(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    deleted_docs = db.query(Document).filter(
+        Document.owner_id == current_user.id,
+        Document.is_deleted == True
+    ).order_by(Document.deleted_at.desc()).all()
+
+    return [
+        {
+            "secure_token": doc.secure_token,
+            "title": doc.title,
+            "status": doc.status,
+            "deleted_at": doc.deleted_at.isoformat() if doc.deleted_at else None
+        }
+        for doc in deleted_docs
+    ]
+
+@router.put("/{secure_token}/restore")
+async def restore_document(secure_token: str, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == True
+    ).first()
+
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found in trash.")
+
+    document.is_deleted = False
+    document.deleted_at = None
+    db.commit()
+
+    await notify_user(current_user.id, {"type": "updated"})
+
+    return {"message": "Document restored successfully."}
+
+@router.delete("/{secure_token}/permanent")
+async def permanently_delete_document(secure_token: str, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == True
+    ).first()
+
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found in trash.")
+
+    if document.file_url and os.path.exists(document.file_url):
+        try:
+            os.remove(document.file_url)
+        except Exception as e:
+            print(f"Failed to remove file {document.file_url}: {e}")
+
+    if document.signed_file_url and os.path.exists(document.signed_file_url):
+        try:
+            os.remove(document.signed_file_url)
+        except Exception as e:
+            print(f"Failed to remove signed file {document.signed_file_url}: {e}")
+
+    db.delete(document)
+    db.commit()
+
+    return {"message": "Document permanently deleted."}
+
+@router.get("/{secure_token}/page-count")
+def get_document_page_count(secure_token: str, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    document = db.query(Document).filter(Document.secure_token == secure_token, Document.owner_id == current_user.id, Document.is_deleted == False).first()
+    if not document or not os.path.exists(document.file_url):
+        raise HTTPException(status_code=404, detail="Document not found")
+    pdf_doc = fitz.open(document.file_url)
+    count = len(pdf_doc)
+    pdf_doc.close()
+    return {"page_count": count}
+
+
+@router.get("/{secure_token}/preview-image")
+def get_document_preview_image(secure_token: str, page: int = 1, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    document = db.query(Document).filter(Document.secure_token == secure_token, Document.owner_id == current_user.id, Document.is_deleted == False).first()
+    if not document or not os.path.exists(document.file_url):
+        raise HTTPException(status_code=404, detail="Document not found")
+    pdf_doc = fitz.open(document.file_url)
+    if page < 1 or page > len(pdf_doc):
+        pdf_doc.close()
+        raise HTTPException(status_code=400, detail="Invalid page number")
+    pix = pdf_doc[page - 1].get_pixmap(dpi=150)
+    img_bytes = pix.tobytes("png")
+    pdf_doc.close()
+    return Response(content=img_bytes, media_type="image/png")
+
+
+@router.get("/{secure_token}/signature-positions")
+def get_document_signature_positions(secure_token: str, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    document = db.query(Document).filter(Document.secure_token == secure_token, Document.owner_id == current_user.id, Document.is_deleted == False).first()
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return [{"page": f.page, "x": f.x, "y": f.y, "signer_id": f.signer_id} for f in document.signature_fields]
+
+
+@router.put("/{secure_token}/signature-positions")
+async def set_document_signature_positions(secure_token: str, data: schemas.SetSignaturePositionsRequest, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    document = db.query(Document).filter(Document.secure_token == secure_token, Document.owner_id == current_user.id, Document.is_deleted == False).first()
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    valid_signer_ids = {s.id for s in document.signers}
+
+    for pos in data.positions:
+        if pos.page < 1:
+            raise HTTPException(status_code=400, detail="Invalid page number")
+        if not (0 <= pos.x <= 1) or not (0 <= pos.y <= 1):
+            raise HTTPException(status_code=400, detail="Coordinates must be between 0 and 1")
+        if pos.signer_id and pos.signer_id not in valid_signer_ids:
+            raise HTTPException(status_code=400, detail="Invalid signer_id for this document")
+
+    db.query(DocumentSignatureField).filter(DocumentSignatureField.document_id == document.id).delete()
+
+    for pos in data.positions:
+        db.add(DocumentSignatureField(document_id=document.id, page=pos.page, x=pos.x, y=pos.y, signer_id=pos.signer_id))
+
+    db.commit()
+    return {"message": "Signature positions saved", "count": len(data.positions)}
+
+@router.get("/{secure_token}/signers")
+def get_document_signers(secure_token: str, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    signers_sorted = sorted(document.signers, key=lambda s: s.order_index)
+    return [{
+        "id": s.id, "email": s.email, "name": s.name,
+        "status": s.status, "signed_at": s.signed_at.isoformat() if s.signed_at else None
+    } for s in signers_sorted]
+
+
+@router.post("/{secure_token}/signers")
+async def add_document_signers(secure_token: str, data: schemas.AddSignersRequest, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    if document.status == "signed":
+        raise HTTPException(status_code=400, detail="Cannot add signers to an already-signed document")
+
+    existing_emails = {s.email.lower() for s in document.signers}
+    current_max_order = max([s.order_index for s in document.signers], default=-1)
+
+    new_signers = []
+    for offset, signer_input in enumerate(data.signers):
+        if signer_input.email.lower() in existing_emails:
+            raise HTTPException(status_code=400, detail=f"{signer_input.email} is already a signer on this document")
+        signer = DocumentSigner(
+            document_id=document.id,
+            email=signer_input.email,
+            name=signer_input.name,
+            order_index=current_max_order + 1 + offset
+        )
+        db.add(signer)
+        new_signers.append(signer)
+        existing_emails.add(signer_input.email.lower())
+
+    db.commit()
+    for s in new_signers:
+        db.refresh(s)
+
+    return [{"id": s.id, "email": s.email, "name": s.name, "status": s.status} for s in new_signers]
+
+
+@router.delete("/{secure_token}/signers/{signer_id}")
+async def remove_document_signer(secure_token: str, signer_id: str, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    signer = db.query(DocumentSigner).filter(DocumentSigner.id == signer_id, DocumentSigner.document_id == document.id).first()
+    if not signer:
+        raise HTTPException(status_code=404, detail="Signer not found")
+
+    if signer.status == "signed":
+        raise HTTPException(status_code=400, detail="Cannot remove a signer who has already signed")
+
+    db.query(DocumentSignatureField).filter(DocumentSignatureField.signer_id == signer_id).delete()
+    db.delete(signer)
+    db.commit()
+
+    return {"message": "Signer removed"}
+
+
+@router.post("/{secure_token}/send-to-signers")
+async def send_to_signers(secure_token: str, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    if len(document.signers) < 2:
+        raise HTTPException(status_code=400, detail="Add at least 2 signers before sending")
+
+    unassigned = [s for s in document.signers if not any(f.signer_id == s.id for f in document.signature_fields)]
+    if unassigned:
+        raise HTTPException(status_code=400, detail="Every signer needs at least one signature spot before sending")
+
+    for signer in document.signers:
+        sign_url = f"{FRONTEND_URL}/sign.html?token={document.secure_token}&signer={signer.id}"
+
+        print(f"\n--- MOCK EMAIL (MULTI-SIGNER INVITE) ---", flush=True)
+        print(f"To: {signer.email}", flush=True)
+        print(f"Subject: Please sign: {document.title}", flush=True)
+        print(f"Link: {sign_url}", flush=True)
+        print(f"-----------------------------------------\n", flush=True)
+
+    return {"message": "Invitations sent to all signers"}
