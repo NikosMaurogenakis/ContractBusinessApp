@@ -330,6 +330,7 @@ cancelAfterReach.addEventListener('click', async function () {
 let sigPositionEntityType = null;
 let sigPositionEntityId = null;
 let sigPositionLinkedTemplateId = null;
+let sigPositionSavedSnapshot = "";
 let sigPositionCurrentPage = 1;
 let sigPositionTotalPages = 1;
 let sigPositionFields = [];
@@ -366,6 +367,19 @@ function getMarkerSizePx() {
     };
 }
 
+function getFieldsSnapshot(fields) {
+    return JSON.stringify(
+        fields
+            .map(f => ({
+                page: f.page,
+                x: Math.round(f.x * 10000) / 10000,
+                y: Math.round(f.y * 10000) / 10000,
+                signer_id: f.signer_id || null
+            }))
+            .sort((a, b) => a.page - b.page || a.x - b.x || a.y - b.y || String(a.signer_id).localeCompare(String(b.signer_id)))
+    );
+}
+
 async function openSignaturePositionModal(entityType, entityId, onDone, linkedTemplateId = null) {
     sigPositionEntityType = entityType;
     sigPositionEntityId = entityId;
@@ -375,7 +389,6 @@ async function openSignaturePositionModal(entityType, entityId, onDone, linkedTe
     sigPositionSigners = [];
     sigPositionActiveSignerId = null;
     sigPositionOnDoneCallback = onDone;
-    saveSigPositionBtn.disabled = true;
 
     const basePath = entityType === 'template' ? `/documents/templates/${entityId}` : `/documents/${entityId}`;
 
@@ -390,6 +403,8 @@ async function openSignaturePositionModal(entityType, entityId, onDone, linkedTe
         const posRes = await apiFetch(`${basePath}/signature-positions`);
         if (posRes.ok) sigPositionFields = await posRes.json();
     } catch (e) {}
+
+    sigPositionSavedSnapshot = getFieldsSnapshot(sigPositionFields);
 
     if (entityType === 'document') {
         try {
@@ -452,10 +467,13 @@ function updateSigPositionPager() {
 }
 
 function updateSigPositionSaveState() {
-    saveSigPositionBtn.disabled = sigPositionFields.length === 0;
+    const currentSnapshot = getFieldsSnapshot(sigPositionFields);
+    const hasChanges = currentSnapshot !== sigPositionSavedSnapshot;
+
+    saveSigPositionBtn.disabled = !hasChanges;
     saveSigPositionBtn.textContent = sigPositionFields.length > 0
         ? `Save Position${sigPositionFields.length > 1 ? 's' : ''} (${sigPositionFields.length})`
-        : 'Save Position';
+        : 'Save (0 spots)';
 }
 
 function loadSigPositionPage(pageNum) {
@@ -465,6 +483,22 @@ function loadSigPositionPage(pageNum) {
     sigPositionImage.src = `${API_URL}${basePath}/preview-image?page=${pageNum}`;
     updateSigPositionPager();
     updateSigPositionSaveState();
+}
+
+function updateOrphanWarning() {
+    const warningEl = document.getElementById('sig-position-orphan-warning');
+    if (!warningEl) return;
+
+    const orphanCount = sigPositionSigners.length > 0
+        ? sigPositionFields.filter(f => !sigPositionSigners.some(s => s.id === f.signer_id)).length
+        : 0;
+
+    if (orphanCount > 0) {
+        warningEl.textContent = `⚠️ ${orphanCount} signature spot(s) aren't assigned to any signer and won't be used.`;
+        warningEl.classList.remove('hidden');
+    } else {
+        warningEl.classList.add('hidden');
+    }
 }
 
 function renderSigPositionMarkers() {
@@ -479,8 +513,9 @@ function renderSigPositionMarkers() {
         if (field.page !== sigPositionCurrentPage) return;
 
         const signerIndex = sigPositionSigners.findIndex(s => s.id === field.signer_id);
-        const color = signerIndex >= 0 ? getSignerColor(signerIndex) : '#2563eb';
-        const signerLabel = signerIndex >= 0 ? (sigPositionSigners[signerIndex].name || sigPositionSigners[signerIndex].email.split('@')[0]) : 'Signature';
+        const isOrphan = sigPositionSigners.length > 0 && signerIndex < 0;
+        const color = isOrphan ? '#9ca3af' : (signerIndex >= 0 ? getSignerColor(signerIndex) : '#2563eb');
+        const signerLabel = isOrphan ? '⚠️ Unassigned' : (signerIndex >= 0 ? (sigPositionSigners[signerIndex].name || sigPositionSigners[signerIndex].email.split('@')[0]) : 'Signature');
 
         const { w: markerW, h: markerH, sigH: markerSigH } = getMarkerSizePx();
 
@@ -491,7 +526,7 @@ function renderSigPositionMarkers() {
         marker.style.left = `${offsetLeft + field.x * rect.width}px`;
         marker.style.top = `${offsetTop + field.y * rect.height}px`;
         marker.style.cursor = 'grab';
-        marker.style.border = `2px solid ${color}`;
+        marker.style.border = `2px ${isOrphan ? 'dashed' : 'solid'} ${color}`;
         marker.style.backgroundColor = `${color}1A`;
         marker.dataset.index = index;
 
@@ -519,6 +554,7 @@ function renderSigPositionMarkers() {
 
         sigPositionImageWrapper.appendChild(marker);
     });
+    updateOrphanWarning();
 }
 
 function getEventXY(e) {
@@ -581,6 +617,8 @@ function stopDragMarker() {
     document.removeEventListener('mouseup', stopDragMarker);
     document.removeEventListener('touchmove', onDragMarker);
     document.removeEventListener('touchend', stopDragMarker);
+
+    updateSigPositionSaveState();
 }
 
 sigPositionPrevBtn.addEventListener('click', () => {
@@ -617,8 +655,6 @@ window.addEventListener('resize', () => {
 });
 
 saveSigPositionBtn.addEventListener('click', async () => {
-    if (sigPositionFields.length === 0) return;
-
     const originalText = saveSigPositionBtn.textContent;
     saveSigPositionBtn.textContent = 'Saving...';
     saveSigPositionBtn.disabled = true;
@@ -645,7 +681,12 @@ saveSigPositionBtn.addEventListener('click', async () => {
                 }
             }
 
-            showToast(`${sigPositionFields.length} signature position(s) saved!`, "success");
+            if (sigPositionFields.length > 0) {
+                showToast(`${sigPositionFields.length} signature position(s) saved!`, "success");
+            } else {
+                showToast("All signature spots removed.", "success");
+            }
+            sigPositionSavedSnapshot = getFieldsSnapshot(sigPositionFields);
             closeSignaturePositionModal();
         } else {
             showToast("Failed to save signature positions.", "error");

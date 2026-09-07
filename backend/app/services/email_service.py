@@ -1,7 +1,8 @@
 import smtplib
+from datetime import datetime, timedelta, timezone
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-
+from jose import jwt
 from app.core.config import settings
 
 sender_email = settings.SUPER_ADMIN_EMAIL
@@ -35,17 +36,38 @@ def send_real_email(receiver_email: str, verify_url: str):
     except Exception as e:
         print(f"Failed to send email: {e}", flush=True)
 
+def send_multi_signer_reminder_email(receiver_email: str, doc_title: str, secure_token: str, signer_id: str):
+    sign_url = f"{settings.FRONTEND_URL}/sign.html?token={secure_token}&signer={signer_id}"
+
+    print(f"\n--- MOCK EMAIL (MULTI-SIGNER REMINDER) ---", flush=True)
+    print(f"To: {receiver_email}", flush=True)
+    print(f"Subject: Action Required: Please sign {doc_title}", flush=True)
+    print(f"Link: {sign_url}", flush=True)
+    print(f"-------------------------------------------\n", flush=True)
 
 def send_reminder_email(receiver_email: str, doc_title: str, secure_token: str):
+    expire = datetime.now(timezone.utc) + timedelta(days=30)
+    magic_token = jwt.encode(
+        {"sub": receiver_email, "doc": secure_token, "exp": expire},
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM
+    )
+    sign_url = f"{settings.FRONTEND_URL}/sign.html?token={secure_token}&magic={magic_token}"
+
     print(f"\n--- MOCK EMAIL (REMINDER) ---", flush=True)
     print(f"To: {receiver_email}", flush=True)
     print(f"Subject: Action Required: Please sign {doc_title}", flush=True)
-    print(f"Link: {settings.FRONTEND_URL}/sign.html?token={secure_token}", flush=True)
+    print(f"Link: {sign_url}", flush=True)
     print(f"-----------------------------\n", flush=True)
 
-
 def send_reminder_email_real(receiver_email: str, doc_title: str, secure_token: str):
-    sign_url = f"{settings.FRONTEND_URL}/sign.html?token={secure_token}"
+    expire = datetime.now(timezone.utc) + timedelta(days=30)
+    magic_token = jwt.encode(
+        {"sub": receiver_email, "doc": secure_token, "exp": expire},
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM
+    )
+    sign_url = f"{settings.FRONTEND_URL}/sign.html?token={secure_token}&magic={magic_token}"
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = f"Action Required: Please sign {doc_title}"

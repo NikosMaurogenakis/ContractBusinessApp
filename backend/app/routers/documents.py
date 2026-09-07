@@ -296,6 +296,9 @@ async def set_signer_email(
     if not document:
         raise HTTPException(status_code=404, detail="Document not found.")
 
+    if document.signers:
+        raise HTTPException(status_code=400, detail="This document already has multiple signers set up. Remove them first if you want to send it to a single recipient instead.")
+
     client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
     new_log = ActivityLog(user_id=current_user.id, action="SEND_EMAIL", details=f"Sent document '{document.title}' to {data.signer_email.lower().strip()}", ip_address=client_ip)
     db.add(new_log)
@@ -847,13 +850,6 @@ def get_document_status(secure_token: str, request: Request, email: Optional[str
             "all_signed": document.status == "signed"
         }
 
-    if not is_owner and not document.is_viewed:
-        document.is_viewed = True
-        db.commit()
-        if document.owner and document.owner.email_notifications:
-            client_identifier = document.signer_email if document.signer_email else "An unknown client"
-            print(f"\n📧 EMAIL NOTIFICATION: [{client_identifier}] opened [{document.title}]\n")
-    
     is_verified = False
     if document.signer_email:
         if email and document.signer_email.lower().strip() == email.lower().strip():
@@ -870,13 +866,22 @@ def get_document_status(secure_token: str, request: Request, email: Optional[str
             except JWTError:
                 pass
 
+    requires_verification = bool(document.signer_email) and not is_verified
+
+    if not is_owner and not document.is_viewed and not requires_verification:
+        document.is_viewed = True
+        db.commit()
+        if document.owner and document.owner.email_notifications:
+            client_identifier = document.signer_email if document.signer_email else "An unknown client"
+            print(f"\n📧 EMAIL NOTIFICATION: [{client_identifier}] opened [{document.title}]\n")
+
     return {
         "status": document.status,
         "title": document.title,
         "sender_name": sender_name,
         "sender_email": sender_email,
         "signer_email": document.signer_email,
-        "requires_verification": bool(document.signer_email) and not is_verified,
+        "requires_verification": requires_verification,
         "is_multi_signer": False
     }
 
@@ -1077,6 +1082,9 @@ async def add_document_signers(secure_token: str, data: schemas.AddSignersReques
     if document.status == "signed":
         raise HTTPException(status_code=400, detail="Cannot add signers to an already-signed document")
 
+    if document.signer_email:
+        raise HTTPException(status_code=400, detail="This document was already sent to a single recipient via email. Multiple signers can't be added to the same document.")
+
     existing_emails = {s.email.lower() for s in document.signers}
     current_max_order = max([s.order_index for s in document.signers], default=-1)
 
@@ -1144,7 +1152,12 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
     if unassigned:
         raise HTTPException(status_code=400, detail="Every signer needs at least one signature spot before sending")
 
-    for signer in document.signers:
+    new_signers = [s for s in document.signers if s.invited_at is None]
+
+    if not new_signers:
+        return {"message": "All signers have already been notified."}
+
+    for signer in new_signers:
         sign_url = f"{FRONTEND_URL}/sign.html?token={document.secure_token}&signer={signer.id}"
 
         print(f"\n--- MOCK EMAIL (MULTI-SIGNER INVITE) ---", flush=True)
@@ -1153,4 +1166,8 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
         print(f"Link: {sign_url}", flush=True)
         print(f"-----------------------------------------\n", flush=True)
 
-    return {"message": "Invitations sent to all signers"}
+        signer.invited_at = datetime.now(timezone.utc)
+
+    db.commit()
+
+    return {"message": f"Invitations sent to {len(new_signers)} signer(s)."}

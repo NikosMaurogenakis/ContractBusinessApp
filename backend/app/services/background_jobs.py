@@ -3,7 +3,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from app.db import models
 from app.db.database import SessionLocal
-from app.services.email_service import send_reminder_email
+from app.services.email_service import send_reminder_email, send_multi_signer_reminder_email
 
 subscribers: dict[int, list[asyncio.Queue]] = {}
 
@@ -44,7 +44,45 @@ async def check_for_reminders():
 
         await asyncio.sleep(10)
 
+async def check_for_reminders_multi_signer():
+    while True:
+        try:
+            db = SessionLocal()
 
+            one_min_ago = datetime.now(timezone.utc) - timedelta(minutes=1)  # Θα γίνει days=3, όπως και το άλλο
+            two_mins_ago = datetime.now(timezone.utc) - timedelta(minutes=2)  # Θα γίνει days=4
+
+            pending_signers = db.query(models.DocumentSigner).join(
+                models.Document, models.DocumentSigner.document_id == models.Document.id
+            ).join(
+                models.User, models.Document.owner_id == models.User.id
+            ).filter(
+                models.DocumentSigner.status == "pending",
+                models.DocumentSigner.invited_at.isnot(None),
+                models.DocumentSigner.reminder_sent == False,
+                models.DocumentSigner.invited_at <= one_min_ago,
+                models.DocumentSigner.invited_at >= two_mins_ago,
+                models.Document.is_deleted == False,
+                models.User.automated_reminders == True
+            ).all()
+
+            for signer in pending_signers:
+                document = db.query(models.Document).filter(models.Document.id == signer.document_id).first()
+                if not document:
+                    continue
+
+                send_multi_signer_reminder_email(signer.email, document.title, document.secure_token, signer.id)
+                signer.reminder_sent = True
+                db.commit()
+
+                await notify_user(document.owner_id, {"type": "updated"})
+
+            db.close()
+        except Exception as e:
+            print(f"Error in background multi-signer reminder task: {e}")
+
+        await asyncio.sleep(10)
+        
 async def check_for_reminders_real():
     while True:
         try:
