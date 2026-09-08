@@ -1064,7 +1064,8 @@ def get_document_signers(secure_token: str, db: Session = Depends(get_db), curre
     signers_sorted = sorted(document.signers, key=lambda s: s.order_index)
     return [{
         "id": s.id, "email": s.email, "name": s.name,
-        "status": s.status, "signed_at": s.signed_at.isoformat() if s.signed_at else None
+        "status": s.status, "signed_at": s.signed_at.isoformat() if s.signed_at else None,
+        "reminder_sent": s.reminder_sent
     } for s in signers_sorted]
 
 
@@ -1084,6 +1085,14 @@ async def add_document_signers(secure_token: str, data: schemas.AddSignersReques
 
     if document.signer_email:
         raise HTTPException(status_code=400, detail="This document was already sent to a single recipient via email. Multiple signers can't be added to the same document.")
+
+    MAX_SIGNERS = 10
+    if len(document.signers) + len(data.signers) > MAX_SIGNERS:
+        remaining = MAX_SIGNERS - len(document.signers)
+        raise HTTPException(
+            status_code=400,
+            detail=f"This document already has {len(document.signers)} signer(s). Maximum is {MAX_SIGNERS} — you can add {max(remaining, 0)} more."
+        )
 
     existing_emails = {s.email.lower() for s in document.signers}
     current_max_order = max([s.order_index for s in document.signers], default=-1)

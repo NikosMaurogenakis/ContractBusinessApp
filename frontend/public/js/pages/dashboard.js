@@ -1230,6 +1230,11 @@ function startSSE() {
                 } else {
                     if (typeof loadTemplates === 'function') loadTemplates();
                 }
+
+                const signersModal = document.getElementById('manage-signers-modal');
+                if (signersModal && !signersModal.classList.contains('hidden') && currentSignersDocToken) {
+                    loadSignersList();
+                }
             };
         }
     }
@@ -1547,7 +1552,7 @@ function deleteTemplate(id, hasSignaturePosition) {
 let currentSignersDocToken = null;
 let currentSignersList = [];
 
-const SIGNER_COLORS = ['#2563eb', '#16a34a', '#9333ea', '#ea580c', '#db2777', '#0891b2'];
+const SIGNER_COLORS = ['#2563eb', '#16a34a', '#9333ea', '#ea580c', '#db2777', '#0891b2', '#166534', '#ca8a04', '#c026d3', '#0d9488'];
 
 function getSignerColor(index) {
     return SIGNER_COLORS[index % SIGNER_COLORS.length];
@@ -1584,8 +1589,19 @@ async function loadSignersList() {
     }
 }
 
+function updateSendSignersButtonState() {
+    const btn = document.getElementById('send-to-signers-btn');
+    if (!btn) return;
+    btn.disabled = currentSignersList.length < 2;
+    btn.textContent = 'Send to All Signers';
+}
+
 function renderSignersList() {
     const listEl = document.getElementById('signers-list');
+
+    const allSigned = currentSignersList.length >= 2 && currentSignersList.every(s => s.status === 'signed');
+    const bannerEl = document.getElementById('all-signers-complete-banner');
+    if (bannerEl) bannerEl.classList.toggle('hidden', !allSigned);
 
     if (currentSignersList.length === 0) {
         listEl.innerHTML = `<p class="text-sm text-gray-400 text-center py-4">No signers added yet.</p>`;
@@ -1595,6 +1611,10 @@ function renderSignersList() {
             const statusBadge = signer.status === 'signed'
                 ? `<span class="text-[10px] font-bold text-green-700 bg-green-50 px-2 py-0.5 rounded border border-green-200 uppercase">Signed</span>`
                 : `<span class="text-[10px] font-bold text-orange-700 bg-orange-50 px-2 py-0.5 rounded border border-orange-200 uppercase">Pending</span>`;
+
+            const reminderBadge = (signer.status === 'pending' && signer.reminder_sent)
+                ? `<span title="Reminder sent" class="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">🔔</span>`
+                : '';
 
             const removeBtn = signer.status === 'signed'
                 ? ''
@@ -1610,6 +1630,7 @@ function renderSignersList() {
                         </div>
                     </div>
                     <div class="flex items-center gap-2 flex-shrink-0">
+                        ${reminderBadge}
                         ${statusBadge}
                         ${removeBtn}
                     </div>
@@ -1618,7 +1639,7 @@ function renderSignersList() {
         }).join('');
     }
 
-    document.getElementById('send-to-signers-btn').disabled = currentSignersList.length < 2;
+    updateSendSignersButtonState();
 }
 
 document.getElementById('add-signer-btn').addEventListener('click', async () => {
@@ -1677,7 +1698,6 @@ function removeSigner(signerId) {
 
 document.getElementById('send-to-signers-btn').addEventListener('click', async () => {
     const btn = document.getElementById('send-to-signers-btn');
-    const originalText = btn.textContent;
     btn.textContent = "Sending...";
     btn.disabled = true;
 
@@ -1692,13 +1712,11 @@ document.getElementById('send-to-signers-btn').addEventListener('click', async (
         } else {
             const err = await res.json().catch(() => ({}));
             showToast(err.detail || "Failed to send invitations.", "error");
-            btn.textContent = originalText;
-            btn.disabled = false;
+            updateSendSignersButtonState();
         }
     } catch (e) {
         showToast("Network error.", "error");
-        btn.textContent = originalText;
-        btn.disabled = false;
+        updateSendSignersButtonState();
     }
 });
 

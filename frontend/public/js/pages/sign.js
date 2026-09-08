@@ -212,6 +212,7 @@ function showPostSignState(allSigned, token, signerId) {
                 <p class="text-gray-600 max-w-md mx-auto">We're waiting for the other signer(s) to complete this agreement. You'll receive a copy by email once everyone has signed.</p>
             </div>
         `;
+        startWaitingPoll(token, signerId);
     }
 }
 
@@ -318,6 +319,25 @@ clearBtn.addEventListener('click', () => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 });
 
+let waitingPollInterval = null;
+
+function startWaitingPoll(token, signerId) {
+    if (waitingPollInterval) clearInterval(waitingPollInterval);
+
+    waitingPollInterval = setInterval(async () => {
+        try {
+            const res = await apiFetch(`/documents/${token}/status?signer=${signerId}`);
+            if (!res.ok) return;
+
+            const data = await res.json();
+            if (data.all_signed) {
+                clearInterval(waitingPollInterval);
+                waitingPollInterval = null;
+                showPostSignState(true, token, signerId);
+            }
+        } catch (e) {}
+    }, 8000);
+}
 
 const submitBtn = document.getElementById('submit-btn');
 const legalCheckbox = document.getElementById('legal-checkbox');
@@ -416,6 +436,7 @@ if (submitBtn) {
                             <p class="text-gray-600 max-w-md mx-auto">We're waiting for the other signer(s) to complete this agreement. You'll receive a copy by email once everyone has signed.</p>
                         </div>
                     `;
+                    startWaitingPoll(currentToken, currentSignerId);
                 } else {
                     mainContent.innerHTML = `
                         <div class="text-center py-12">
