@@ -1511,7 +1511,7 @@ function switchTab(tab) {
 
     if (tab === 'agreements') {
         agreementsTab.className = activeClass;
-        searchInput.placeholder = "Search by agreement name...";
+        searchInput.placeholder = "Search by title or email...";
         searchInput.parentElement.classList.remove('hidden');
         toggleSelectionBtn.classList.remove('hidden');
         loadAllAgreements();

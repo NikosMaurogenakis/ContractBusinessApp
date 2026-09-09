@@ -197,6 +197,7 @@ def get_all_documents(skip: int = 0, limit: int = 6, search: str = "", current_u
         filtered_docs = [
             doc for doc in all_docs
             if normalized_search in normalize_text(doc.title)
+            or (doc.signer_email and normalized_search in normalize_text(doc.signer_email))
         ]
     else:
         filtered_docs = all_docs
