@@ -991,12 +991,24 @@ function generateAgreementHTML(docData) {
         </button>
     `;
 
-    const secondaryActions = `
+    const visibleActions = `
         ${!isSigned && !docData.signer_email ? `<button onclick="openShareModal('${docData.secure_token}')" title="Send via Email" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg></button>` : ''}
-        <button onclick="renameDocument('${docData.secure_token}', '${safeTitle}')" title="Rename" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg></button>
-        ${!isSigned ? `<button onclick="openSignaturePositionModal('document', '${docData.secure_token}', () => {})" title="Set Signature Position" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg></button>` : ''}
-        ${!isSigned ? `<button onclick="openManageSignersModal('${docData.secure_token}')" title="Manage Signers" class="p-2 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-3.13a4 4 0 10-4-4 4 4 0 004 4zm6 0a4 4 0 10-4-4"></path></svg></button>` : ''}
-        <button onclick="deleteDocument('${docData.secure_token}')" title="Delete" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>
+        ${!isSigned ? `<button onclick="openManageSignersModal('${docData.secure_token}')" title="Manage Signers" class="p-2 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg></button>` : ''}
+    `;
+
+    const moreMenuId = `more-menu-${docData.secure_token}`;
+    const moreActions = `
+        <div class="relative">
+            <button onclick="toggleMoreMenu('${moreMenuId}')" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+            </button>
+            <div id="${moreMenuId}" class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[160px] py-1">
+                ${!isSigned ? `<button onclick="closeMoreMenu('${moreMenuId}'); openSignaturePositionModal('document', '${docData.secure_token}', () => {})" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>Set Signature Position</button>` : ''}
+                <button onclick="closeMoreMenu('${moreMenuId}'); renameDocument('${docData.secure_token}', '${safeTitle}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>Rename</button>
+                <div class="border-t border-gray-100 my-1"></div>
+                <button onclick="closeMoreMenu('${moreMenuId}'); deleteDocument('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>Delete</button>
+            </div>
+        </div>
     `;
 
     return `
@@ -1015,12 +1027,32 @@ function generateAgreementHTML(docData) {
             <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
                 ${mainActionButtons}
                 <div class="flex items-center gap-1 border-l border-gray-200 pl-2">
-                    ${secondaryActions}
+                    ${visibleActions}
+                    ${moreActions}
                 </div>
             </div>
         </div>
     `;
 }
+
+function toggleMoreMenu(menuId) {
+    const menu = document.getElementById(menuId);
+    if (!menu) return;
+    const isHidden = menu.classList.contains('hidden');
+    document.querySelectorAll('[id^="more-menu-"], [id^="more-tpl-"]').forEach(m => m.classList.add('hidden'));
+    if (isHidden) menu.classList.remove('hidden');
+}
+
+function closeMoreMenu(menuId) {
+    const menu = document.getElementById(menuId);
+    if (menu) menu.classList.add('hidden');
+}
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('[id^="more-menu-"]') && !e.target.closest('[id^="more-tpl-"]') && !e.target.closest('button[onclick*="toggleMoreMenu"]')) {
+        document.querySelectorAll('[id^="more-menu-"], [id^="more-tpl-"]').forEach(m => m.classList.add('hidden'));
+    }
+});
 
 async function loadRecentAgreements() {
     const listContainer = document.getElementById("agreements-list");
@@ -1358,15 +1390,26 @@ async function loadTemplates() {
                             Use Template
                         </button>
                         <div class="flex items-center gap-1 border-l border-gray-200 pl-2">
-                            <button onclick="renameTemplate('${tpl.id}', '${safeTitle}')" title="Rename" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                            </button>
-                            <button onclick="openSignaturePositionModal('template', '${tpl.id}', () => {})" title="Set Signature Position" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                            </button>
-                            <button onclick="deleteTemplate('${tpl.id}', ${tpl.has_signature_position})" title="Delete" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                            </button>
+                            <div class="relative">
+                                <button onclick="toggleMoreMenu('more-tpl-${tpl.id}')" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors">
+                                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+                                </button>
+                                <div id="more-tpl-${tpl.id}" class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[180px] py-1">
+                                    <button onclick="closeMoreMenu('more-tpl-${tpl.id}'); openSignaturePositionModal('template', '${tpl.id}', () => {})" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                        Set Signature Position
+                                    </button>
+                                    <button onclick="closeMoreMenu('more-tpl-${tpl.id}'); renameTemplate('${tpl.id}', '${safeTitle}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                        Rename
+                                    </button>
+                                    <div class="border-t border-gray-100 my-1"></div>
+                                    <button onclick="closeMoreMenu('more-tpl-${tpl.id}'); deleteTemplate('${tpl.id}', ${tpl.has_signature_position})" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
