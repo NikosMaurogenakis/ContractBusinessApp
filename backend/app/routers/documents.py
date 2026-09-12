@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.functions import normalize_text
 from app.services.background_jobs import notify_user, subscribers
 from app.services.pdf_service import vectors_to_image, get_unicode_font_path, apply_digital_seal
+from app.services.email_service import send_multi_signer_reminder_email, send_reminder_email
 from app.schemas import documents as schemas
 from urllib.parse import quote
 from typing import Optional
@@ -844,6 +845,8 @@ def get_document_status(secure_token: str, request: Request, email: Optional[str
             "title": document.title,
             "sender_name": sender_name,
             "sender_email": sender_email,
+            "company_name": document.owner.company_name if document.owner else None,
+            "company_logo_url": document.owner.company_logo_url if document.owner else None,
             "signer_email": current_signer.email if current_signer else None,
             "requires_verification": False,
             "is_multi_signer": True,
@@ -881,6 +884,8 @@ def get_document_status(secure_token: str, request: Request, email: Optional[str
         "title": document.title,
         "sender_name": sender_name,
         "sender_email": sender_email,
+        "company_name": document.owner.company_name if document.owner else None,
+        "company_logo_url": document.owner.company_logo_url if document.owner else None,
         "signer_email": document.signer_email,
         "requires_verification": requires_verification,
         "is_multi_signer": False
@@ -964,6 +969,48 @@ async def restore_document(secure_token: str, db: Session = Depends(get_db), cur
     await notify_user(current_user.id, {"type": "updated"})
 
     return {"message": "Document restored successfully."}
+
+@router.post("/{secure_token}/send-reminder")
+async def send_reminder_now(secure_token: str, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    if document.status == "signed":
+        raise HTTPException(status_code=400, detail="Document is already signed")
+
+    if document.signers:
+        pending_signers = [s for s in document.signers if s.status == "pending" and not s.reminder_sent]
+        already_sent = [s for s in document.signers if s.status == "pending" and s.reminder_sent]
+
+        if not pending_signers and already_sent:
+            raise HTTPException(status_code=400, detail="A reminder has already been sent to all pending signers")
+        if not pending_signers:
+            raise HTTPException(status_code=400, detail="All signers have already signed")
+
+        for signer in pending_signers:
+            send_multi_signer_reminder_email(signer.email, document.title, document.secure_token, signer.id)
+            signer.reminder_sent = True
+
+        db.commit()
+        return {"message": f"Reminder sent to {len(pending_signers)} signer(s)"}
+
+    if not document.signer_email:
+        raise HTTPException(status_code=400, detail="No recipient set for this document")
+
+    if document.reminder_sent:
+        raise HTTPException(status_code=400, detail="A reminder has already been sent to this client")
+
+    send_reminder_email(document.signer_email, document.title, document.secure_token)
+    document.reminder_sent = True
+    db.commit()
+
+    return {"message": "Reminder sent"}
 
 @router.delete("/{secure_token}/permanent")
 async def permanently_delete_document(secure_token: str, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):

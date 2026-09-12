@@ -149,14 +149,48 @@
                 </div>
             </div>
 
-            <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-6 mt-6">
-                <div>
-                    <h2 class="text-xl font-bold text-gray-900 mb-1">Automated Reminders</h2>
-                    <p class="text-sm text-gray-500">Automatically send a gentle email reminder to clients after 3 days.</p>
+            <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm mt-6">
+                <h2 class="text-xl font-bold text-gray-900 mb-1">Company Branding</h2>
+                <p class="text-sm text-gray-500 mb-6">Shown to clients when they open your documents to sign.</p>
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Company Name</label>
+                        <input type="text" id="company-name-input" placeholder="e.g. Acme Corp" maxlength="80"
+                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-black focus:border-black">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Company Logo <span class="text-gray-400 font-normal">(optional — PNG, JPG, SVG, max 1MB)</span></label>
+                        <div id="logo-dropzone" class="flex items-center gap-4 border-2 border-dashed border-gray-200 rounded-xl px-4 py-4 cursor-pointer hover:border-gray-400 transition">
+                            <div id="logo-preview-wrapper" class="hidden">
+                                <img id="logo-preview" src="" alt="Logo preview" class="h-10 object-contain rounded">
+                            </div>
+                            <div id="logo-upload-prompt" class="text-sm text-gray-400">Click to upload your logo</div>
+                            <input type="file" id="company-logo-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hidden">
+                        </div>
+                        <button id="remove-logo-btn" class="hidden mt-2 text-xs text-red-500 hover:text-red-700 transition">✕ Remove logo</button>
+                    </div>
+                    <button id="save-branding-btn" class="px-5 py-2.5 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition">Save Branding</button>
+                    <p id="branding-save-error" class="hidden text-xs text-red-600 mt-1"></p>
                 </div>
-                <div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in flex-shrink-0">
-                    <input type="checkbox" name="reminder-toggle" id="reminder-toggle" checked class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer transition-all duration-300 z-10"/>
-                    <label for="reminder-toggle" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer transition-colors duration-300"></label>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm mt-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                    <div>
+                        <h2 class="text-xl font-bold text-gray-900 mb-1">Automated Reminders</h2>
+                        <p class="text-sm text-gray-500">Automatically send a gentle email reminder to clients who haven't signed yet.</p>
+                    </div>
+                    <div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in flex-shrink-0">
+                        <input type="checkbox" name="reminder-toggle" id="reminder-toggle" checked class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer transition-all duration-300 z-10"/>
+                        <label for="reminder-toggle" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer transition-colors duration-300"></label>
+                    </div>
+                </div>
+                <div class="mt-6 pt-6 border-t border-gray-100 flex items-center gap-3">
+                    <span class="text-sm font-medium text-gray-600 whitespace-nowrap">Send reminder after</span>
+                    <input type="number" id="reminder-days-input" min="1" max="30" value="3" class="w-16 border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-center focus:ring-2 focus:ring-black focus:border-black">
+                    <span class="text-sm text-gray-500">day(s)</span>
+                    <button id="save-reminder-days-btn" class="ml-2 px-4 py-1.5 bg-black text-white text-sm font-semibold rounded-lg hover:bg-gray-800 transition">Save</button>
                 </div>
             </div>
 

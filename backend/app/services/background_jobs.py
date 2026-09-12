@@ -18,18 +18,20 @@ async def check_for_reminders():
         try:
             db = SessionLocal()
 
-            one_min_ago = datetime.now(timezone.utc) - timedelta(minutes=1)  # Θα γίνει days=3
-            two_mins_ago = datetime.now(timezone.utc) - timedelta(minutes=2)  # Θα γίνει days=4
-
             pending_docs = db.query(models.Document).join(models.User).filter(
                 models.Document.status == "pending",
                 models.Document.signer_email.isnot(None),
                 models.Document.email_sent_at.isnot(None),
                 models.Document.reminder_sent == False,
-                models.Document.email_sent_at <= one_min_ago,
-                models.Document.email_sent_at >= two_mins_ago,
                 models.User.automated_reminders == True
             ).all()
+
+            now = datetime.now(timezone.utc)
+            pending_docs = [
+                doc for doc in pending_docs
+                if doc.owner and doc.owner.reminder_days and
+                timedelta(days=doc.owner.reminder_days) <= (now - doc.email_sent_at) < timedelta(days=doc.owner.reminder_days + 1)
+            ]
 
             for doc in pending_docs:
                 send_reminder_email(doc.signer_email, doc.title, doc.secure_token)
@@ -49,9 +51,6 @@ async def check_for_reminders_multi_signer():
         try:
             db = SessionLocal()
 
-            one_min_ago = datetime.now(timezone.utc) - timedelta(minutes=1)  # Θα γίνει days=3, όπως και το άλλο
-            two_mins_ago = datetime.now(timezone.utc) - timedelta(minutes=2)  # Θα γίνει days=4
-
             pending_signers = db.query(models.DocumentSigner).join(
                 models.Document, models.DocumentSigner.document_id == models.Document.id
             ).join(
@@ -60,11 +59,16 @@ async def check_for_reminders_multi_signer():
                 models.DocumentSigner.status == "pending",
                 models.DocumentSigner.invited_at.isnot(None),
                 models.DocumentSigner.reminder_sent == False,
-                models.DocumentSigner.invited_at <= one_min_ago,
-                models.DocumentSigner.invited_at >= two_mins_ago,
                 models.Document.is_deleted == False,
                 models.User.automated_reminders == True
             ).all()
+
+            now = datetime.now(timezone.utc)
+            pending_signers = [
+                s for s in pending_signers
+                if s.document and s.document.owner and s.document.owner.reminder_days and
+                timedelta(days=s.document.owner.reminder_days) <= (now - s.invited_at) < timedelta(days=s.document.owner.reminder_days + 1)
+            ]
 
             for signer in pending_signers:
                 document = db.query(models.Document).filter(models.Document.id == signer.document_id).first()

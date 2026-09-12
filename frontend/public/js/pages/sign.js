@@ -56,6 +56,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.getElementById('sender-name').textContent = data.sender_name || "Secure Sender";
             document.getElementById('sender-email').textContent = data.sender_email ? `<${data.sender_email}>` : "";
 
+            if (data.company_name || data.company_logo_url) {
+                const brandEl = document.getElementById('sign-brand');
+                if (brandEl) {
+                    if (data.company_logo_url) {
+                        brandEl.innerHTML = `<img src="${data.company_logo_url}" alt="${data.company_name || 'Company'}" class="h-8 object-contain">`;
+                    } else {
+                        brandEl.innerHTML = `<span class="font-extrabold text-xl tracking-tight text-[#1A1A1A]">${data.company_name}</span>`;
+                    }
+                }
+            }
+
             if (data.requires_verification) {
                 gate.classList.remove('hidden');
                 mainContent.classList.add('hidden');

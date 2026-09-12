@@ -287,6 +287,22 @@ function deleteDocument(token) {
     document.getElementById('delete-modal').classList.remove('hidden');
 }
 
+async function sendReminderNow(token) {
+    if (!checkTokenExp()) return;
+    try {
+        const res = await apiFetch(`/documents/${token}/send-reminder`, { method: 'POST' });
+        if (res.status === 401) { await redirectToExpiredLogin(res); return; }
+        const data = await res.json();
+        if (res.ok) {
+            showToast(data.message || "Reminder sent!", "success");
+        } else {
+            showToast(data.detail || "Failed to send reminder.", "error");
+        }
+    } catch (e) {
+        showToast("Network error.", "error");
+    }
+}
+
 function permanentlyDeleteDocument(token) {
     if (!checkTokenExp()) return;
     isBulkDelete = false;
@@ -1397,6 +1413,7 @@ function generateAgreementRow(docData) {
             </button>
             <div id="${moreMenuId}" class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[160px] py-1">
                 ${!isSigned ? `<button onclick="closeMoreMenu('${moreMenuId}'); openSignaturePositionModal('document', '${docData.secure_token}', () => {})" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>Set Signature Position</button>` : ''}
+                ${!isSigned ? `<button onclick="closeMoreMenu('${moreMenuId}'); sendReminderNow('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>Send Reminder Now</button>` : ''}
                 <button onclick="closeMoreMenu('${moreMenuId}'); renameDocument('${docData.secure_token}', '${safeTitle}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>Rename</button>
                 <div class="border-t border-gray-100 my-1"></div>
                 <button onclick="closeMoreMenu('${moreMenuId}'); deleteDocument('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>Delete</button>

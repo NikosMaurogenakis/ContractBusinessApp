@@ -47,6 +47,28 @@ function updateUI(userData) {
         document.getElementById('reminder-toggle').checked = userData.automated_reminders;
     }
 
+    if (userData.reminder_days !== undefined) {
+        const daysInput = document.getElementById('reminder-days-input');
+        if (daysInput) daysInput.value = userData.reminder_days || 3;
+    }
+
+    if (userData.company_name) {
+        const nameInput = document.getElementById('company-name-input');
+        if (nameInput) nameInput.value = userData.company_name;
+    }
+
+    if (userData.company_logo_url) {
+        const preview = document.getElementById('logo-preview');
+        const wrapper = document.getElementById('logo-preview-wrapper');
+        const prompt = document.getElementById('logo-upload-prompt');
+        const removeBtn = document.getElementById('remove-logo-btn');
+
+        if (preview) preview.src = userData.company_logo_url;
+        if (wrapper) wrapper.classList.remove('hidden');
+        if (prompt) prompt.textContent = 'Click to change logo';
+        if (removeBtn) removeBtn.classList.remove('hidden');
+    }
+
     if (userData.subscription_plan !== undefined) {
 
         const storageKey = 'fastsign_plan_' + userData.email;
@@ -162,6 +184,109 @@ async function initSettings() {
     }
 }
 
+document.getElementById('save-branding-btn')?.addEventListener('click', async () => {
+    if (!checkTokenExp()) return;
+    const btn = document.getElementById('save-branding-btn');
+    const errorEl = document.getElementById('branding-save-error');
+    const companyName = document.getElementById('company-name-input')?.value.trim() || '';
+
+    btn.textContent = 'Saving...';
+    btn.disabled = true;
+    errorEl.classList.add('hidden');
+
+    try {
+        const res = await apiFetch('/api/auth/settings', {
+            method: 'PUT',
+            body: { company_name: companyName || null}
+        });
+        if (res.status === 401) { await redirectToExpiredLogin(res); return; }
+        if (res.ok) {
+            showToast('Branding saved!', 'success');
+        } else {
+            const err = await res.json().catch(() => ({}));
+            errorEl.textContent = err.detail || 'Failed to save.';
+            errorEl.classList.remove('hidden');
+        }
+    } catch {
+        errorEl.textContent = 'Network error.';
+        errorEl.classList.remove('hidden');
+    } finally {
+        btn.textContent = 'Save Branding';
+        btn.disabled = false;
+    }
+});
+
+const logoDropzone = document.getElementById('logo-dropzone');
+const logoFileInput = document.getElementById('company-logo-file');
+const removeLogoBtn = document.getElementById('remove-logo-btn');
+
+if (logoDropzone) {
+    logoDropzone.addEventListener('click', () => logoFileInput?.click());
+
+    logoFileInput?.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        if (file.size > 1 * 1024 * 1024) {
+            showToast('Logo is too large. Maximum 1MB.', 'error');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+            const res = await apiFetch('/api/auth/logo', {
+                method: 'POST',
+                body: formData
+            });
+
+            if (res.ok) {
+                const data = await res.json();
+                const preview = document.getElementById('logo-preview');
+                const wrapper = document.getElementById('logo-preview-wrapper');
+                const prompt = document.getElementById('logo-upload-prompt');
+
+                if (preview) preview.src = data.logo_url;
+                if (wrapper) wrapper.classList.remove('hidden');
+                if (prompt) prompt.textContent = 'Click to change logo';
+                if (removeLogoBtn) removeLogoBtn.classList.remove('hidden');
+
+                showToast('Logo uploaded!', 'success');
+            } else {
+                const err = await res.json().catch(() => ({}));
+                showToast(err.detail || 'Failed to upload logo.', 'error');
+            }
+        } catch {
+            showToast('Network error.', 'error');
+        }
+
+        logoFileInput.value = '';
+    });
+}
+
+if (removeLogoBtn) {
+    removeLogoBtn.addEventListener('click', async () => {
+        try {
+            const res = await apiFetch('/api/auth/logo', { method: 'DELETE' });
+            if (res.ok) {
+                const preview = document.getElementById('logo-preview');
+                const wrapper = document.getElementById('logo-preview-wrapper');
+                const prompt = document.getElementById('logo-upload-prompt');
+
+                if (preview) preview.src = '';
+                if (wrapper) wrapper.classList.add('hidden');
+                if (prompt) prompt.textContent = 'Click to upload your logo';
+                removeLogoBtn.classList.add('hidden');
+
+                showToast('Logo removed.', 'success');
+            }
+        } catch {
+            showToast('Network error.', 'error');
+        }
+    });
+}
+
 document.getElementById('reminder-toggle').addEventListener('change', async (e) => {
     if (!checkTokenExp()) return;
     const isEnabled = e.target.checked;
@@ -184,6 +309,40 @@ document.getElementById('reminder-toggle').addEventListener('change', async (e) 
     } catch (err) {
         showToast("Failed to update setting.", "error");
         e.target.checked = !isEnabled;
+    }
+});
+
+document.getElementById('save-reminder-days-btn')?.addEventListener('click', async () => {
+    if (!checkTokenExp()) return;
+    const input = document.getElementById('reminder-days-input');
+    const btn = document.getElementById('save-reminder-days-btn');
+    const days = parseInt(input.value, 10);
+
+    if (!days || days < 1 || days > 30) {
+        showToast("Please enter a number between 1 and 30.", "error");
+        return;
+    }
+
+    const originalText = btn.textContent;
+    btn.textContent = "Saving...";
+    btn.disabled = true;
+
+    try {
+        const response = await apiFetch('/api/auth/settings', {
+            method: 'PUT',
+            body: { reminder_days: days }
+        });
+        if (response.status === 401) { await redirectToExpiredLogin(response); return; }
+        if (response.ok) {
+            showToast(`Reminders will be sent after ${days} day(s).`, "success");
+        } else {
+            throw new Error();
+        }
+    } catch {
+        showToast("Failed to update reminder timing.", "error");
+    } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
     }
 });
 

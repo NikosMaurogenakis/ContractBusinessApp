@@ -1,9 +1,9 @@
 from datetime import timedelta, datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, status, Request, Response, File, UploadFile
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 from jose import jwt, JWTError, ExpiredSignatureError
-import httpx, os, re, stripe
+import httpx, os, re, stripe, uuid
 from disposable_email_domains import blocklist
 from app.db import models
 from app.db.database import get_db
@@ -119,7 +119,10 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "cancel_at": cancel_at,
         "documents_count": current_user.total_uploads or 0,
         "email_notifications": current_user.email_notifications,
-        "automated_reminders": getattr(current_user, 'automated_reminders', True)
+        "automated_reminders": getattr(current_user, 'automated_reminders', True),
+        "reminder_days": getattr(current_user, 'reminder_days', 3),
+        "company_name": current_user.company_name,
+        "company_logo_url": current_user.company_logo_url
     }
 
 
@@ -310,5 +313,68 @@ async def update_settings(settings_data: schemas.SettingsUpdate, db: Session = D
         current_user.email_notifications = settings_data.email_notifications
     if settings_data.automated_reminders is not None:
         current_user.automated_reminders = settings_data.automated_reminders
+    if settings_data.reminder_days is not None:
+        current_user.reminder_days = settings_data.reminder_days
+    if settings_data.company_name is not None:
+        current_user.company_name = settings_data.company_name or None
+    if settings_data.company_logo_url is not None:
+        current_user.company_logo_url = settings_data.company_logo_url or None
     db.commit()
     return {"message": "Settings updated"}
+
+@router.post("/logo")
+async def upload_company_logo(
+    file: UploadFile = File(...),
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    MAX_SIZE = 1 * 1024 * 1024
+    ALLOWED_TYPES = {"image/png", "image/jpeg", "image/svg+xml", "image/webp"}
+
+    if file.content_type not in ALLOWED_TYPES:
+        raise HTTPException(status_code=400, detail="Invalid file type. Use PNG, JPG, SVG or WebP.")
+
+    contents = await file.read()
+    if len(contents) > MAX_SIZE:
+        raise HTTPException(status_code=400, detail="File too large. Maximum size is 1MB.")
+
+    logos_dir = "logos"
+    os.makedirs(logos_dir, exist_ok=True)
+
+    if current_user.company_logo_url:
+        old_path = current_user.company_logo_url.lstrip("/")
+        if os.path.exists(old_path):
+            try:
+                os.remove(old_path)
+            except Exception:
+                pass
+
+    ext = file.filename.rsplit(".", 1)[-1] if "." in file.filename else "png"
+    filename = f"{current_user.id}_{uuid.uuid4().hex[:8]}.{ext}"
+    file_path = os.path.join(logos_dir, filename)
+
+    with open(file_path, "wb") as f:
+        f.write(contents)
+
+    current_user.company_logo_url = f"/{file_path}"
+    db.commit()
+
+    return {"logo_url": f"/{file_path}"}
+
+
+@router.delete("/logo")
+async def remove_company_logo(
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if current_user.company_logo_url:
+        old_path = current_user.company_logo_url.lstrip("/")
+        if os.path.exists(old_path):
+            try:
+                os.remove(old_path)
+            except Exception:
+                pass
+        current_user.company_logo_url = None
+        db.commit()
+
+    return {"message": "Logo removed"}

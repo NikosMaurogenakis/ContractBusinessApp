@@ -8,6 +8,8 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
+    volumes:
+      - ./logos:/usr/share/nginx/html/logos
 
   tailwind:
     image: node:18-alpine
@@ -54,6 +56,7 @@ services:
       - ./backend/uploads:/app/uploads
       - ./signed_documents:/app/signed_documents
       - ./templates_storage:/app/templates_storage
+      - ./logos:/app/logos
 
 volumes:
   postgres_data:
