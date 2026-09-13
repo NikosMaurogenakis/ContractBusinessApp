@@ -1,5 +1,11 @@
 function showToast(message, type = "info") {
+    const existingToast = document.getElementById('global-toast');
+    if (existingToast) {
+        existingToast.remove();
+    }
+
     const toast = document.createElement("div");
+    toast.id = 'global-toast';
 
     const styles = {
         error: "bg-red-500",

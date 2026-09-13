@@ -8,6 +8,10 @@ function checkTokenExp() {
     return true;
 }
 
+let pendingLogoFile = null;
+let pendingRemoveLogo = false;
+let savedBranding = { company_name: null, company_logo_url: null };
+
 if (!localStorage.getItem('fastsign_logged_in')) {
     window.location.replace('login.html');
     throw new Error("No token found. Stopping script execution.");
@@ -68,6 +72,11 @@ function updateUI(userData) {
         if (prompt) prompt.textContent = 'Click to change logo';
         if (removeBtn) removeBtn.classList.remove('hidden');
     }
+
+    savedBranding = {
+        company_name: userData.company_name || null,
+        company_logo_url: userData.company_logo_url || null
+    };
 
     if (userData.subscription_plan !== undefined) {
 
@@ -188,22 +197,59 @@ document.getElementById('save-branding-btn')?.addEventListener('click', async ()
     if (!checkTokenExp()) return;
     const btn = document.getElementById('save-branding-btn');
     const errorEl = document.getElementById('branding-save-error');
-    const companyName = document.getElementById('company-name-input')?.value.trim() || '';
+    const companyName = document.getElementById('company-name-input')?.value.trim();
 
     btn.textContent = 'Saving...';
     btn.disabled = true;
     errorEl.classList.add('hidden');
 
+    const noLogoChange = !pendingLogoFile && !pendingRemoveLogo;
+    const noNameChange = (companyName || null) === savedBranding.company_name;
+
+    if (noLogoChange && noNameChange) {
+        showToast("No changes to save.", "info");
+        btn.textContent = 'Save Branding';
+        btn.disabled = false;
+        return;
+    }
+
     try {
-        const res = await apiFetch('/api/auth/settings', {
+        if (pendingRemoveLogo) {
+            await apiFetch('/api/auth/logo', { method: 'DELETE' });
+            pendingRemoveLogo = false;
+        } else if (pendingLogoFile) {
+            const formData = new FormData();
+            formData.append('file', pendingLogoFile);
+            const logoRes = await apiFetch('/api/auth/logo', {
+                method: 'POST',
+                body: formData
+            });
+            if (!logoRes.ok) {
+                const err = await logoRes.json().catch(() => ({}));
+                errorEl.textContent = err.detail || 'Failed to upload logo.';
+                errorEl.classList.remove('hidden');
+                btn.textContent = 'Save Branding';
+                btn.disabled = false;
+                return;
+            }
+            pendingLogoFile = null;
+        }
+
+        const nameRes = await apiFetch('/api/auth/settings', {
             method: 'PUT',
-            body: { company_name: companyName || null}
+            body: { company_name: companyName || null }
         });
-        if (res.status === 401) { await redirectToExpiredLogin(res); return; }
-        if (res.ok) {
+
+        if (nameRes.status === 401) { await redirectToExpiredLogin(nameRes); return; }
+
+        if (nameRes.ok) {
+            savedBranding = {
+                company_name: companyName || null,
+                company_logo_url: pendingRemoveLogo ? null : (savedBranding.company_logo_url)
+            };
             showToast('Branding saved!', 'success');
         } else {
-            const err = await res.json().catch(() => ({}));
+            const err = await nameRes.json().catch(() => ({}));
             errorEl.textContent = err.detail || 'Failed to save.';
             errorEl.classList.remove('hidden');
         }
@@ -223,67 +269,52 @@ const removeLogoBtn = document.getElementById('remove-logo-btn');
 if (logoDropzone) {
     logoDropzone.addEventListener('click', () => logoFileInput?.click());
 
-    logoFileInput?.addEventListener('change', async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
+    if (logoDropzone) {
+        logoDropzone.addEventListener('click', () => logoFileInput?.click());
 
-        if (file.size > 1 * 1024 * 1024) {
-            showToast('Logo is too large. Maximum 1MB.', 'error');
-            return;
-        }
+        logoFileInput?.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
 
-        const formData = new FormData();
-        formData.append('file', file);
+            if (file.size > 1 * 1024 * 1024) {
+                showToast('Logo is too large. Maximum 1MB.', 'error');
+                logoFileInput.value = '';
+                return;
+            }
 
-        try {
-            const res = await apiFetch('/api/auth/logo', {
-                method: 'POST',
-                body: formData
-            });
+            pendingLogoFile = file;
 
-            if (res.ok) {
-                const data = await res.json();
+            const reader = new FileReader();
+            reader.onload = (ev) => {
                 const preview = document.getElementById('logo-preview');
                 const wrapper = document.getElementById('logo-preview-wrapper');
                 const prompt = document.getElementById('logo-upload-prompt');
 
-                if (preview) preview.src = data.logo_url;
+                if (preview) preview.src = ev.target.result;
                 if (wrapper) wrapper.classList.remove('hidden');
                 if (prompt) prompt.textContent = 'Click to change logo';
                 if (removeLogoBtn) removeLogoBtn.classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
 
-                showToast('Logo uploaded!', 'success');
-            } else {
-                const err = await res.json().catch(() => ({}));
-                showToast(err.detail || 'Failed to upload logo.', 'error');
-            }
-        } catch {
-            showToast('Network error.', 'error');
-        }
-
-        logoFileInput.value = '';
-    });
+            logoFileInput.value = '';
+        });
+    }
 }
 
 if (removeLogoBtn) {
-    removeLogoBtn.addEventListener('click', async () => {
-        try {
-            const res = await apiFetch('/api/auth/logo', { method: 'DELETE' });
-            if (res.ok) {
-                const preview = document.getElementById('logo-preview');
-                const wrapper = document.getElementById('logo-preview-wrapper');
-                const prompt = document.getElementById('logo-upload-prompt');
+    removeLogoBtn.addEventListener('click', () => {
+        pendingRemoveLogo = true;
+        pendingLogoFile = null;
 
-                if (preview) preview.src = '';
-                if (wrapper) wrapper.classList.add('hidden');
-                if (prompt) prompt.textContent = 'Click to upload your logo';
-                removeLogoBtn.classList.add('hidden');
+        const preview = document.getElementById('logo-preview');
+        const wrapper = document.getElementById('logo-preview-wrapper');
+        const prompt = document.getElementById('logo-upload-prompt');
 
-                showToast('Logo removed.', 'success');
-            }
-        } catch {
-            showToast('Network error.', 'error');
-        }
+        if (preview) preview.src = '';
+        if (wrapper) wrapper.classList.add('hidden');
+        if (prompt) prompt.textContent = 'Click to upload your logo';
+        removeLogoBtn.classList.add('hidden');
     });
 }
 

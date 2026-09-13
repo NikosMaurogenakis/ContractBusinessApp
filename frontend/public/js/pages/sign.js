@@ -60,7 +60,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const brandEl = document.getElementById('sign-brand');
                 if (brandEl) {
                     if (data.company_logo_url) {
-                        brandEl.innerHTML = `<img src="${data.company_logo_url}" alt="${data.company_name || 'Company'}" class="h-8 object-contain">`;
+                        brandEl.innerHTML = `<div style="display:flex; align-items:center; gap:8px;">
+                            <img src="${data.company_logo_url}" alt="${data.company_name || 'Company'}" style="height:28px; width:auto; max-width:120px; object-fit:contain;">
+                            ${data.company_name ? `<span style="font-weight:800; font-size:1.1rem; color:#1A1A1A; letter-spacing:-0.01em;">${data.company_name}</span>` : ''}
+                        </div>`;
                     } else {
                         brandEl.innerHTML = `<span class="font-extrabold text-xl tracking-tight text-[#1A1A1A]">${data.company_name}</span>`;
                     }

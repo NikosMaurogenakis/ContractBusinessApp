@@ -315,8 +315,8 @@ async def update_settings(settings_data: schemas.SettingsUpdate, db: Session = D
         current_user.automated_reminders = settings_data.automated_reminders
     if settings_data.reminder_days is not None:
         current_user.reminder_days = settings_data.reminder_days
-    if settings_data.company_name is not None:
-        current_user.company_name = settings_data.company_name or None
+    if 'company_name' in settings_data.model_fields_set:
+        current_user.company_name = settings_data.company_name if settings_data.company_name else None
     if settings_data.company_logo_url is not None:
         current_user.company_logo_url = settings_data.company_logo_url or None
     db.commit()
