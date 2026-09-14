@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from typing import List, Optional, Any
+from typing import List, Optional, Any, Literal
 import re
 
 class AssignSignerRequest(BaseModel):
@@ -14,11 +14,18 @@ class UseTemplateRequest(BaseModel):
 class RenameDocumentRequest(BaseModel):
     new_title: str
 
+class RecipientFieldValueItem(BaseModel):
+    field_id: int
+    value: Any
+
 class SignDocumentRequest(BaseModel):
     signature_data: List[Any]
     signer_name: str = Field(..., min_length=2, max_length=100)
     signer_email: EmailStr
     signer_timestamp: Optional[str] = None
+    recipient_field_values: List[RecipientFieldValueItem] = Field(
+        default_factory=list
+    )
 
     @field_validator('signature_data')
     @classmethod
@@ -59,6 +66,28 @@ class SignatureFieldItem(BaseModel):
 
 class SetSignaturePositionsRequest(BaseModel):
     positions: List[SignatureFieldItem]
+
+class RecipientFieldItem(BaseModel):
+    label: str = Field(..., min_length=1, max_length=80)
+    field_type: Literal["text", "number", "date", "checkbox"]
+    required: bool = True
+    signer_id: Optional[str] = None
+
+    @field_validator("label")
+    @classmethod
+    def clean_label(cls, v):
+        value = v.strip()
+
+        if not value:
+            raise ValueError("Field label cannot be empty")
+
+        return value
+
+class SetRecipientFieldsRequest(BaseModel):
+    fields: List[RecipientFieldItem] = Field(
+        default_factory=list,
+        max_length=20
+    )
 
 class SignerInput(BaseModel):
     email: EmailStr

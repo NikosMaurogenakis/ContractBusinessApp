@@ -16,7 +16,7 @@
 
     <header class="bg-white border-b border-[#E8E4D9]">
         <div class="max-w-4xl mx-auto px-6 py-4 flex justify-between items-center">
-            <div id="sign-brand" class="font-extrabold text-xl tracking-tight text-[#1A1A1A]">FastSign<span class="text-blue-600">.</span></div>
+            <div id="sign-brand" class="font-extrabold text-xl tracking-tight text-[#1A1A1A]" style="opacity: 0; transition: opacity 0.2s ease;">FastSign<span class="text-blue-600">.</span></div>
             <div class="flex items-center text-xs font-semibold text-green-700 bg-green-50 px-3 py-1.5 rounded-full border border-green-200">
                 <svg class="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
                 Secure Encryption
@@ -86,6 +86,10 @@
                         <label class="block text-xs font-bold text-gray-700 uppercase tracking-wide mb-1">Email Address *</label>
                         <input type="email" id="signer-email-input" placeholder="john@example.com" class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-white outline-none focus:ring-2 focus:ring-black transition-all">
                     </div>
+                </div>
+                <div
+                    id="custom-recipient-fields"
+                    class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 </div>
             </div>
 

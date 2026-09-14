@@ -334,6 +334,8 @@ let sigPositionSavedSnapshot = "";
 let sigPositionCurrentPage = 1;
 let sigPositionTotalPages = 1;
 let sigPositionFields = [];
+let recipientFields = [];
+let recipientFieldsSavedSnapshot = "";
 let sigPositionOnDoneCallback = null;
 let draggingFieldIndex = null;
 let sigPositionSigners = [];
@@ -341,6 +343,225 @@ let sigPositionActiveSignerId = null;
 
 const sigPositionModal = document.getElementById('signature-position-modal');
 const sigPositionImage = document.getElementById('sig-position-page-image');
+const prepareDocumentFieldsTab = document.getElementById('prepare-document-fields-tab');
+const prepareRecipientDetailsTab = document.getElementById('prepare-recipient-details-tab');
+const prepareDocumentFieldsPanel = document.getElementById('prepare-document-fields-panel');
+const prepareRecipientDetailsPanel = document.getElementById('prepare-recipient-details-panel');
+const recipientCustomFieldsList = document.getElementById('recipient-custom-fields-list');
+const addRecipientFieldBtn = document.getElementById('add-recipient-field-btn');
+const recipientFieldForm = document.getElementById('recipient-field-form');
+const recipientFieldLabelInput = document.getElementById('recipient-field-label');
+const recipientFieldTypeInput = document.getElementById('recipient-field-type');
+const recipientFieldRequiredInput = document.getElementById('recipient-field-required');
+const recipientFieldError = document.getElementById('recipient-field-error');
+const confirmRecipientFieldBtn = document.getElementById('confirm-recipient-field-btn');
+const cancelRecipientFieldBtn = document.getElementById('cancel-recipient-field-btn');
+const saveRecipientFieldsBtn = document.getElementById('save-recipient-fields-btn');
+const preparePageNavigation = document.getElementById('prepare-page-navigation');
+
+function setPrepareDocumentTab(tab) {
+    const documentFieldsActive = tab === 'document';
+
+    preparePageNavigation?.classList.toggle(
+        'hidden',
+        !documentFieldsActive
+    );
+
+    prepareDocumentFieldsPanel.classList.toggle(
+        'hidden',
+        !documentFieldsActive
+    );
+
+    prepareRecipientDetailsPanel.classList.toggle(
+        'hidden',
+        documentFieldsActive
+    );
+
+    if (documentFieldsActive) {
+        prepareDocumentFieldsTab.className =
+            'px-4 py-2 rounded-lg text-sm font-bold bg-black text-white shadow-sm transition';
+
+        prepareRecipientDetailsTab.className =
+            'px-4 py-2 rounded-lg text-sm font-bold text-gray-500 hover:text-black transition';
+    } else {
+        prepareRecipientDetailsTab.className =
+            'px-4 py-2 rounded-lg text-sm font-bold bg-black text-white shadow-sm transition';
+
+        prepareDocumentFieldsTab.className =
+            'px-4 py-2 rounded-lg text-sm font-bold text-gray-500 hover:text-black transition';
+    }
+}
+
+function getRecipientFieldsSnapshot(fields) {
+    return JSON.stringify(
+        fields.map(field => ({
+            label: field.label.trim(),
+            field_type: field.field_type,
+            required: !!field.required,
+            signer_id: field.signer_id || null
+        }))
+    );
+}
+
+
+function updateRecipientFieldsSaveState() {
+    if (!saveRecipientFieldsBtn) return;
+
+    const currentSnapshot =
+        getRecipientFieldsSnapshot(recipientFields);
+
+    saveRecipientFieldsBtn.disabled =
+        currentSnapshot === recipientFieldsSavedSnapshot;
+}
+
+
+function renderRecipientFields() {
+    if (!recipientCustomFieldsList) return;
+
+    recipientCustomFieldsList.innerHTML = '';
+
+    if (recipientFields.length === 0) {
+        const empty = document.createElement('p');
+
+        empty.className =
+            'text-xs text-gray-400 py-2';
+
+        empty.textContent =
+            'No custom recipient fields added.';
+
+        recipientCustomFieldsList.appendChild(empty);
+        return;
+    }
+
+    recipientFields.forEach((field, index) => {
+
+        const row = document.createElement('div');
+
+        row.className =
+            'border border-gray-200 rounded-xl px-4 py-3 flex items-center justify-between gap-4 bg-white';
+
+        const left = document.createElement('div');
+
+        const label = document.createElement('p');
+        label.className =
+            'text-sm font-semibold text-[#1A1A1A]';
+
+        label.textContent = field.label;
+
+        const meta = document.createElement('p');
+        meta.className =
+            'text-xs text-gray-400 mt-0.5';
+
+        const typeName =
+            field.field_type.charAt(0).toUpperCase() +
+            field.field_type.slice(1);
+
+        meta.textContent =
+            `${typeName} field · ${field.required ? 'Required' : 'Optional'}`;
+
+        left.appendChild(label);
+        left.appendChild(meta);
+
+        const removeBtn = document.createElement('button');
+
+        removeBtn.type = 'button';
+        removeBtn.className =
+            'text-sm font-bold text-red-500 hover:text-red-700 transition';
+
+        removeBtn.textContent = 'Remove';
+
+        removeBtn.addEventListener('click', () => {
+            recipientFields.splice(index, 1);
+
+            renderRecipientFields();
+            updateRecipientFieldsSaveState();
+        });
+
+        row.appendChild(left);
+        row.appendChild(removeBtn);
+
+        recipientCustomFieldsList.appendChild(row);
+    });
+}
+
+
+function openRecipientFieldForm() {
+    recipientFieldForm?.classList.remove('hidden');
+
+    recipientFieldLabelInput.value = '';
+    recipientFieldTypeInput.value = 'text';
+    recipientFieldRequiredInput.checked = true;
+
+    recipientFieldError?.classList.add('hidden');
+
+    recipientFieldLabelInput?.focus();
+}
+
+
+function closeRecipientFieldForm() {
+    recipientFieldForm?.classList.add('hidden');
+
+    if (recipientFieldError) {
+        recipientFieldError.classList.add('hidden');
+        recipientFieldError.textContent = '';
+    }
+}
+
+addRecipientFieldBtn?.addEventListener('click', () => {
+    openRecipientFieldForm();
+});
+
+cancelRecipientFieldBtn?.addEventListener('click', () => {
+    closeRecipientFieldForm();
+});
+
+confirmRecipientFieldBtn?.addEventListener('click', () => {
+
+    const label =
+        recipientFieldLabelInput.value.trim();
+
+    if (!label) {
+        recipientFieldError.textContent =
+            'Please enter a field label.';
+
+        recipientFieldError.classList.remove('hidden');
+        return;
+    }
+
+    const duplicate = recipientFields.some(
+        field =>
+            field.label.toLowerCase() ===
+            label.toLowerCase()
+    );
+
+    if (duplicate) {
+        recipientFieldError.textContent =
+            'A field with this label already exists.';
+
+        recipientFieldError.classList.remove('hidden');
+        return;
+    }
+
+    recipientFields.push({
+        label,
+        field_type: recipientFieldTypeInput.value,
+        required: recipientFieldRequiredInput.checked,
+        signer_id: null
+    });
+
+    renderRecipientFields();
+    updateRecipientFieldsSaveState();
+    closeRecipientFieldForm();
+});
+
+prepareDocumentFieldsTab?.addEventListener('click', () => {
+    setPrepareDocumentTab('document');
+});
+
+prepareRecipientDetailsTab?.addEventListener('click', () => {
+    setPrepareDocumentTab('recipient');
+});
+
 const sigPositionImageWrapper = document.getElementById('sig-position-image-wrapper');
 const sigPositionPageInfo = document.getElementById('sig-position-page-info');
 const sigPositionPrevBtn = document.getElementById('sig-position-prev-page');
@@ -415,8 +636,34 @@ async function openSignaturePositionModal(entityType, entityId, onDone, linkedTe
 
     renderSignerSelector();
 
+    setPrepareDocumentTab('document');
+
     sigPositionModal.classList.remove('hidden');
     loadSigPositionPage(1);
+
+    recipientFields = [];
+
+    try {
+        const fieldsRes =
+            await apiFetch(`${basePath}/recipient-fields`);
+
+        if (fieldsRes.ok) {
+            recipientFields =
+                await fieldsRes.json();
+        }
+    } catch (e) {
+        console.error(
+            'Failed to load recipient fields:',
+            e
+        );
+    }
+
+    recipientFieldsSavedSnapshot =
+        getRecipientFieldsSnapshot(recipientFields);
+
+    renderRecipientFields();
+    updateRecipientFieldsSaveState();
+    closeRecipientFieldForm();
 }
 
 function renderSignerSelector() {
@@ -471,9 +718,10 @@ function updateSigPositionSaveState() {
     const hasChanges = currentSnapshot !== sigPositionSavedSnapshot;
 
     saveSigPositionBtn.disabled = !hasChanges;
+
     saveSigPositionBtn.textContent = sigPositionFields.length > 0
-        ? `Save Position${sigPositionFields.length > 1 ? 's' : ''} (${sigPositionFields.length})`
-        : 'Save (0 spots)';
+        ? `Save Fields (${sigPositionFields.length})`
+        : 'Save Fields';
 }
 
 function loadSigPositionPage(pageNum) {
@@ -682,14 +930,14 @@ saveSigPositionBtn.addEventListener('click', async () => {
             }
 
             if (sigPositionFields.length > 0) {
-                showToast(`${sigPositionFields.length} signature position(s) saved!`, "success");
+                showToast(`${sigPositionFields.length} document field(s) saved!`, "success");
             } else {
-                showToast("All signature spots removed.", "success");
+                showToast("All document fields removed.", "success");
             }
             sigPositionSavedSnapshot = getFieldsSnapshot(sigPositionFields);
             closeSignaturePositionModal();
         } else {
-            showToast("Failed to save signature positions.", "error");
+            showToast("Failed to save document fields.", "error");
             saveSigPositionBtn.textContent = originalText;
             saveSigPositionBtn.disabled = false;
         }
@@ -699,6 +947,106 @@ saveSigPositionBtn.addEventListener('click', async () => {
         saveSigPositionBtn.disabled = false;
     }
 });
+
+saveRecipientFieldsBtn?.addEventListener(
+    'click',
+    async () => {
+
+        const originalText =
+            saveRecipientFieldsBtn.textContent;
+
+        saveRecipientFieldsBtn.textContent =
+            'Saving...';
+
+        saveRecipientFieldsBtn.disabled = true;
+
+        const basePath =
+            sigPositionEntityType === 'template'
+                ? `/documents/templates/${sigPositionEntityId}`
+                : `/documents/${sigPositionEntityId}`;
+
+        const payload = {
+            fields: recipientFields.map(field => ({
+                label: field.label,
+                field_type: field.field_type,
+                required: field.required,
+                signer_id: field.signer_id || null
+            }))
+        };
+
+        try {
+
+            const response =
+                await apiFetch(
+                    `${basePath}/recipient-fields`,
+                    {
+                        method: 'PUT',
+                        body: payload
+                    }
+                );
+
+            if (response.status === 401) {
+                await redirectToExpiredLogin(response);
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error();
+            }
+
+
+            // If the document came from a template,
+            // keep the template fields in sync too.
+            if (
+                sigPositionEntityType === 'document' &&
+                sigPositionLinkedTemplateId
+            ) {
+                await apiFetch(
+                    `/documents/templates/${sigPositionLinkedTemplateId}/recipient-fields`,
+                    {
+                        method: 'PUT',
+                        body: {
+                            fields: recipientFields.map(
+                                field => ({
+                                    label: field.label,
+                                    field_type: field.field_type,
+                                    required: field.required
+                                })
+                            )
+                        }
+                    }
+                );
+            }
+
+
+            recipientFieldsSavedSnapshot =
+                getRecipientFieldsSnapshot(
+                    recipientFields
+                );
+
+            updateRecipientFieldsSaveState();
+
+            showToast(
+                'Recipient details saved!',
+                'success'
+            );
+
+        } catch (e) {
+
+            showToast(
+                'Failed to save recipient details.',
+                'error'
+            );
+
+            saveRecipientFieldsBtn.disabled = false;
+
+        } finally {
+
+            saveRecipientFieldsBtn.textContent =
+                originalText;
+        }
+    }
+);
 
 skipSigPositionBtn.addEventListener('click', closeSignaturePositionModal);
 closeSigPositionBtn.addEventListener('click', closeSignaturePositionModal);
@@ -1003,7 +1351,7 @@ function generateAgreementHTML(docData) {
                 <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
             </button>
             <div id="${moreMenuId}" class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[160px] py-1">
-                ${!isSigned ? `<button onclick="closeMoreMenu('${moreMenuId}'); openSignaturePositionModal('document', '${docData.secure_token}', () => {})" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>Set Signature Position</button>` : ''}
+                ${!isSigned ? `<button onclick="closeMoreMenu('${moreMenuId}'); openSignaturePositionModal('document', '${docData.secure_token}', () => {})" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>Prepare Document</button>` : ''}
                 ${!isSigned ? `<button onclick="closeMoreMenu('${moreMenuId}'); sendReminderNow('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>Send Reminder Now</button>` : ''}
                 <button onclick="closeMoreMenu('${moreMenuId}'); renameDocument('${docData.secure_token}', '${safeTitle}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>Rename</button>
                 <div class="border-t border-gray-100 my-1"></div>
@@ -1414,7 +1762,7 @@ async function loadTemplates() {
                                 <div id="more-tpl-${tpl.id}" class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[180px] py-1">
                                     <button onclick="closeMoreMenu('more-tpl-${tpl.id}'); openSignaturePositionModal('template', '${tpl.id}', () => {})" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                                        Set Signature Position
+                                        Prepare Document
                                     </button>
                                     <button onclick="closeMoreMenu('more-tpl-${tpl.id}'); renameTemplate('${tpl.id}', '${safeTitle}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>

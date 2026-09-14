@@ -53,6 +53,8 @@ class Document(Base):
     signed_at = Column(DateTime, nullable=True)
 
     signature_fields = relationship("DocumentSignatureField", back_populates="document", cascade="all, delete-orphan")
+    recipient_fields = relationship("DocumentRecipientField", back_populates="document", cascade="all, delete-orphan")
+    recipient_field_values = relationship("DocumentRecipientFieldValue", back_populates="document", cascade="all, delete-orphan")
 
     owner = relationship("User", back_populates="documents")
 
@@ -81,6 +83,7 @@ class Template(Base):
     owner_id = Column(String, ForeignKey("users.id"))
 
     signature_fields = relationship("TemplateSignatureField", back_populates="template", cascade="all, delete-orphan")
+    recipient_fields = relationship("TemplateRecipientField", back_populates="template", cascade="all, delete-orphan")
 
     owner = relationship("User", back_populates="templates")
 
@@ -120,3 +123,93 @@ class DocumentSignatureField(Base):
     y = Column(Float, nullable=False)
 
     document = relationship("Document", back_populates="signature_fields")
+
+class DocumentRecipientField(Base):
+    __tablename__ = "document_recipient_fields"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    document_id = Column(
+        String,
+        ForeignKey("documents.id"),
+        nullable=False
+    )
+
+    signer_id = Column(
+        String,
+        ForeignKey("document_signers.id"),
+        nullable=True
+    )
+
+    label = Column(String(80), nullable=False)
+
+    field_type = Column(String(20), nullable=False)
+    # text, number, date, checkbox
+
+    required = Column(Boolean, default=True)
+
+    order_index = Column(Integer, default=0)
+
+    document = relationship(
+        "Document",
+        back_populates="recipient_fields"
+    )
+
+class DocumentRecipientFieldValue(Base):
+    __tablename__ = "document_recipient_field_values"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    document_id = Column(
+        String,
+        ForeignKey("documents.id"),
+        nullable=False
+    )
+
+    field_id = Column(
+        Integer,
+        ForeignKey("document_recipient_fields.id"),
+        nullable=False
+    )
+
+    signer_id = Column(
+        String,
+        ForeignKey("document_signers.id"),
+        nullable=True
+    )
+
+    value = Column(String(500), nullable=True)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now()
+    )
+
+    document = relationship(
+        "Document",
+        back_populates="recipient_field_values"
+    )
+    
+class TemplateRecipientField(Base):
+    __tablename__ = "template_recipient_fields"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    template_id = Column(
+        String,
+        ForeignKey("templates.id"),
+        nullable=False
+    )
+
+    label = Column(String(80), nullable=False)
+
+    field_type = Column(String(20), nullable=False)
+
+    required = Column(Boolean, default=True)
+
+    order_index = Column(Integer, default=0)
+
+    template = relationship(
+        "Template",
+        back_populates="recipient_fields"
+    )

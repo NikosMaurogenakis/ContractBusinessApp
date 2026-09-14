@@ -1,3 +1,19 @@
+let currentRecipientFields = [];
+
+window.addEventListener('pageshow', function (event) {
+    const navigation =
+        window.performance &&
+        window.performance.getEntriesByType('navigation')[0];
+
+    const isBackForward =
+        event.persisted ||
+        (navigation && navigation.type === 'back_forward');
+
+    if (isBackForward) {
+        window.location.reload();
+    }
+});
+
 document.addEventListener('DOMContentLoaded', async () => {
     const urlParams = new URLSearchParams(window.location.search);
     const token = urlParams.get('token');
@@ -41,6 +57,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const data = await response.json();
 
+            currentRecipientFields =
+                Array.isArray(data.recipient_fields)
+                    ? data.recipient_fields
+                    : [];
+
+            renderRecipientFields(currentRecipientFields);
+
             if (!data.is_multi_signer && data.status === 'signed') {
                 unavailableScreen.classList.remove('hidden');
                 gate.classList.add('hidden');
@@ -56,17 +79,47 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.getElementById('sender-name').textContent = data.sender_name || "Secure Sender";
             document.getElementById('sender-email').textContent = data.sender_email ? `<${data.sender_email}>` : "";
 
-            if (data.company_name || data.company_logo_url) {
-                const brandEl = document.getElementById('sign-brand');
-                if (brandEl) {
+            const brandEl = document.getElementById('sign-brand');
+
+            if (brandEl) {
+                if (data.company_name || data.company_logo_url) {
+
                     if (data.company_logo_url) {
-                        brandEl.innerHTML = `<div style="display:flex; align-items:center; gap:8px;">
-                            <img src="${data.company_logo_url}" alt="${data.company_name || 'Company'}" style="height:28px; width:auto; max-width:120px; object-fit:contain;">
-                            ${data.company_name ? `<span style="font-weight:800; font-size:1.1rem; color:#1A1A1A; letter-spacing:-0.01em;">${data.company_name}</span>` : ''}
-                        </div>`;
+                        brandEl.innerHTML = `
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <img
+                                    src="${data.company_logo_url}"
+                                    alt="${data.company_name || 'Company'}"
+                                    style="height:28px; width:auto; max-width:120px; object-fit:contain;"
+                                >
+                                ${data.company_name
+                                    ? `<span style="font-weight:800; font-size:1.1rem; color:#1A1A1A; letter-spacing:-0.01em;">${data.company_name}</span>`
+                                    : ''
+                                }
+                            </div>
+                        `;
                     } else {
-                        brandEl.innerHTML = `<span class="font-extrabold text-xl tracking-tight text-[#1A1A1A]">${data.company_name}</span>`;
+                        brandEl.innerHTML = `
+                            <span class="font-extrabold text-xl tracking-tight text-[#1A1A1A]">
+                                ${data.company_name}
+                            </span>
+                        `;
                     }
+                }
+
+                const logo = brandEl.querySelector('img');
+
+                const showBrand = () => {
+                    requestAnimationFrame(() => {
+                        brandEl.style.opacity = '1';
+                    });
+                };
+
+                if (logo && !logo.complete) {
+                    logo.addEventListener('load', showBrand, { once: true });
+                    logo.addEventListener('error', showBrand, { once: true });
+                } else {
+                    showBrand();
                 }
             }
 
@@ -194,6 +247,26 @@ function loadPdfIntoIframe(token, currentMagicToken, signerId) {
 
     const iframe = document.getElementById('pdf-iframe');
     if (iframe) iframe.src = pdfUrl;
+}
+
+function goToSuccessPage(token, signerId = null, downloadUrl = null) {
+    if (downloadUrl) {
+        sessionStorage.setItem(
+            `fastsign_download_${token}`,
+            downloadUrl
+        );
+    }
+
+    sessionStorage.setItem('fastsign_success_allowed', 'true');
+    
+    const params = new URLSearchParams();
+    params.set('token', token);
+
+    if (signerId) {
+        params.set('signer', signerId);
+    }
+
+    window.location.href = `success.html?${params.toString()}`;
 }
 
 function showPostSignState(allSigned, token, signerId) {
@@ -347,10 +420,193 @@ function startWaitingPoll(token, signerId) {
             if (data.all_signed) {
                 clearInterval(waitingPollInterval);
                 waitingPollInterval = null;
-                showPostSignState(true, token, signerId);
+
+                goToSuccessPage(token, signerId);
             }
         } catch (e) {}
     }, 8000);
+}
+
+function renderRecipientFields(fields) {
+    const container =
+        document.getElementById('custom-recipient-fields');
+
+    if (!container) return;
+
+    container.innerHTML = '';
+
+    fields.forEach(field => {
+        const requiredMark =
+            field.required ? ' *' : '';
+
+        if (field.field_type === 'checkbox') {
+            const wrapper = document.createElement('div');
+
+            wrapper.className = 'md:col-span-2';
+
+            const label = document.createElement('label');
+
+            label.className =
+                'recipient-checkbox-wrapper flex items-start gap-3 bg-white border border-gray-300 rounded-xl px-4 py-3 cursor-pointer transition';
+
+            const input = document.createElement('input');
+
+            input.type = 'checkbox';
+            input.id = `recipient-field-${field.id}`;
+            input.dataset.recipientFieldId = field.id;
+            input.dataset.fieldType = field.field_type;
+            input.className =
+                'mt-0.5 w-4 h-4 rounded border-gray-300 text-black focus:ring-black';
+
+            const text = document.createElement('span');
+
+            text.className =
+                'text-sm font-semibold text-gray-700';
+
+            text.textContent =
+                `${field.label}${requiredMark}`;
+
+            input.addEventListener('change', () => {
+                label.classList.remove(
+                    'border-red-500',
+                    'ring-2',
+                    'ring-red-500'
+                );
+            });
+
+            label.appendChild(input);
+            label.appendChild(text);
+            wrapper.appendChild(label);
+
+            container.appendChild(wrapper);
+
+            return;
+        }
+
+        const wrapper = document.createElement('div');
+
+        const label = document.createElement('label');
+
+        label.className =
+            'block text-xs font-bold text-gray-700 uppercase tracking-wide mb-1';
+
+        label.textContent =
+            `${field.label}${requiredMark}`;
+
+        const input = document.createElement('input');
+
+        input.id = `recipient-field-${field.id}`;
+        input.dataset.recipientFieldId = field.id;
+        input.dataset.fieldType = field.field_type;
+
+        if (field.field_type === 'number') {
+            input.type = 'number';
+        } else if (field.field_type === 'date') {
+            input.type = 'date';
+        } else {
+            input.type = 'text';
+        }
+
+        input.className =
+            'w-full px-4 py-3 rounded-xl border border-gray-300 bg-white outline-none focus:ring-2 focus:ring-black transition-all';
+
+        input.addEventListener('input', () => {
+            input.classList.remove(
+                'border-red-500',
+                'ring-2',
+                'ring-red-500'
+            );
+        });
+
+        wrapper.appendChild(label);
+        wrapper.appendChild(input);
+
+        container.appendChild(wrapper);
+    });
+}
+
+function collectRecipientFieldValues() {
+    const values = [];
+    let valid = true;
+
+    currentRecipientFields.forEach(field => {
+        const input = document.getElementById(
+            `recipient-field-${field.id}`
+        );
+
+        if (!input) {
+            if (field.required) valid = false;
+            return;
+        }
+
+        let value;
+
+        if (field.field_type === 'checkbox') {
+            value = input.checked;
+
+            const wrapper =
+                input.closest('.recipient-checkbox-wrapper');
+
+            const fieldValid =
+                !field.required || value === true;
+
+            if (!fieldValid) {
+                valid = false;
+
+                wrapper?.classList.add(
+                    'border-red-500',
+                    'ring-2',
+                    'ring-red-500'
+                );
+            } else {
+                wrapper?.classList.remove(
+                    'border-red-500',
+                    'ring-2',
+                    'ring-red-500'
+                );
+            }
+
+        } else {
+            value = input.value.trim();
+
+            let fieldValid =
+                !field.required || value !== '';
+
+            if (
+                field.field_type === 'number' &&
+                value !== '' &&
+                !Number.isFinite(Number(value))
+            ) {
+                fieldValid = false;
+            }
+
+            if (!fieldValid) {
+                valid = false;
+
+                input.classList.add(
+                    'border-red-500',
+                    'ring-2',
+                    'ring-red-500'
+                );
+            } else {
+                input.classList.remove(
+                    'border-red-500',
+                    'ring-2',
+                    'ring-red-500'
+                );
+            }
+        }
+
+        values.push({
+            field_id: field.id,
+            value
+        });
+    });
+
+    return {
+        valid,
+        values
+    };
 }
 
 const submitBtn = document.getElementById('submit-btn');
@@ -373,6 +629,7 @@ if (submitBtn) {
 
         const isNameValid = nameValue.length >= 2 && nameFormatRegex.test(nameValue);
         const isEmailValid = emailRegex.test(emailValue) && !nonAsciiRegex.test(emailValue);
+        const recipientFieldsResult = collectRecipientFieldValues();
 
         nameInput.classList.toggle('border-red-500', !isNameValid);
         nameInput.classList.toggle('ring-2', !isNameValid);
@@ -382,13 +639,14 @@ if (submitBtn) {
         emailInput.classList.toggle('ring-2', !isEmailValid);
         emailInput.classList.toggle('ring-red-500', !isEmailValid);
 
-        const detailsValid = isNameValid && isEmailValid;
+        const detailsValid =isNameValid && isEmailValid && recipientFieldsResult.valid;
 
         if (isSignatureEmpty || !isChecked || !detailsValid) {
             let errors = [];
 
             if (!isNameValid) errors.push("enter a valid full name (letters only)");
             if (!isEmailValid) errors.push("enter a valid email address");
+            if (!recipientFieldsResult.valid) errors.push("complete all required recipient fields");
             if (isSignatureEmpty) errors.push("draw your signature");
             if (!isChecked) errors.push("agree to the legal terms");
 
@@ -420,7 +678,8 @@ if (submitBtn) {
             signature_data: paths,
             signer_name: nameValue,
             signer_email: emailValue,
-            signer_timestamp: clientFormattedTimestamp
+            signer_timestamp: clientFormattedTimestamp,
+            recipient_field_values: recipientFieldsResult.values
         };
 
         const urlParams = new URLSearchParams(window.location.search);
@@ -452,19 +711,13 @@ if (submitBtn) {
                     `;
                     startWaitingPoll(currentToken, currentSignerId);
                 } else {
-                    mainContent.innerHTML = `
-                        <div class="text-center py-12">
-                            <div class="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
-                                <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
-                            </div>
-                            <h1 class="text-3xl font-extrabold text-black mb-3">Document Signed!</h1>
-                            <p class="text-gray-600 max-w-md mx-auto mb-8">Thank you for completing this agreement. A copy of the signed document has been sent to your email.</p>
-                            <a href="${result.download_url}" target="_blank" class="inline-flex items-center gap-2 bg-black text-white font-bold px-8 py-4 rounded-xl hover:bg-gray-800 transition">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                                Download Signed Document
-                            </a>
-                        </div>
-                    `;
+                    goToSuccessPage(
+                        currentToken,
+                        currentSignerId,
+                        result.download_url
+                    );
+
+                    return;
                 }
             } else {
                 const errData = await response.json().catch(() => ({}));

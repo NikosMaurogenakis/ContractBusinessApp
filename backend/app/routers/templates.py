@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from urllib.parse import quote
 import pymupdf as fitz
 import os, uuid, shutil
-from app.db.models import Document, Template, ActivityLog, TemplateSignatureField, DocumentSignatureField
+from app.db.models import Document, Template, ActivityLog, TemplateSignatureField, DocumentSignatureField, TemplateRecipientField, DocumentRecipientField
 from app.db.database import get_db
 from app.schemas import documents as schemas
 from app.core.config import settings
@@ -57,7 +57,6 @@ async def upload_template(request: Request, file: UploadFile = File(...), db: Se
 
     return {"message": "Template created successfully", "id": new_template.id}
 
-
 @router.put("/{template_id}/rename")
 async def rename_template(template_id: str, data: schemas.RenameDocumentRequest, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
     template = db.query(Template).filter(Template.id == template_id, Template.owner_id == current_user.id).first()
@@ -68,7 +67,6 @@ async def rename_template(template_id: str, data: schemas.RenameDocumentRequest,
     db.commit()
     await notify_user(current_user.id, {"type": "updated"})
     return {"message": "Template renamed successfully"}
-
 
 @router.post("/{template_id}/use")
 async def use_template(request: Request, template_id: str, data: schemas.UseTemplateRequest, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
@@ -95,6 +93,9 @@ async def use_template(request: Request, template_id: str, data: schemas.UseTemp
 
     for field in template.signature_fields:
         db.add(DocumentSignatureField(document_id=new_doc_id, page=field.page, x=field.x, y=field.y))
+
+    for field in template.recipient_fields:
+        db.add(DocumentRecipientField(document_id=new_doc_id, label=field.label, field_type=field.field_type, required=field.required, order_index=field.order_index))
 
     client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
     new_log = ActivityLog(user_id=current_user.id, action="USE_TEMPLATE", details=f"Generated document from template: {template.title}", ip_address=client_ip)
@@ -172,6 +173,80 @@ async def set_signature_positions(
 
     db.commit()
     return {"message": "Signature positions saved", "count": len(data.positions)}
+
+@router.get("/{template_id}/recipient-fields")
+def get_template_recipient_fields(
+    template_id: str,
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
+):
+    template = db.query(Template).filter(
+        Template.id == template_id,
+        Template.owner_id == current_user.id
+    ).first()
+
+    if not template:
+        raise HTTPException(
+            status_code=404,
+            detail="Template not found"
+        )
+
+    fields = sorted(
+        template.recipient_fields,
+        key=lambda field: field.order_index
+    )
+
+    return [
+        {
+            "id": field.id,
+            "label": field.label,
+            "field_type": field.field_type,
+            "required": field.required,
+            "signer_id": None,
+            "order_index": field.order_index
+        }
+        for field in fields
+    ]
+
+@router.put("/{template_id}/recipient-fields")
+async def set_template_recipient_fields(
+    template_id: str,
+    data: schemas.SetRecipientFieldsRequest,
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
+):
+    template = db.query(Template).filter(
+        Template.id == template_id,
+        Template.owner_id == current_user.id
+    ).first()
+
+    if not template:
+        raise HTTPException(
+            status_code=404,
+            detail="Template not found"
+        )
+
+    db.query(TemplateRecipientField).filter(
+        TemplateRecipientField.template_id == template.id
+    ).delete()
+
+    for index, field in enumerate(data.fields):
+        db.add(
+            TemplateRecipientField(
+                template_id=template.id,
+                label=field.label,
+                field_type=field.field_type,
+                required=field.required,
+                order_index=index
+            )
+        )
+
+    db.commit()
+
+    return {
+        "message": "Recipient fields saved",
+        "count": len(data.fields)
+    }
 
 @router.get("/{template_id}/page-count")
 def get_template_page_count(template_id: str, db: Session = Depends(get_db), current_user = Depends(get_current_user)):

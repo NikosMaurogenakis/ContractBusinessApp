@@ -11,6 +11,8 @@ function checkTokenExp() {
 let pendingLogoFile = null;
 let pendingRemoveLogo = false;
 let savedBranding = { company_name: null, company_logo_url: null };
+let savedProfileName = null;
+let savedReminderDays = null;
 
 if (!localStorage.getItem('fastsign_logged_in')) {
     window.location.replace('login.html');
@@ -38,6 +40,8 @@ function updateUI(userData) {
     document.getElementById('dropdown-name').textContent = userData.full_name;
     document.getElementById('profile-name').value = userData.full_name;
 
+    savedProfileName = userData.full_name.trim();
+
     if (userData.email) {
         document.getElementById('dropdown-email').textContent = userData.email;
         document.getElementById('profile-email').value = userData.email;
@@ -53,7 +57,11 @@ function updateUI(userData) {
 
     if (userData.reminder_days !== undefined) {
         const daysInput = document.getElementById('reminder-days-input');
-        if (daysInput) daysInput.value = userData.reminder_days || 3;
+        const reminderDays = userData.reminder_days || 3;
+
+        if (daysInput) daysInput.value = reminderDays;
+
+        savedReminderDays = reminderDays;
     }
 
     if (userData.company_name) {
@@ -266,40 +274,108 @@ const logoDropzone = document.getElementById('logo-dropzone');
 const logoFileInput = document.getElementById('company-logo-file');
 const removeLogoBtn = document.getElementById('remove-logo-btn');
 
-if (logoDropzone) {
-    logoDropzone.addEventListener('click', () => logoFileInput?.click());
+const allowedLogoTypes = [
+    'image/png',
+    'image/jpeg',
+    'image/svg+xml',
+    'image/webp'
+];
 
-    if (logoDropzone) {
-        logoDropzone.addEventListener('click', () => logoFileInput?.click());
+function handleLogoFile(file) {
+    if (!file) return;
 
-        logoFileInput?.addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-
-            if (file.size > 1 * 1024 * 1024) {
-                showToast('Logo is too large. Maximum 1MB.', 'error');
-                logoFileInput.value = '';
-                return;
-            }
-
-            pendingLogoFile = file;
-
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                const preview = document.getElementById('logo-preview');
-                const wrapper = document.getElementById('logo-preview-wrapper');
-                const prompt = document.getElementById('logo-upload-prompt');
-
-                if (preview) preview.src = ev.target.result;
-                if (wrapper) wrapper.classList.remove('hidden');
-                if (prompt) prompt.textContent = 'Click to change logo';
-                if (removeLogoBtn) removeLogoBtn.classList.remove('hidden');
-            };
-            reader.readAsDataURL(file);
-
-            logoFileInput.value = '';
-        });
+    if (!allowedLogoTypes.includes(file.type)) {
+        showToast('Please select a PNG, JPG, SVG or WebP image.', 'error');
+        if (logoFileInput) logoFileInput.value = '';
+        return;
     }
+
+    if (file.size > 1 * 1024 * 1024) {
+        showToast('Logo is too large. Maximum 1MB.', 'error');
+        if (logoFileInput) logoFileInput.value = '';
+        return;
+    }
+
+    pendingLogoFile = file;
+    pendingRemoveLogo = false;
+
+    const reader = new FileReader();
+
+    reader.onload = (e) => {
+        const preview = document.getElementById('logo-preview');
+        const wrapper = document.getElementById('logo-preview-wrapper');
+        const prompt = document.getElementById('logo-upload-prompt');
+
+        if (preview) {
+            preview.src = e.target.result;
+        }
+
+        if (wrapper) {
+            wrapper.classList.remove('hidden');
+        }
+
+        if (prompt) {
+            prompt.textContent = 'Drag and drop a new logo, or click to change';
+        }
+
+        if (removeLogoBtn) {
+            removeLogoBtn.classList.remove('hidden');
+        }
+    };
+
+    reader.readAsDataURL(file);
+
+    if (logoFileInput) {
+        logoFileInput.value = '';
+    }
+}
+
+if (logoDropzone && logoFileInput) {
+
+    // Click to browse
+    logoDropzone.addEventListener('click', () => {
+        logoFileInput.click();
+    });
+
+    // File selected through browser
+    logoFileInput.addEventListener('change', (e) => {
+        handleLogoFile(e.target.files[0]);
+    });
+
+    // Drag over
+    logoDropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+
+        logoDropzone.classList.add(
+            'border-black',
+            'bg-gray-50'
+        );
+    });
+
+    // Drag leaves the area
+    logoDropzone.addEventListener('dragleave', () => {
+        logoDropzone.classList.remove(
+            'border-black',
+            'bg-gray-50'
+        );
+    });
+
+    // File dropped
+    logoDropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+
+        logoDropzone.classList.remove(
+            'border-black',
+            'bg-gray-50'
+        );
+
+        if (
+            e.dataTransfer.files &&
+            e.dataTransfer.files.length > 0
+        ) {
+            handleLogoFile(e.dataTransfer.files[0]);
+        }
+    });
 }
 
 if (removeLogoBtn) {
@@ -313,7 +389,7 @@ if (removeLogoBtn) {
 
         if (preview) preview.src = '';
         if (wrapper) wrapper.classList.add('hidden');
-        if (prompt) prompt.textContent = 'Click to upload your logo';
+        if (prompt) prompt.textContent = 'Drag and drop your logo here, or click to browse';
         removeLogoBtn.classList.add('hidden');
     });
 }
@@ -345,12 +421,18 @@ document.getElementById('reminder-toggle').addEventListener('change', async (e) 
 
 document.getElementById('save-reminder-days-btn')?.addEventListener('click', async () => {
     if (!checkTokenExp()) return;
+
     const input = document.getElementById('reminder-days-input');
     const btn = document.getElementById('save-reminder-days-btn');
     const days = parseInt(input.value, 10);
 
     if (!days || days < 1 || days > 30) {
         showToast("Please enter a number between 1 and 30.", "error");
+        return;
+    }
+
+    if (days === savedReminderDays) {
+        showToast("No changes to save.", "info");
         return;
     }
 
@@ -363,8 +445,14 @@ document.getElementById('save-reminder-days-btn')?.addEventListener('click', asy
             method: 'PUT',
             body: { reminder_days: days }
         });
-        if (response.status === 401) { await redirectToExpiredLogin(response); return; }
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+            return;
+        }
+
         if (response.ok) {
+            savedReminderDays = days;
             showToast(`Reminders will be sent after ${days} day(s).`, "success");
         } else {
             throw new Error();
@@ -379,8 +467,16 @@ document.getElementById('save-reminder-days-btn')?.addEventListener('click', asy
 
 document.getElementById('profile-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+
     if (!checkTokenExp()) return;
+
     const newName = document.getElementById('profile-name').value.trim();
+
+    if (newName === savedProfileName) {
+        showToast("No changes to save.", "info");
+        return;
+    }
+
     const btn = e.target.querySelector('button');
     const originalText = btn.textContent;
 
@@ -551,6 +647,11 @@ document.getElementById('password-form').addEventListener('submit', async (e) =>
     const currentPassword = document.getElementById('current-password').value;
     const newPassword = newPasswordInput.value;
     const confirmPassword = document.getElementById('confirm-password').value;
+
+    if (!currentPassword && !newPassword && !confirmPassword) {
+        showToast("No changes to save.", "info");
+        return;
+    }
 
     if (newPassword !== confirmPassword) {
         showToast("New passwords do not match!", "error");

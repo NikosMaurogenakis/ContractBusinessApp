@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
-from app.db.models import Document, User, Template, ActivityLog, DocumentSignatureField, DocumentSigner
+from app.db.models import Document, User, Template, ActivityLog, DocumentSignatureField, DocumentSigner, DocumentRecipientField, DocumentRecipientFieldValue
 from app.db import models
 from app.db.database import get_db
 from app.core.security import limiter, get_current_user
@@ -354,6 +354,142 @@ def verify_access(request: Request, secure_token: str, data: schemas.VerifyAcces
     else:
         raise HTTPException(status_code=403, detail="Unauthorized email address.")
 
+def validate_recipient_field_values(
+    document,
+    submitted_values,
+    signer_id=None
+):
+    # Single signer -> fields without signer assignment.
+    # Multi signer -> common fields + fields assigned to this signer.
+    if document.signers:
+        allowed_fields = [
+            field
+            for field in document.recipient_fields
+            if field.signer_id is None or field.signer_id == signer_id
+        ]
+    else:
+        allowed_fields = [
+            field
+            for field in document.recipient_fields
+            if field.signer_id is None
+        ]
+
+    allowed_by_id = {
+        field.id: field
+        for field in allowed_fields
+    }
+
+    submitted = {}
+
+    for item in submitted_values:
+        if item.field_id in submitted:
+            raise HTTPException(
+                status_code=400,
+                detail="Duplicate recipient field value"
+            )
+
+        field = allowed_by_id.get(item.field_id)
+
+        if not field:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid recipient field"
+            )
+
+        raw_value = item.value
+
+        if field.field_type == "checkbox":
+            if not isinstance(raw_value, bool):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid value for {field.label}"
+                )
+
+            if field.required and raw_value is not True:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{field.label} is required"
+                )
+
+            submitted[field.id] = "true" if raw_value else "false"
+            continue
+
+        value = "" if raw_value is None else str(raw_value).strip()
+
+        if field.required and not value:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{field.label} is required"
+            )
+
+        if len(value) > 500:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{field.label} is too long"
+            )
+
+        if field.field_type == "number" and value:
+            try:
+                float(value)
+            except ValueError:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{field.label} must be a valid number"
+                )
+
+        if field.field_type == "date" and value:
+            try:
+                datetime.strptime(value, "%Y-%m-%d")
+            except ValueError:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{field.label} must be a valid date"
+                )
+
+        submitted[field.id] = value
+
+    # Also detect required fields completely missing from payload
+    for field in allowed_fields:
+        if field.required and field.id not in submitted:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{field.label} is required"
+            )
+
+    return submitted
+
+def save_recipient_field_values(
+    db,
+    document,
+    values,
+    signer_id=None
+):
+    query = db.query(DocumentRecipientFieldValue).filter(
+        DocumentRecipientFieldValue.document_id == document.id
+    )
+
+    if signer_id is None:
+        query = query.filter(
+            DocumentRecipientFieldValue.signer_id.is_(None)
+        )
+    else:
+        query = query.filter(
+            DocumentRecipientFieldValue.signer_id == signer_id
+        )
+
+    # Prevent duplicates if for some reason the request is retried
+    query.delete(synchronize_session=False)
+
+    for field_id, value in values.items():
+        db.add(
+            DocumentRecipientFieldValue(
+                document_id=document.id,
+                field_id=field_id,
+                signer_id=signer_id,
+                value=value
+            )
+        )
+        
 async def sign_multi_signer_document(document: Document, signer_id: Optional[str], data: schemas.SignDocumentRequest, request: Request, db: Session):
     if not signer_id:
         raise HTTPException(status_code=400, detail="Missing signer identifier")
@@ -368,6 +504,11 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
     if document.status == "signed":
         raise HTTPException(status_code=400, detail="Document is already fully signed")
 
+    recipient_values = validate_recipient_field_values(
+        document,
+        data.recipient_field_values,
+        current_signer.id
+    )
     forwarded_for = request.headers.get("x-forwarded-for")
     client_ip = forwarded_for.split(",")[0].strip() if forwarded_for else (request.client.host or "Unknown IP")
 
@@ -419,6 +560,13 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
 
     if os.path.exists(sig_img_path):
         os.remove(sig_img_path)
+
+    save_recipient_field_values(
+        db,
+        document,
+        recipient_values,
+        current_signer.id
+    )
 
     current_signer.status = "signed"
     current_signer.name = signer_name
@@ -536,6 +684,11 @@ async def sign_document(
 
     if document.status == "signed":
         raise HTTPException(status_code=400, detail="Document is already signed")
+
+    recipient_values = validate_recipient_field_values(
+        document,
+        data.recipient_field_values
+    )
 
     forwarded_for = request.headers.get("x-forwarded-for")
     if forwarded_for:
@@ -718,6 +871,12 @@ async def sign_document(
     document.signed_file_url = signed_file_path
     document.signer_email = signer_email
     document.signed_at = datetime.now(timezone.utc)
+
+    save_recipient_field_values(
+        db,
+        document,
+        recipient_values
+    )
     db.commit()
     await notify_user(document.owner_id, {"type": "updated"})
 
@@ -840,6 +999,24 @@ def get_document_status(secure_token: str, request: Request, email: Optional[str
             if document.owner and document.owner.email_notifications:
                 print(f"\n📧 EMAIL NOTIFICATION: [{current_signer.email if current_signer else 'A signer'}] opened [{document.title}]\n")
 
+        recipient_fields = [
+            {
+                "id": field.id,
+                "label": field.label,
+                "field_type": field.field_type,
+                "required": field.required
+            }
+            for field in sorted(
+                document.recipient_fields,
+                key=lambda f: f.order_index
+            )
+            if field.signer_id is None
+            or (
+                current_signer
+                and field.signer_id == current_signer.id
+            )
+        ]
+
         return {
             "status": document.status,
             "title": document.title,
@@ -851,7 +1028,8 @@ def get_document_status(secure_token: str, request: Request, email: Optional[str
             "requires_verification": False,
             "is_multi_signer": True,
             "signer_status": current_signer.status if current_signer else None,
-            "all_signed": document.status == "signed"
+            "all_signed": document.status == "signed",
+            "recipient_fields": recipient_fields
         }
 
     is_verified = False
@@ -879,6 +1057,20 @@ def get_document_status(secure_token: str, request: Request, email: Optional[str
             client_identifier = document.signer_email if document.signer_email else "An unknown client"
             print(f"\n📧 EMAIL NOTIFICATION: [{client_identifier}] opened [{document.title}]\n")
 
+    recipient_fields = [
+        {
+            "id": field.id,
+            "label": field.label,
+            "field_type": field.field_type,
+            "required": field.required
+        }
+        for field in sorted(
+            document.recipient_fields,
+            key=lambda f: f.order_index
+        )
+        if field.signer_id is None
+    ]
+    
     return {
         "status": document.status,
         "title": document.title,
@@ -888,7 +1080,8 @@ def get_document_status(secure_token: str, request: Request, email: Optional[str
         "company_logo_url": document.owner.company_logo_url if document.owner else None,
         "signer_email": document.signer_email,
         "requires_verification": requires_verification,
-        "is_multi_signer": False
+        "is_multi_signer": False,
+        "recipient_fields": recipient_fields
     }
 
 @router.put("/{secure_token}/rename")
@@ -1035,6 +1228,12 @@ async def permanently_delete_document(secure_token: str, db: Session = Depends(g
         except Exception as e:
             print(f"Failed to remove signed file {document.signed_file_url}: {e}")
 
+    # Delete saved recipient field values first
+    db.query(DocumentRecipientFieldValue).filter(DocumentRecipientFieldValue.document_id == document.id).delete(synchronize_session=False)
+    
+    # Delete recipient field definitions
+    db.query(DocumentRecipientField).filter(DocumentRecipientField.document_id == document.id).delete(synchronize_session=False)
+
     db.delete(document)
     db.commit()
 
@@ -1097,6 +1296,98 @@ async def set_document_signature_positions(secure_token: str, data: schemas.SetS
 
     db.commit()
     return {"message": "Signature positions saved", "count": len(data.positions)}
+
+@router.get("/{secure_token}/recipient-fields")
+def get_document_recipient_fields(
+    secure_token: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    fields = sorted(
+        document.recipient_fields,
+        key=lambda field: field.order_index
+    )
+
+    return [
+        {
+            "id": field.id,
+            "label": field.label,
+            "field_type": field.field_type,
+            "required": field.required,
+            "signer_id": field.signer_id,
+            "order_index": field.order_index
+        }
+        for field in fields
+    ]
+
+@router.put("/{secure_token}/recipient-fields")
+async def set_document_recipient_fields(
+    secure_token: str,
+    data: schemas.SetRecipientFieldsRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    valid_signer_ids = {
+        signer.id
+        for signer in document.signers
+    }
+
+    for field in data.fields:
+        if (
+            field.signer_id
+            and field.signer_id not in valid_signer_ids
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid signer_id for this document"
+            )
+
+    db.query(DocumentRecipientField).filter(
+        DocumentRecipientField.document_id == document.id
+    ).delete()
+
+    for index, field in enumerate(data.fields):
+        db.add(
+            DocumentRecipientField(
+                document_id=document.id,
+                signer_id=field.signer_id,
+                label=field.label,
+                field_type=field.field_type,
+                required=field.required,
+                order_index=index
+            )
+        )
+
+    db.commit()
+
+    return {
+        "message": "Recipient fields saved",
+        "count": len(data.fields)
+    }
 
 @router.get("/{secure_token}/signers")
 def get_document_signers(secure_token: str, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
