@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from urllib.parse import quote
 import pymupdf as fitz
 import os, uuid, shutil
-from app.db.models import Document, Template, ActivityLog, TemplateSignatureField, DocumentSignatureField, TemplateRecipientField, DocumentRecipientField
+from app.db.models import Document, Template, ActivityLog, TemplateSignatureField, DocumentSignatureField, TemplateRecipientField, DocumentRecipientField, TemplatePdfField, DocumentPdfField
 from app.db.database import get_db
 from app.schemas import documents as schemas
 from app.core.config import settings
@@ -94,8 +94,58 @@ async def use_template(request: Request, template_id: str, data: schemas.UseTemp
     for field in template.signature_fields:
         db.add(DocumentSignatureField(document_id=new_doc_id, page=field.page, x=field.x, y=field.y))
 
-    for field in template.recipient_fields:
-        db.add(DocumentRecipientField(document_id=new_doc_id, label=field.label, field_type=field.field_type, required=field.required, order_index=field.order_index))
+    template_to_document_recipient_ids = {}
+
+    for field in sorted(
+        template.recipient_fields,
+        key=lambda item: item.order_index
+    ):
+        document_field = DocumentRecipientField(
+            document_id=new_doc_id,
+            label=field.label,
+            field_type=field.field_type,
+            required=field.required,
+            order_index=field.order_index
+        )
+
+    db.add(document_field)
+
+    # We need the new DocumentRecipientField ID
+    # before copying PDF placements.
+    db.flush()
+
+    template_to_document_recipient_ids[field.id] = (
+        document_field.id
+    )
+
+    for field in template.pdf_fields:
+
+        document_recipient_field_id = None
+
+        if field.field_type == "recipient":
+
+            document_recipient_field_id = (
+                template_to_document_recipient_ids.get(
+                    field.recipient_field_id
+                )
+            )
+
+            # Broken template relationship should not
+            # create a broken document placement.
+            if document_recipient_field_id is None:
+                continue
+
+        db.add(
+            DocumentPdfField(
+                document_id=new_doc_id,
+                signer_id=None,
+                field_type=field.field_type,
+                recipient_field_id=document_recipient_field_id,
+                page=field.page,
+                x=field.x,
+                y=field.y
+            )
+        )
 
     client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
     new_log = ActivityLog(user_id=current_user.id, action="USE_TEMPLATE", details=f"Generated document from template: {template.title}", ip_address=client_ip)
@@ -213,7 +263,7 @@ async def set_template_recipient_fields(
     template_id: str,
     data: schemas.SetRecipientFieldsRequest,
     db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
+    current_user=Depends(get_current_user)
 ):
     template = db.query(Template).filter(
         Template.id == template_id,
@@ -226,26 +276,260 @@ async def set_template_recipient_fields(
             detail="Template not found"
         )
 
-    db.query(TemplateRecipientField).filter(
-        TemplateRecipientField.template_id == template.id
-    ).delete()
+    existing_fields = list(template.recipient_fields)
 
-    for index, field in enumerate(data.fields):
+    existing_by_id = {
+        field.id: field
+        for field in existing_fields
+    }
+
+    existing_by_label = {
+        field.label.strip().casefold(): field
+        for field in existing_fields
+    }
+
+    seen_ids = set()
+    seen_labels = set()
+    saved_fields = []
+
+    for index, item in enumerate(data.fields):
+
+        normalized_label = item.label.strip().casefold()
+
+        if normalized_label in seen_labels:
+            raise HTTPException(
+                status_code=400,
+                detail="Duplicate recipient field label"
+            )
+
+        seen_labels.add(normalized_label)
+
+        field = None
+
+        # When editing a template directly,
+        # preserve the existing field ID.
+        if item.id is not None:
+            field = existing_by_id.get(item.id)
+
+        # Fallback for older frontend / template sync.
+        if field is None:
+            candidate = existing_by_label.get(
+                normalized_label
+            )
+
+            if (
+                candidate
+                and candidate.id not in seen_ids
+            ):
+                field = candidate
+
+        if field is None:
+            field = TemplateRecipientField(
+                template_id=template.id
+            )
+
+            db.add(field)
+
+        field.label = item.label
+        field.field_type = item.field_type
+        field.required = item.required
+        field.order_index = index
+
+        db.flush()
+
+        seen_ids.add(field.id)
+        saved_fields.append(field)
+
+    removed_ids = [
+        field.id
+        for field in existing_fields
+        if field.id not in seen_ids
+    ]
+
+    if removed_ids:
+
+        # Remove placements pointing to deleted recipient fields.
+        db.query(TemplatePdfField).filter(
+            TemplatePdfField.template_id == template.id,
+            TemplatePdfField.recipient_field_id.in_(removed_ids)
+        ).delete(
+            synchronize_session=False
+        )
+
+        db.query(TemplateRecipientField).filter(
+            TemplateRecipientField.template_id == template.id,
+            TemplateRecipientField.id.in_(removed_ids)
+        ).delete(
+            synchronize_session=False
+        )
+
+    db.commit()
+
+    fields = sorted(
+        saved_fields,
+        key=lambda field: field.order_index
+    )
+
+    return {
+        "message": "Recipient fields saved",
+        "count": len(fields),
+        "fields": [
+            {
+                "id": field.id,
+                "label": field.label,
+                "field_type": field.field_type,
+                "required": field.required,
+                "signer_id": None,
+                "order_index": field.order_index
+            }
+            for field in fields
+        ]
+    }
+
+@router.get("/{template_id}/document-fields")
+def get_template_pdf_fields(
+    template_id: str,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user)
+):
+    template = db.query(Template).filter(
+        Template.id == template_id,
+        Template.owner_id == current_user.id
+    ).first()
+
+    if not template:
+        raise HTTPException(
+            status_code=404,
+            detail="Template not found"
+        )
+
+    recipient_by_id = {
+        field.id: field
+        for field in template.recipient_fields
+    }
+
+    return [
+        {
+            "id": field.id,
+            "page": field.page,
+            "x": field.x,
+            "y": field.y,
+            "field_type": field.field_type,
+            "recipient_field_id": field.recipient_field_id,
+            "recipient_field_label": (
+                recipient_by_id[field.recipient_field_id].label
+                if field.recipient_field_id in recipient_by_id
+                else None
+            ),
+            "signer_id": None
+        }
+        for field in template.pdf_fields
+    ]
+
+@router.put("/{template_id}/document-fields")
+async def set_template_pdf_fields(
+    template_id: str,
+    data: schemas.SetPdfFieldsRequest,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user)
+):
+    template = db.query(Template).filter(
+        Template.id == template_id,
+        Template.owner_id == current_user.id
+    ).first()
+
+    if not template:
+        raise HTTPException(
+            status_code=404,
+            detail="Template not found"
+        )
+
+    recipient_by_id = {
+        field.id: field
+        for field in template.recipient_fields
+    }
+
+    recipient_by_label = {
+        field.label.strip().casefold(): field
+        for field in template.recipient_fields
+    }
+
+    resolved = []
+
+    for item in data.fields:
+
+        if item.page < 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid page number"
+            )
+
+        if (
+            not 0 <= item.x <= 1
+            or not 0 <= item.y <= 1
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Coordinates must be between 0 and 1"
+            )
+
+        recipient_field = None
+
+        if item.field_type == "recipient":
+
+            if item.recipient_field_id is not None:
+                recipient_field = recipient_by_id.get(
+                    item.recipient_field_id
+                )
+
+            elif item.recipient_field_label:
+                recipient_field = recipient_by_label.get(
+                    item.recipient_field_label
+                    .strip()
+                    .casefold()
+                )
+
+            if not recipient_field:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid recipient field for template placement"
+                )
+
+        resolved.append(
+            (
+                item,
+                recipient_field
+            )
+        )
+
+    db.query(TemplatePdfField).filter(
+        TemplatePdfField.template_id == template.id
+    ).delete(
+        synchronize_session=False
+    )
+
+    for item, recipient_field in resolved:
+
         db.add(
-            TemplateRecipientField(
+            TemplatePdfField(
                 template_id=template.id,
-                label=field.label,
-                field_type=field.field_type,
-                required=field.required,
-                order_index=index
+                field_type=item.field_type,
+                recipient_field_id=(
+                    recipient_field.id
+                    if recipient_field
+                    else None
+                ),
+                page=item.page,
+                x=item.x,
+                y=item.y
             )
         )
 
     db.commit()
 
     return {
-        "message": "Recipient fields saved",
-        "count": len(data.fields)
+        "message": "Template document fields saved",
+        "count": len(resolved)
     }
 
 @router.get("/{template_id}/page-count")

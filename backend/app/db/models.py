@@ -55,6 +55,7 @@ class Document(Base):
     signature_fields = relationship("DocumentSignatureField", back_populates="document", cascade="all, delete-orphan")
     recipient_fields = relationship("DocumentRecipientField", back_populates="document", cascade="all, delete-orphan")
     recipient_field_values = relationship("DocumentRecipientFieldValue", back_populates="document", cascade="all, delete-orphan")
+    pdf_fields = relationship("DocumentPdfField", back_populates="document", cascade="all, delete-orphan")
 
     owner = relationship("User", back_populates="documents")
 
@@ -84,6 +85,7 @@ class Template(Base):
 
     signature_fields = relationship("TemplateSignatureField", back_populates="template", cascade="all, delete-orphan")
     recipient_fields = relationship("TemplateRecipientField", back_populates="template", cascade="all, delete-orphan")
+    pdf_fields = relationship("TemplatePdfField", back_populates="template", cascade="all, delete-orphan")
 
     owner = relationship("User", back_populates="templates")
 
@@ -212,4 +214,76 @@ class TemplateRecipientField(Base):
     template = relationship(
         "Template",
         back_populates="recipient_fields"
+    )
+
+class DocumentPdfField(Base):
+    __tablename__ = "document_pdf_fields"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    document_id = Column(
+        String,
+        ForeignKey("documents.id"),
+        nullable=False
+    )
+
+    signer_id = Column(
+        String,
+        ForeignKey("document_signers.id"),
+        nullable=True
+    )
+
+    # initials ή recipient
+    field_type = Column(String(20), nullable=False)
+
+    # Χρησιμοποιείται μόνο όταν field_type == "recipient"
+    recipient_field_id = Column(
+        Integer,
+        ForeignKey("document_recipient_fields.id"),
+        nullable=True
+    )
+
+    page = Column(Integer, nullable=False)
+    x = Column(Float, nullable=False)
+    y = Column(Float, nullable=False)
+
+    document = relationship(
+        "Document",
+        back_populates="pdf_fields"
+    )
+
+    recipient_field = relationship(
+        "DocumentRecipientField"
+    )
+
+class TemplatePdfField(Base):
+    __tablename__ = "template_pdf_fields"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    template_id = Column(
+        String,
+        ForeignKey("templates.id"),
+        nullable=False
+    )
+
+    field_type = Column(String(20), nullable=False)
+
+    recipient_field_id = Column(
+        Integer,
+        ForeignKey("template_recipient_fields.id"),
+        nullable=True
+    )
+
+    page = Column(Integer, nullable=False)
+    x = Column(Float, nullable=False)
+    y = Column(Float, nullable=False)
+
+    template = relationship(
+        "Template",
+        back_populates="pdf_fields"
+    )
+
+    recipient_field = relationship(
+        "TemplateRecipientField"
     )

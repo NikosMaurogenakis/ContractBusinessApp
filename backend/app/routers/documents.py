@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
-from app.db.models import Document, User, Template, ActivityLog, DocumentSignatureField, DocumentSigner, DocumentRecipientField, DocumentRecipientFieldValue
+from app.db.models import Document, User, Template, ActivityLog, DocumentSignatureField, DocumentSigner, DocumentRecipientField, DocumentRecipientFieldValue, DocumentPdfField
 from app.db import models
 from app.db.database import get_db
 from app.core.security import limiter, get_current_user
@@ -489,7 +489,228 @@ def save_recipient_field_values(
                 value=value
             )
         )
-        
+
+def get_signer_initials(full_name: str) -> str:
+    parts = [
+        part
+        for part in str(full_name or "").strip().split()
+        if part
+    ]
+
+    if not parts:
+        return ""
+
+    if len(parts) == 1:
+        return parts[0][0].upper()
+
+    return (
+        parts[0][0] +
+        parts[-1][0]
+    ).upper()
+
+def stamp_document_pdf_fields(
+    pdf_doc,
+    document,
+    recipient_values,
+    signer_name,
+    signer_id=None
+):
+    """
+    Writes Initials and Recipient Detail values
+    at the positions configured in Prepare Document.
+    """
+
+    # Multi-signer:
+    # only stamp fields assigned to the signer currently signing.
+    if document.signers:
+        pdf_fields = [
+            field
+            for field in document.pdf_fields
+            if field.signer_id == signer_id
+        ]
+
+    # Single signer:
+    # fields have no signer assignment.
+    else:
+        pdf_fields = [
+            field
+            for field in document.pdf_fields
+            if field.signer_id is None
+        ]
+
+    if not pdf_fields:
+        return
+
+    recipient_fields_by_id = {
+        field.id: field
+        for field in document.recipient_fields
+    }
+
+    unicode_font_path = get_unicode_font_path()
+
+    for field in pdf_fields:
+
+        if not (1 <= field.page <= len(pdf_doc)):
+            continue
+
+        page = pdf_doc[field.page - 1]
+
+        x = field.x * page.rect.width
+        y = field.y * page.rect.height
+
+        # -----------------------------------
+        # INITIALS
+        # -----------------------------------
+
+        if field.field_type == "initials":
+
+            initials = get_signer_initials(
+                signer_name
+            )
+
+            if not initials:
+                continue
+
+            text_rect = fitz.Rect(
+                x,
+                y,
+                x + 80,
+                y + 28
+            ) & page.rect
+
+            if unicode_font_path:
+                page.insert_textbox(
+                    text_rect,
+                    initials,
+                    fontsize=11,
+                    fontfile=unicode_font_path,
+                    fontname="F0-document-fields",
+                    color=(0, 0, 0),
+                    align=fitz.TEXT_ALIGN_LEFT
+                )
+            else:
+                page.insert_textbox(
+                    text_rect,
+                    initials,
+                    fontsize=11,
+                    fontname="helv",
+                    color=(0, 0, 0),
+                    align=fitz.TEXT_ALIGN_LEFT
+                )
+
+            continue
+
+        # -----------------------------------
+        # RECIPIENT DETAIL
+        # -----------------------------------
+
+        if field.field_type != "recipient":
+            continue
+
+        if field.recipient_field_id is None:
+            continue
+
+        recipient_field = recipient_fields_by_id.get(
+            field.recipient_field_id
+        )
+
+        if not recipient_field:
+            continue
+
+        value = recipient_values.get(
+            recipient_field.id
+        )
+
+        # Optional field without value
+        if value is None:
+            continue
+
+        # -----------------------------------
+        # CHECKBOX
+        # -----------------------------------
+
+        if recipient_field.field_type == "checkbox":
+
+            checkbox_size = 14
+
+            checkbox_rect = fitz.Rect(
+                x,
+                y,
+                x + checkbox_size,
+                y + checkbox_size
+            ) & page.rect
+
+            page.draw_rect(
+                checkbox_rect,
+                color=(0, 0, 0),
+                width=1
+            )
+
+            if value == "true":
+                page.draw_line(
+                    fitz.Point(
+                        x + 3,
+                        y + 7
+                    ),
+                    fitz.Point(
+                        x + 6,
+                        y + 11
+                    ),
+                    color=(0, 0, 0),
+                    width=1.5
+                )
+
+                page.draw_line(
+                    fitz.Point(
+                        x + 6,
+                        y + 11
+                    ),
+                    fitz.Point(
+                        x + 12,
+                        y + 3
+                    ),
+                    color=(0, 0, 0),
+                    width=1.5
+                )
+
+            continue
+
+        # -----------------------------------
+        # TEXT / NUMBER / DATE
+        # -----------------------------------
+
+        text = str(value).strip()
+
+        if not text:
+            continue
+
+        text_rect = fitz.Rect(
+            x,
+            y,
+            x + 220,
+            y + 30
+        ) & page.rect
+
+        if unicode_font_path:
+            page.insert_textbox(
+                text_rect,
+                text,
+                fontsize=10,
+                fontfile=unicode_font_path,
+                fontname="F0-document-fields",
+                color=(0, 0, 0),
+                align=fitz.TEXT_ALIGN_LEFT
+            )
+        else:
+            page.insert_textbox(
+                text_rect,
+                text,
+                fontsize=10,
+                fontname="helv",
+                color=(0, 0, 0),
+                align=fitz.TEXT_ALIGN_LEFT
+            )
+
 async def sign_multi_signer_document(document: Document, signer_id: Optional[str], data: schemas.SignDocumentRequest, request: Request, db: Session):
     if not signer_id:
         raise HTTPException(status_code=400, detail="Missing signer identifier")
@@ -553,6 +774,14 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
             else:
                 target_page.insert_textbox(label_rect, signer_name, fontsize=10, fontname="helv", color=(0.3, 0.3, 0.3), align=fitz.TEXT_ALIGN_CENTER)
 
+    stamp_document_pdf_fields(
+        pdf_doc=pdf_doc,
+        document=document,
+        recipient_values=recipient_values,
+        signer_name=signer_name,
+        signer_id=current_signer.id
+    )
+    
     temp_path = document.file_url + ".tmp"
     pdf_doc.save(temp_path)
     pdf_doc.close()
@@ -760,6 +989,13 @@ async def sign_document(
                     align=fitz.TEXT_ALIGN_CENTER
                 )
 
+    stamp_document_pdf_fields(
+        pdf_doc=pdf_doc,
+        document=document,
+        recipient_values=recipient_values,
+        signer_name=signer_name
+    )
+    
     page = pdf_doc.new_page(width=595, height=842)
     
     page.draw_rect(fitz.Rect(30, 30, 565, 812), color=(0.9, 0.9, 0.9), width=1)
@@ -1228,6 +1464,8 @@ async def permanently_delete_document(secure_token: str, db: Session = Depends(g
         except Exception as e:
             print(f"Failed to remove signed file {document.signed_file_url}: {e}")
 
+    db.query(DocumentPdfField).filter(DocumentPdfField.document_id == document.id).delete(synchronize_session=False)
+    
     # Delete saved recipient field values first
     db.query(DocumentRecipientFieldValue).filter(DocumentRecipientFieldValue.document_id == document.id).delete(synchronize_session=False)
     
@@ -1356,37 +1594,315 @@ async def set_document_recipient_fields(
         for signer in document.signers
     }
 
-    for field in data.fields:
+    existing_fields = list(document.recipient_fields)
+
+    existing_by_id = {
+        field.id: field
+        for field in existing_fields
+    }
+
+    existing_by_label = {
+        field.label.strip().casefold(): field
+        for field in existing_fields
+    }
+
+    seen_ids = set()
+    seen_labels = set()
+    saved_fields = []
+
+    for index, item in enumerate(data.fields):
+
         if (
-            field.signer_id
-            and field.signer_id not in valid_signer_ids
+            item.signer_id
+            and item.signer_id not in valid_signer_ids
         ):
             raise HTTPException(
                 status_code=400,
                 detail="Invalid signer_id for this document"
             )
 
-    db.query(DocumentRecipientField).filter(
-        DocumentRecipientField.document_id == document.id
-    ).delete()
+        normalized_label = item.label.strip().casefold()
 
-    for index, field in enumerate(data.fields):
+        if normalized_label in seen_labels:
+            raise HTTPException(
+                status_code=400,
+                detail="Duplicate recipient field label"
+            )
+
+        seen_labels.add(normalized_label)
+
+        field = None
+
+        # Existing field explicitly sent by ID
+        if item.id is not None:
+            field = existing_by_id.get(item.id)
+
+            if not field:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid recipient field id"
+                )
+
+        # Backwards-compatible fallback:
+        # if frontend does not send ID yet, reuse by label
+        else:
+            candidate = existing_by_label.get(normalized_label)
+
+            if (
+                candidate
+                and candidate.id not in seen_ids
+            ):
+                field = candidate
+
+        # Brand new field
+        if field is None:
+            field = DocumentRecipientField(
+                document_id=document.id
+            )
+
+            db.add(field)
+
+        field.signer_id = item.signer_id
+        field.label = item.label
+        field.field_type = item.field_type
+        field.required = item.required
+        field.order_index = index
+
+        # We need the ID immediately for new rows
+        db.flush()
+
+        seen_ids.add(field.id)
+        saved_fields.append(field)
+
+    # Fields removed by the owner
+    removed_ids = [
+        field.id
+        for field in existing_fields
+        if field.id not in seen_ids
+    ]
+
+    if removed_ids:
+
+        # Remove PDF placements that pointed to them
+        db.query(DocumentPdfField).filter(
+            DocumentPdfField.document_id == document.id,
+            DocumentPdfField.recipient_field_id.in_(removed_ids)
+        ).delete(
+            synchronize_session=False
+        )
+
+        # Remove any previously submitted values
+        db.query(DocumentRecipientFieldValue).filter(
+            DocumentRecipientFieldValue.document_id == document.id,
+            DocumentRecipientFieldValue.field_id.in_(removed_ids)
+        ).delete(
+            synchronize_session=False
+        )
+
+        # Finally remove field definitions
+        db.query(DocumentRecipientField).filter(
+            DocumentRecipientField.document_id == document.id,
+            DocumentRecipientField.id.in_(removed_ids)
+        ).delete(
+            synchronize_session=False
+        )
+
+    db.commit()
+
+    fields = sorted(
+        saved_fields,
+        key=lambda field: field.order_index
+    )
+
+    return {
+        "message": "Recipient fields saved",
+        "count": len(fields),
+        "fields": [
+            {
+                "id": field.id,
+                "label": field.label,
+                "field_type": field.field_type,
+                "required": field.required,
+                "signer_id": field.signer_id,
+                "order_index": field.order_index
+            }
+            for field in fields
+        ]
+    }
+
+@router.get("/{secure_token}/document-fields")
+def get_document_pdf_fields(
+    secure_token: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    recipient_by_id = {
+        field.id: field
+        for field in document.recipient_fields
+    }
+
+    return [
+        {
+            "id": field.id,
+            "page": field.page,
+            "x": field.x,
+            "y": field.y,
+            "field_type": field.field_type,
+            "recipient_field_id": field.recipient_field_id,
+            "recipient_field_label": (
+                recipient_by_id[field.recipient_field_id].label
+                if field.recipient_field_id in recipient_by_id
+                else None
+            ),
+            "signer_id": field.signer_id
+        }
+        for field in document.pdf_fields
+    ]
+
+@router.put("/{secure_token}/document-fields")
+async def set_document_pdf_fields(
+    secure_token: str,
+    data: schemas.SetPdfFieldsRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    valid_signer_ids = {
+        signer.id
+        for signer in document.signers
+    }
+
+    recipient_by_id = {
+        field.id: field
+        for field in document.recipient_fields
+    }
+
+    recipient_by_label = {
+        field.label.strip().casefold(): field
+        for field in document.recipient_fields
+    }
+
+    resolved = []
+
+    for item in data.fields:
+
+        if item.page < 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid page number"
+            )
+
+        if (
+            not 0 <= item.x <= 1
+            or not 0 <= item.y <= 1
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Coordinates must be between 0 and 1"
+            )
+
+        if (
+            item.signer_id
+            and item.signer_id not in valid_signer_ids
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid signer_id for this document"
+            )
+
+        recipient_field = None
+
+        if item.field_type == "recipient":
+
+            if item.recipient_field_id is not None:
+                recipient_field = recipient_by_id.get(
+                    item.recipient_field_id
+                )
+
+            elif item.recipient_field_label:
+                recipient_field = recipient_by_label.get(
+                    item.recipient_field_label
+                    .strip()
+                    .casefold()
+                )
+
+            if not recipient_field:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid recipient field for document placement"
+                )
+
+            # A recipient field assigned to signer A
+            # cannot be placed for signer B.
+            if (
+                recipient_field.signer_id
+                and recipient_field.signer_id != item.signer_id
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Recipient field is assigned to a different signer"
+                )
+
+        resolved.append(
+            (
+                item,
+                recipient_field
+            )
+        )
+
+    # Re-save placements as one complete configuration
+    db.query(DocumentPdfField).filter(
+        DocumentPdfField.document_id == document.id
+    ).delete(
+        synchronize_session=False
+    )
+
+    for item, recipient_field in resolved:
+
         db.add(
-            DocumentRecipientField(
+            DocumentPdfField(
                 document_id=document.id,
-                signer_id=field.signer_id,
-                label=field.label,
-                field_type=field.field_type,
-                required=field.required,
-                order_index=index
+                signer_id=item.signer_id,
+                field_type=item.field_type,
+                recipient_field_id=(
+                    recipient_field.id
+                    if recipient_field
+                    else None
+                ),
+                page=item.page,
+                x=item.x,
+                y=item.y
             )
         )
 
     db.commit()
 
     return {
-        "message": "Recipient fields saved",
-        "count": len(data.fields)
+        "message": "Document fields saved",
+        "count": len(resolved)
     }
 
 @router.get("/{secure_token}/signers")
@@ -1476,6 +1992,7 @@ async def remove_document_signer(secure_token: str, signer_id: str, db: Session 
         raise HTTPException(status_code=400, detail="Cannot remove a signer who has already signed")
 
     db.query(DocumentSignatureField).filter(DocumentSignatureField.signer_id == signer_id).delete()
+    db.query(DocumentPdfField).filter(DocumentPdfField.signer_id == signer_id).delete(synchronize_session=False)
     db.delete(signer)
     db.commit()
 

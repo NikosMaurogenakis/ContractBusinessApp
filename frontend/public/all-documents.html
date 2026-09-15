@@ -307,33 +307,34 @@
 
                 </div>
 
-                <!-- For now Signature is the only available field -->
+                <!-- Field selector -->
                 <div class="px-4 py-3 border-b border-gray-100 bg-white">
                     <div class="flex items-center gap-2">
 
-                        <span class="text-xs font-semibold text-gray-400 mr-1">
+                        <label
+                            for="prepare-field-select"
+                            class="text-xs font-semibold text-gray-400 mr-1">
                             Field:
-                        </span>
+                        </label>
 
-                        <button
-                            type="button"
-                            class="px-3 py-2 bg-black text-white rounded-lg text-xs font-bold flex items-center gap-2 cursor-default">
+                        <select
+                            id="prepare-field-select"
+                            class="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold text-[#1A1A1A] outline-none focus:ring-2 focus:ring-black cursor-pointer min-w-[180px]">
 
-                            <svg class="w-4 h-4"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24">
+                            <option value="signature">
+                                Signature
+                            </option>
 
-                                <path stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    stroke-width="2"
-                                    d="M11 5h2m-1 0v14m-5-4h10">
-                                </path>
+                            <option value="initials">
+                                Initials
+                            </option>
 
-                            </svg>
+                            <optgroup
+                                id="prepare-recipient-fields-options"
+                                label="Recipient details">
+                            </optgroup>
 
-                            Signature
-                        </button>
+                        </select>
 
                     </div>
                 </div>
@@ -380,12 +381,12 @@
                     <div>
                         <p id="sig-position-hint"
                             class="text-xs text-gray-400">
-                            Click on the document to add a signature field. Drag to move it. Click × to remove.
+                            Select a field, then click on the document to place it. Drag to move it. Click × to remove.
                         </p>
 
                         <p id="sig-position-orphan-warning"
                             class="hidden text-xs text-orange-600 font-semibold mt-1">
-                            ⚠️ Some signature fields aren't assigned to any signer and won't be used.
+                            ⚠️ Some document fields aren't assigned to any signer and won't be used.
                         </p>
                     </div>
 

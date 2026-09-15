@@ -68,6 +68,8 @@ class SetSignaturePositionsRequest(BaseModel):
     positions: List[SignatureFieldItem]
 
 class RecipientFieldItem(BaseModel):
+    id: Optional[int] = None
+
     label: str = Field(..., min_length=1, max_length=80)
     field_type: Literal["text", "number", "date", "checkbox"]
     required: bool = True
@@ -87,6 +89,23 @@ class SetRecipientFieldsRequest(BaseModel):
     fields: List[RecipientFieldItem] = Field(
         default_factory=list,
         max_length=20
+    )
+
+class PdfFieldItem(BaseModel):
+    page: int
+    x: float
+    y: float
+
+    field_type: Literal["initials", "recipient"]
+
+    recipient_field_id: Optional[int] = None
+    recipient_field_label: Optional[str] = None
+    signer_id: Optional[str] = None
+
+class SetPdfFieldsRequest(BaseModel):
+    fields: List[PdfFieldItem] = Field(
+        default_factory=list,
+        max_length=100
     )
 
 class SignerInput(BaseModel):

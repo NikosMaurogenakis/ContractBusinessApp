@@ -334,10 +334,13 @@ let sigPositionSavedSnapshot = "";
 let sigPositionCurrentPage = 1;
 let sigPositionTotalPages = 1;
 let sigPositionFields = [];
+let pdfPositionFields = [];
+let pdfPositionSavedSnapshot = "";
 let recipientFields = [];
 let recipientFieldsSavedSnapshot = "";
 let sigPositionOnDoneCallback = null;
 let draggingFieldIndex = null;
+let draggingFieldCollection = null;
 let sigPositionSigners = [];
 let sigPositionActiveSignerId = null;
 
@@ -358,6 +361,7 @@ const confirmRecipientFieldBtn = document.getElementById('confirm-recipient-fiel
 const cancelRecipientFieldBtn = document.getElementById('cancel-recipient-field-btn');
 const saveRecipientFieldsBtn = document.getElementById('save-recipient-fields-btn');
 const preparePageNavigation = document.getElementById('prepare-page-navigation');
+const prepareFieldSelect = document.getElementById('prepare-field-select');
 
 function setPrepareDocumentTab(tab) {
     const documentFieldsActive = tab === 'document';
@@ -471,9 +475,32 @@ function renderRecipientFields() {
         removeBtn.textContent = 'Remove';
 
         removeBtn.addEventListener('click', () => {
-            recipientFields.splice(index, 1);
+
+            const removedField =
+                recipientFields[index];
+
+            recipientFields.splice(
+                index,
+                1
+            );
+
+            if (removedField?.id) {
+
+                pdfPositionFields =
+                    pdfPositionFields.filter(
+                        placement =>
+                            placement.recipient_field_id !==
+                            removedField.id
+                    );
+
+                renderSigPositionMarkers();
+                updateSigPositionSaveState();
+            }
+
 
             renderRecipientFields();
+            renderDocumentFieldOptions();
+
             updateRecipientFieldsSaveState();
         });
 
@@ -550,6 +577,8 @@ confirmRecipientFieldBtn?.addEventListener('click', () => {
     });
 
     renderRecipientFields();
+    renderDocumentFieldOptions();
+
     updateRecipientFieldsSaveState();
     closeRecipientFieldForm();
 });
@@ -588,6 +617,48 @@ function getMarkerSizePx() {
     };
 }
 
+function getDocumentFieldMarkerSizePx(fieldType) {
+
+    if (fieldType === 'signature') {
+        return getMarkerSizePx();
+    }
+
+    const rect =
+        sigPositionImage.getBoundingClientRect();
+
+    const scaleX =
+        rect.width /
+        sigPositionImage.naturalWidth;
+
+    const scaleY =
+        rect.height /
+        sigPositionImage.naturalHeight;
+
+    const ptToPx =
+        PREVIEW_DPI / 72;
+
+
+    // Initials is intentionally smaller.
+    const widthPt =
+        fieldType === 'initials'
+            ? 80
+            : 140;
+
+    const heightPt = 28;
+
+    return {
+        w:
+            widthPt *
+            ptToPx *
+            scaleX,
+
+        h:
+            heightPt *
+            ptToPx *
+            scaleY
+    };
+}
+
 function getFieldsSnapshot(fields) {
     return JSON.stringify(
         fields
@@ -601,12 +672,167 @@ function getFieldsSnapshot(fields) {
     );
 }
 
+function getPdfFieldsSnapshot(fields) {
+    return JSON.stringify(
+        fields
+            .map(field => ({
+                page: field.page,
+
+                x:
+                    Math.round(field.x * 10000) /
+                    10000,
+
+                y:
+                    Math.round(field.y * 10000) /
+                    10000,
+
+                field_type:
+                    field.field_type,
+
+                recipient_field_id:
+                    field.recipient_field_id || null,
+
+                recipient_field_label:
+                    field.recipient_field_label || null,
+
+                signer_id:
+                    field.signer_id || null
+            }))
+            .sort((a, b) =>
+                a.page - b.page ||
+                a.x - b.x ||
+                a.y - b.y ||
+                String(a.field_type).localeCompare(
+                    String(b.field_type)
+                ) ||
+                String(
+                    a.recipient_field_id
+                ).localeCompare(
+                    String(b.recipient_field_id)
+                ) ||
+                String(a.signer_id).localeCompare(
+                    String(b.signer_id)
+                )
+            )
+    );
+}
+
+function renderDocumentFieldOptions() {
+    if (!prepareFieldSelect) return;
+
+    const currentValue =
+        prepareFieldSelect.value || 'signature';
+
+    prepareFieldSelect.innerHTML = '';
+
+    // -------------------------
+    // System fields
+    // -------------------------
+
+    const signatureOption =
+        document.createElement('option');
+
+    signatureOption.value = 'signature';
+    signatureOption.textContent = 'Signature';
+
+    prepareFieldSelect.appendChild(
+        signatureOption
+    );
+
+
+    const initialsOption =
+        document.createElement('option');
+
+    initialsOption.value = 'initials';
+    initialsOption.textContent = 'Initials';
+
+    prepareFieldSelect.appendChild(
+        initialsOption
+    );
+
+
+    // -------------------------
+    // Recipient Details
+    // -------------------------
+
+    const savedRecipientFields =
+        recipientFields.filter(
+            field => field.id
+        );
+
+    if (savedRecipientFields.length > 0) {
+
+        const group =
+            document.createElement('optgroup');
+
+        group.label = 'Recipient details';
+
+        savedRecipientFields.forEach(field => {
+
+            const option =
+                document.createElement('option');
+
+            option.value =
+                `recipient:${field.id}`;
+
+            option.textContent =
+                field.label;
+
+            group.appendChild(option);
+        });
+
+        prepareFieldSelect.appendChild(
+            group
+        );
+    }
+
+
+    // New Recipient Detail exists locally
+    // but hasn't been saved yet.
+    const hasUnsavedRecipientFields =
+        recipientFields.some(
+            field => !field.id
+        );
+
+    if (hasUnsavedRecipientFields) {
+
+        const unsavedOption =
+            document.createElement('option');
+
+        unsavedOption.disabled = true;
+
+        unsavedOption.textContent =
+            'Save new Recipient Details to place them';
+
+        prepareFieldSelect.appendChild(
+            unsavedOption
+        );
+    }
+
+
+    // Keep previous selection if it still exists.
+    const availableValues =
+        Array.from(
+            prepareFieldSelect.options
+        ).map(
+            option => option.value
+        );
+
+    prepareFieldSelect.value =
+        availableValues.includes(currentValue)
+            ? currentValue
+            : 'signature';
+}
+
 async function openSignaturePositionModal(entityType, entityId, onDone, linkedTemplateId = null) {
     sigPositionEntityType = entityType;
     sigPositionEntityId = entityId;
     sigPositionLinkedTemplateId = linkedTemplateId;
     sigPositionCurrentPage = 1;
+
     sigPositionFields = [];
+    pdfPositionFields = [];
+
     sigPositionSigners = [];
     sigPositionActiveSignerId = null;
     sigPositionOnDoneCallback = onDone;
@@ -625,7 +851,26 @@ async function openSignaturePositionModal(entityType, entityId, onDone, linkedTe
         if (posRes.ok) sigPositionFields = await posRes.json();
     } catch (e) {}
 
+    try {
+
+        const fieldsRes = await apiFetch(`${basePath}/document-fields`);
+
+        if (fieldsRes.ok) {
+            pdfPositionFields =
+                await fieldsRes.json();
+        }
+
+    } catch (e) {
+
+        console.error(
+            'Failed to load document fields:',
+            e
+        );
+    }
+
     sigPositionSavedSnapshot = getFieldsSnapshot(sigPositionFields);
+
+    pdfPositionSavedSnapshot = getPdfFieldsSnapshot(pdfPositionFields);
 
     if (entityType === 'document') {
         try {
@@ -662,6 +907,8 @@ async function openSignaturePositionModal(entityType, entityId, onDone, linkedTe
         getRecipientFieldsSnapshot(recipientFields);
 
     renderRecipientFields();
+    renderDocumentFieldOptions();
+
     updateRecipientFieldsSaveState();
     closeRecipientFieldForm();
 }
@@ -714,14 +961,26 @@ function updateSigPositionPager() {
 }
 
 function updateSigPositionSaveState() {
-    const currentSnapshot = getFieldsSnapshot(sigPositionFields);
-    const hasChanges = currentSnapshot !== sigPositionSavedSnapshot;
+    const signatureSnapshot =
+        getFieldsSnapshot(sigPositionFields);
+
+    const pdfSnapshot =
+        getPdfFieldsSnapshot(pdfPositionFields);
+
+    const hasChanges =
+        signatureSnapshot !== sigPositionSavedSnapshot ||
+        pdfSnapshot !== pdfPositionSavedSnapshot;
 
     saveSigPositionBtn.disabled = !hasChanges;
 
-    saveSigPositionBtn.textContent = sigPositionFields.length > 0
-        ? `Save Fields (${sigPositionFields.length})`
-        : 'Save Fields';
+    const totalFields =
+        sigPositionFields.length +
+        pdfPositionFields.length;
+
+    saveSigPositionBtn.textContent =
+        totalFields > 0
+            ? `Save Fields (${totalFields})`
+            : 'Save Fields';
 }
 
 function loadSigPositionPage(pageNum) {
@@ -734,15 +993,36 @@ function loadSigPositionPage(pageNum) {
 }
 
 function updateOrphanWarning() {
-    const warningEl = document.getElementById('sig-position-orphan-warning');
+    const warningEl =
+        document.getElementById(
+            'sig-position-orphan-warning'
+        );
+
     if (!warningEl) return;
 
-    const orphanCount = sigPositionSigners.length > 0
-        ? sigPositionFields.filter(f => !sigPositionSigners.some(s => s.id === f.signer_id)).length
-        : 0;
+    if (sigPositionSigners.length === 0) {
+        warningEl.classList.add('hidden');
+        return;
+    }
+
+    const allFields = [
+        ...sigPositionFields,
+        ...pdfPositionFields
+    ];
+
+    const orphanCount =
+        allFields.filter(
+            field =>
+                !sigPositionSigners.some(
+                    signer =>
+                        signer.id === field.signer_id
+                )
+        ).length;
 
     if (orphanCount > 0) {
-        warningEl.textContent = `⚠️ ${orphanCount} signature spot(s) aren't assigned to any signer and won't be used.`;
+        warningEl.textContent =
+            `⚠️ ${orphanCount} document field(s) aren't assigned to any signer and won't be used.`;
+
         warningEl.classList.remove('hidden');
     } else {
         warningEl.classList.add('hidden');
@@ -750,58 +1030,414 @@ function updateOrphanWarning() {
 }
 
 function renderSigPositionMarkers() {
-    sigPositionImageWrapper.querySelectorAll('.sig-field-marker').forEach(el => el.remove());
 
-    const rect = sigPositionImage.getBoundingClientRect();
-    const wrapperRect = sigPositionImageWrapper.getBoundingClientRect();
-    const offsetLeft = rect.left - wrapperRect.left;
-    const offsetTop = rect.top - wrapperRect.top;
+    sigPositionImageWrapper
+        .querySelectorAll('.sig-field-marker')
+        .forEach(el => el.remove());
 
-    sigPositionFields.forEach((field, index) => {
-        if (field.page !== sigPositionCurrentPage) return;
 
-        const signerIndex = sigPositionSigners.findIndex(s => s.id === field.signer_id);
-        const isOrphan = sigPositionSigners.length > 0 && signerIndex < 0;
-        const color = isOrphan ? '#9ca3af' : (signerIndex >= 0 ? getSignerColor(signerIndex) : '#2563eb');
-        const signerLabel = isOrphan ? '⚠️ Unassigned' : (signerIndex >= 0 ? (sigPositionSigners[signerIndex].name || sigPositionSigners[signerIndex].email.split('@')[0]) : 'Signature');
+    const rect =
+        sigPositionImage.getBoundingClientRect();
 
-        const { w: markerW, h: markerH, sigH: markerSigH } = getMarkerSizePx();
+    const wrapperRect =
+        sigPositionImageWrapper.getBoundingClientRect();
 
-        const marker = document.createElement('div');
-        marker.className = 'sig-field-marker absolute rounded';
-        marker.style.width = `${markerW}px`;
-        marker.style.height = `${markerH}px`;
-        marker.style.left = `${offsetLeft + field.x * rect.width}px`;
-        marker.style.top = `${offsetTop + field.y * rect.height}px`;
-        marker.style.cursor = 'grab';
-        marker.style.border = `2px ${isOrphan ? 'dashed' : 'solid'} ${color}`;
-        marker.style.backgroundColor = `${color}1A`;
-        marker.dataset.index = index;
+    const offsetLeft =
+        rect.left - wrapperRect.left;
 
-        marker.innerHTML = `
-            <div class="flex flex-col w-full h-full pointer-events-none">
-                <div class="flex-grow flex items-center justify-center border-b" style="border-color: ${color}66;">
-                    <span class="text-[9px] font-bold uppercase tracking-wider" style="color: ${color};">${signerLabel}</span>
-                </div>
-                <div class="flex items-center justify-center" style="height: ${markerH - markerSigH}px;">
-                    <span class="text-[7px] font-semibold" style="color: ${color}B3;">Name</span>
-                </div>
-            </div>
-            <button class="sig-field-remove absolute -top-2 -right-2 w-4 h-4 bg-red-600 text-white rounded-full flex items-center justify-center text-[10px] leading-none hover:bg-red-700 pointer-events-auto">×</button>
-        `;
+    const offsetTop =
+        rect.top - wrapperRect.top;
 
-        marker.addEventListener('mousedown', startDragMarker);
-        marker.addEventListener('touchstart', startDragMarker, { passive: false });
 
-        marker.querySelector('.sig-field-remove').addEventListener('click', (e) => {
-            e.stopPropagation();
-            sigPositionFields.splice(index, 1);
-            renderSigPositionMarkers();
-            updateSigPositionSaveState();
-        });
+    function createMarker(
+        field,
+        index,
+        collection,
+        displayLabel
+    ) {
 
-        sigPositionImageWrapper.appendChild(marker);
-    });
+        if (
+            field.page !==
+            sigPositionCurrentPage
+        ) {
+            return;
+        }
+
+
+        const signerIndex =
+            sigPositionSigners.findIndex(
+                signer =>
+                    signer.id ===
+                    field.signer_id
+            );
+
+
+        const isOrphan =
+            sigPositionSigners.length > 0 &&
+            signerIndex < 0;
+
+
+        const color =
+            isOrphan
+                ? '#9ca3af'
+                : signerIndex >= 0
+                    ? getSignerColor(
+                        signerIndex
+                    )
+                    : '#2563eb';
+
+
+        const fieldType =
+            collection === 'signature'
+                ? 'signature'
+                : field.field_type;
+
+
+        const {
+            w: markerW,
+            h: markerH
+        } =
+            getDocumentFieldMarkerSizePx(
+                fieldType
+            );
+
+
+        const marker =
+            document.createElement('div');
+
+
+        marker.className =
+            'sig-field-marker absolute rounded flex flex-col items-center justify-center';
+
+
+        marker.style.width =
+            `${markerW}px`;
+
+        marker.style.height =
+            `${markerH}px`;
+
+        marker.style.left =
+            `${
+                offsetLeft +
+                field.x * rect.width
+            }px`;
+
+        marker.style.top =
+            `${
+                offsetTop +
+                field.y * rect.height
+            }px`;
+
+        marker.style.cursor =
+            'grab';
+
+        marker.style.border =
+            `2px ${
+                isOrphan
+                    ? 'dashed'
+                    : 'solid'
+            } ${color}`;
+
+        marker.style.backgroundColor =
+            `${color}1A`;
+
+
+        marker.dataset.index =
+            index;
+
+        marker.dataset.collection =
+            collection;
+
+
+        // -------------------------
+        // Signature marker
+        // -------------------------
+
+        if (collection === 'signature') {
+
+            const signatureHeight =
+                getMarkerSizePx().sigH;
+
+
+            const signatureArea =
+                document.createElement('div');
+
+            signatureArea.className =
+                'flex-grow w-full flex items-center justify-center border-b pointer-events-none';
+
+            signatureArea.style.borderColor =
+                `${color}66`;
+
+
+            const signatureText =
+                document.createElement('span');
+
+            signatureText.className =
+                'text-[9px] font-bold uppercase tracking-wider';
+
+            signatureText.style.color =
+                color;
+
+
+            if (isOrphan) {
+                signatureText.textContent =
+                    '⚠ Unassigned';
+            } else if (signerIndex >= 0) {
+
+                const signer =
+                    sigPositionSigners[
+                        signerIndex
+                    ];
+
+                signatureText.textContent =
+                    signer.name ||
+                    signer.email.split('@')[0];
+
+            } else {
+                signatureText.textContent =
+                    'Signature';
+            }
+
+
+            signatureArea.appendChild(
+                signatureText
+            );
+
+
+            const nameArea =
+                document.createElement('div');
+
+            nameArea.className =
+                'flex items-center justify-center w-full pointer-events-none';
+
+            nameArea.style.height =
+                `${
+                    markerH -
+                    signatureHeight
+                }px`;
+
+
+            const nameText =
+                document.createElement('span');
+
+            nameText.className =
+                'text-[7px] font-semibold';
+
+            nameText.style.color =
+                `${color}B3`;
+
+            nameText.textContent =
+                'Name';
+
+
+            nameArea.appendChild(
+                nameText
+            );
+
+            marker.appendChild(
+                signatureArea
+            );
+
+            marker.appendChild(
+                nameArea
+            );
+
+        } else {
+
+            // -------------------------
+            // Initials / Recipient
+            // -------------------------
+
+            const label =
+                document.createElement(
+                    'span'
+                );
+
+            label.className =
+                'text-[9px] font-bold px-2 truncate max-w-full pointer-events-none';
+
+            label.style.color =
+                color;
+
+            label.textContent =
+                isOrphan
+                    ? `⚠ ${displayLabel}`
+                    : displayLabel;
+
+            marker.appendChild(label);
+
+
+            // Show signer below the field
+            // only when multiple signers exist.
+            if (
+                sigPositionSigners.length > 1 &&
+                signerIndex >= 0
+            ) {
+
+                const signer =
+                    sigPositionSigners[
+                        signerIndex
+                    ];
+
+                const signerText =
+                    document.createElement(
+                        'span'
+                    );
+
+                signerText.className =
+                    'text-[7px] font-semibold opacity-70 pointer-events-none';
+
+                signerText.style.color =
+                    color;
+
+                signerText.textContent =
+                    signer.name ||
+                    signer.email;
+
+                marker.appendChild(
+                    signerText
+                );
+            }
+        }
+
+
+        // -------------------------
+        // Remove button
+        // -------------------------
+
+        const removeBtn =
+            document.createElement(
+                'button'
+            );
+
+        removeBtn.type =
+            'button';
+
+        removeBtn.className =
+            'sig-field-remove absolute -top-2 -right-2 w-4 h-4 bg-red-600 text-white rounded-full flex items-center justify-center text-[10px] leading-none hover:bg-red-700';
+
+        removeBtn.textContent =
+            '×';
+
+
+        removeBtn.addEventListener(
+            'click',
+            e => {
+
+                e.stopPropagation();
+
+
+                if (
+                    collection ===
+                    'signature'
+                ) {
+                    sigPositionFields.splice(
+                        index,
+                        1
+                    );
+                } else {
+                    pdfPositionFields.splice(
+                        index,
+                        1
+                    );
+                }
+
+
+                renderSigPositionMarkers();
+                updateSigPositionSaveState();
+            }
+        );
+
+
+        marker.appendChild(
+            removeBtn
+        );
+
+
+        marker.addEventListener(
+            'mousedown',
+            startDragMarker
+        );
+
+        marker.addEventListener(
+            'touchstart',
+            startDragMarker,
+            {
+                passive: false
+            }
+        );
+
+
+        sigPositionImageWrapper
+            .appendChild(marker);
+    }
+
+
+    // -------------------------
+    // Signatures
+    // -------------------------
+
+    sigPositionFields.forEach(
+        (field, index) => {
+
+            createMarker(
+                field,
+                index,
+                'signature',
+                'Signature'
+            );
+        }
+    );
+
+
+    // -------------------------
+    // Initials / Recipient fields
+    // -------------------------
+
+    pdfPositionFields.forEach(
+        (field, index) => {
+
+            let label =
+                'Document Field';
+
+
+            if (
+                field.field_type ===
+                'initials'
+            ) {
+
+                label =
+                    'Initials';
+
+            } else if (
+                field.field_type ===
+                'recipient'
+            ) {
+
+                const recipient =
+                    recipientFields.find(
+                        item =>
+                            item.id ===
+                            field.recipient_field_id
+                    );
+
+                label =
+                    field.recipient_field_label ||
+                    recipient?.label ||
+                    'Recipient Field';
+            }
+
+
+            createMarker(
+                field,
+                index,
+                'pdf',
+                label
+            );
+        }
+    );
+
+
     updateOrphanWarning();
 }
 
@@ -811,60 +1447,238 @@ function getEventXY(e) {
 }
 
 function startDragMarker(e) {
+
     e.preventDefault();
     e.stopPropagation();
-    draggingFieldIndex = parseInt(e.currentTarget.dataset.index, 10);
-    e.currentTarget.style.cursor = 'grabbing';
 
-    document.addEventListener('mousemove', onDragMarker);
-    document.addEventListener('mouseup', stopDragMarker);
-    document.addEventListener('touchmove', onDragMarker, { passive: false });
-    document.addEventListener('touchend', stopDragMarker);
+    draggingFieldIndex =
+        parseInt(
+            e.currentTarget.dataset.index,
+            10
+        );
+
+    draggingFieldCollection =
+        e.currentTarget.dataset.collection;
+
+    e.currentTarget.style.cursor =
+        'grabbing';
+
+
+    document.addEventListener(
+        'mousemove',
+        onDragMarker
+    );
+
+    document.addEventListener(
+        'mouseup',
+        stopDragMarker
+    );
+
+    document.addEventListener(
+        'touchmove',
+        onDragMarker,
+        {
+            passive: false
+        }
+    );
+
+    document.addEventListener(
+        'touchend',
+        stopDragMarker
+    );
 }
 
 function onDragMarker(e) {
-    if (draggingFieldIndex === null) return;
+
+    if (
+        draggingFieldIndex === null ||
+        !draggingFieldCollection
+    ) {
+        return;
+    }
+
+
     e.preventDefault();
 
-    const marker = sigPositionImageWrapper.querySelector(`.sig-field-marker[data-index="${draggingFieldIndex}"]`);
+
+    const marker =
+        sigPositionImageWrapper
+            .querySelector(
+                `.sig-field-marker[data-collection="${draggingFieldCollection}"][data-index="${draggingFieldIndex}"]`
+            );
+
+
     if (!marker) return;
 
-    const rect = sigPositionImage.getBoundingClientRect();
-    const wrapperRect = sigPositionImageWrapper.getBoundingClientRect();
-    const { x: clientX, y: clientY } = getEventXY(e);
-    const { w: markerW, h: markerH } = getMarkerSizePx();
 
-    const offsetLeft = rect.left - wrapperRect.left;
-    const offsetTop = rect.top - wrapperRect.top;
+    const rect =
+        sigPositionImage
+            .getBoundingClientRect();
 
-    let leftPx = clientX - wrapperRect.left - markerW / 2;
-    let topPx = clientY - wrapperRect.top - markerH / 2;
+    const wrapperRect =
+        sigPositionImageWrapper
+            .getBoundingClientRect();
 
-    leftPx = Math.max(offsetLeft, Math.min(leftPx, offsetLeft + rect.width - markerW));
-    topPx = Math.max(offsetTop, Math.min(topPx, offsetTop + rect.height - markerH));
 
-    marker.style.left = `${leftPx}px`;
-    marker.style.top = `${topPx}px`;
+    const {
+        x: clientX,
+        y: clientY
+    } =
+        getEventXY(e);
 
-    marker.dataset.pendingX = (leftPx - offsetLeft) / rect.width;
-    marker.dataset.pendingY = (topPx - offsetTop) / rect.height;
+
+    const markerW =
+        marker.offsetWidth;
+
+    const markerH =
+        marker.offsetHeight;
+
+
+    const offsetLeft =
+        rect.left - wrapperRect.left;
+
+    const offsetTop =
+        rect.top - wrapperRect.top;
+
+
+    let leftPx =
+        clientX -
+        wrapperRect.left -
+        markerW / 2;
+
+
+    let topPx =
+        clientY -
+        wrapperRect.top -
+        markerH / 2;
+
+
+    leftPx =
+        Math.max(
+            offsetLeft,
+            Math.min(
+                leftPx,
+                offsetLeft +
+                rect.width -
+                markerW
+            )
+        );
+
+
+    topPx =
+        Math.max(
+            offsetTop,
+            Math.min(
+                topPx,
+                offsetTop +
+                rect.height -
+                markerH
+            )
+        );
+
+
+    marker.style.left =
+        `${leftPx}px`;
+
+    marker.style.top =
+        `${topPx}px`;
+
+
+    marker.dataset.pendingX =
+        (
+            (leftPx - offsetLeft) /
+            rect.width
+        );
+
+    marker.dataset.pendingY =
+        (
+            (topPx - offsetTop) /
+            rect.height
+        );
 }
 
 function stopDragMarker() {
-    if (draggingFieldIndex === null) return;
 
-    const marker = sigPositionImageWrapper.querySelector(`.sig-field-marker[data-index="${draggingFieldIndex}"]`);
-    if (marker && marker.dataset.pendingX !== undefined) {
-        sigPositionFields[draggingFieldIndex].x = parseFloat(marker.dataset.pendingX);
-        sigPositionFields[draggingFieldIndex].y = parseFloat(marker.dataset.pendingY);
-        marker.style.cursor = 'grab';
+    if (
+        draggingFieldIndex === null ||
+        !draggingFieldCollection
+    ) {
+        return;
     }
 
-    draggingFieldIndex = null;
-    document.removeEventListener('mousemove', onDragMarker);
-    document.removeEventListener('mouseup', stopDragMarker);
-    document.removeEventListener('touchmove', onDragMarker);
-    document.removeEventListener('touchend', stopDragMarker);
+
+    const marker =
+        sigPositionImageWrapper
+            .querySelector(
+                `.sig-field-marker[data-collection="${draggingFieldCollection}"][data-index="${draggingFieldIndex}"]`
+            );
+
+
+    if (
+        marker &&
+        marker.dataset.pendingX !==
+            undefined
+    ) {
+
+        const collection =
+            draggingFieldCollection ===
+            'signature'
+                ? sigPositionFields
+                : pdfPositionFields;
+
+
+        const field =
+            collection[
+                draggingFieldIndex
+            ];
+
+
+        if (field) {
+
+            field.x =
+                parseFloat(
+                    marker.dataset.pendingX
+                );
+
+            field.y =
+                parseFloat(
+                    marker.dataset.pendingY
+                );
+        }
+
+
+        marker.style.cursor =
+            'grab';
+    }
+
+
+    draggingFieldIndex =
+        null;
+
+    draggingFieldCollection =
+        null;
+
+
+    document.removeEventListener(
+        'mousemove',
+        onDragMarker
+    );
+
+    document.removeEventListener(
+        'mouseup',
+        stopDragMarker
+    );
+
+    document.removeEventListener(
+        'touchmove',
+        onDragMarker
+    );
+
+    document.removeEventListener(
+        'touchend',
+        stopDragMarker
+    );
+
 
     updateSigPositionSaveState();
 }
@@ -876,77 +1690,549 @@ sigPositionNextBtn.addEventListener('click', () => {
     if (sigPositionCurrentPage < sigPositionTotalPages) loadSigPositionPage(sigPositionCurrentPage + 1);
 });
 
-sigPositionImageWrapper.addEventListener('click', (e) => {
-    if (e.target.closest('.sig-field-marker')) return;
+sigPositionImageWrapper.addEventListener(
+    'click',
+    e => {
 
-    const rect = sigPositionImage.getBoundingClientRect();
-    const clickX = e.clientX - rect.left;
-    const clickY = e.clientY - rect.top;
+        if (
+            e.target.closest(
+                '.sig-field-marker'
+            )
+        ) {
+            return;
+        }
 
-    if (clickX < 0 || clickY < 0 || clickX > rect.width || clickY > rect.height) return;
 
-    const { w: markerW, h: markerH } = getMarkerSizePx();
+        const rect =
+            sigPositionImage
+                .getBoundingClientRect();
 
-    let relX = (clickX - markerW / 2) / rect.width;
-    let relY = (clickY - markerH / 2) / rect.height;
 
-    relX = Math.max(0, Math.min(relX, 1 - markerW / rect.width));
-    relY = Math.max(0, Math.min(relY, 1 - markerH / rect.height));
+        const clickX =
+            e.clientX - rect.left;
 
-    sigPositionFields.push({ page: sigPositionCurrentPage, x: relX, y: relY, signer_id: sigPositionActiveSignerId });
-    renderSigPositionMarkers();
-    updateSigPositionSaveState();
-});
+        const clickY =
+            e.clientY - rect.top;
+
+
+        if (
+            clickX < 0 ||
+            clickY < 0 ||
+            clickX > rect.width ||
+            clickY > rect.height
+        ) {
+            return;
+        }
+
+
+        const selectedValue =
+            prepareFieldSelect?.value ||
+            'signature';
+
+
+        let selectedType =
+            'signature';
+
+        let recipientField =
+            null;
+
+
+        // -------------------------
+        // Initials
+        // -------------------------
+
+        if (
+            selectedValue ===
+            'initials'
+        ) {
+
+            selectedType =
+                'initials';
+        }
+
+
+        // -------------------------
+        // Recipient Detail
+        // -------------------------
+
+        if (
+            selectedValue.startsWith(
+                'recipient:'
+            )
+        ) {
+
+            selectedType =
+                'recipient';
+
+
+            const recipientId =
+                Number(
+                    selectedValue.split(
+                        ':'
+                    )[1]
+                );
+
+
+            recipientField =
+                recipientFields.find(
+                    field =>
+                        field.id ===
+                        recipientId
+                );
+
+
+            if (!recipientField) {
+
+                showToast(
+                    'Recipient field not found. Save Recipient Details first.',
+                    'error'
+                );
+
+                return;
+            }
+
+
+            // If this Recipient Detail is
+            // specifically assigned to another
+            // signer, don't allow placement.
+            if (
+                recipientField.signer_id &&
+                sigPositionActiveSignerId &&
+                recipientField.signer_id !==
+                    sigPositionActiveSignerId
+            ) {
+
+                showToast(
+                    'This Recipient Detail belongs to a different signer.',
+                    'error'
+                );
+
+                return;
+            }
+        }
+
+
+        const {
+            w: markerW,
+            h: markerH
+        } =
+            getDocumentFieldMarkerSizePx(
+                selectedType
+            );
+
+
+        let relX =
+            (
+                clickX -
+                markerW / 2
+            ) /
+            rect.width;
+
+
+        let relY =
+            (
+                clickY -
+                markerH / 2
+            ) /
+            rect.height;
+
+
+        relX =
+            Math.max(
+                0,
+                Math.min(
+                    relX,
+                    1 -
+                    markerW /
+                    rect.width
+                )
+            );
+
+
+        relY =
+            Math.max(
+                0,
+                Math.min(
+                    relY,
+                    1 -
+                    markerH /
+                    rect.height
+                )
+            );
+
+
+        // -------------------------
+        // Signature
+        // -------------------------
+
+        if (
+            selectedType ===
+            'signature'
+        ) {
+
+            sigPositionFields.push({
+                page:
+                    sigPositionCurrentPage,
+
+                x: relX,
+                y: relY,
+
+                signer_id:
+                    sigPositionActiveSignerId
+            });
+
+        } else {
+
+            // -------------------------
+            // Initials / Recipient
+            // -------------------------
+
+            pdfPositionFields.push({
+
+                page:
+                    sigPositionCurrentPage,
+
+                x: relX,
+                y: relY,
+
+                signer_id:
+                    sigPositionActiveSignerId,
+
+                field_type:
+                    selectedType,
+
+                recipient_field_id:
+                    recipientField
+                        ? recipientField.id
+                        : null,
+
+                recipient_field_label:
+                    recipientField
+                        ? recipientField.label
+                        : null
+            });
+        }
+
+
+        renderSigPositionMarkers();
+        updateSigPositionSaveState();
+    }
+);
 
 window.addEventListener('resize', () => {
     if (!sigPositionModal.classList.contains('hidden')) renderSigPositionMarkers();
 });
 
-saveSigPositionBtn.addEventListener('click', async () => {
-    const originalText = saveSigPositionBtn.textContent;
-    saveSigPositionBtn.textContent = 'Saving...';
-    saveSigPositionBtn.disabled = true;
+saveSigPositionBtn.addEventListener(
+    'click',
+    async () => {
 
-    const basePath = sigPositionEntityType === 'template' ? `/documents/templates/${sigPositionEntityId}` : `/documents/${sigPositionEntityId}`;
+        const originalText =
+            saveSigPositionBtn.textContent;
 
-    try {
-        const res = await apiFetch(`${basePath}/signature-positions`, {
-            method: 'PUT',
-            body: { positions: sigPositionFields.map(f => ({ page: f.page, x: f.x, y: f.y, signer_id: f.signer_id || null })) }
-        });
 
-        if (res.status === 401) { await redirectToExpiredLogin(res); return; }
+        saveSigPositionBtn.textContent =
+            'Saving...';
 
-        if (res.ok) {
-            if (sigPositionLinkedTemplateId) {
-                try {
-                    await apiFetch(`/documents/templates/${sigPositionLinkedTemplateId}/signature-positions`, {
+        saveSigPositionBtn.disabled =
+            true;
+
+
+        const basePath =
+            sigPositionEntityType ===
+            'template'
+                ? `/documents/templates/${sigPositionEntityId}`
+                : `/documents/${sigPositionEntityId}`;
+
+
+        const signaturePayload = {
+            positions:
+                sigPositionFields.map(
+                    field => ({
+                        page:
+                            field.page,
+
+                        x:
+                            field.x,
+
+                        y:
+                            field.y,
+
+                        signer_id:
+                            field.signer_id ||
+                            null
+                    })
+                )
+        };
+
+
+        const pdfFieldsPayload = {
+            fields:
+                pdfPositionFields.map(
+                    field => ({
+
+                        page:
+                            field.page,
+
+                        x:
+                            field.x,
+
+                        y:
+                            field.y,
+
+                        field_type:
+                            field.field_type,
+
+                        recipient_field_id:
+                            field.recipient_field_id ||
+                            null,
+
+                        recipient_field_label:
+                            field.recipient_field_label ||
+                            null,
+
+                        signer_id:
+                            field.signer_id ||
+                            null
+                    })
+                )
+        };
+
+
+        try {
+
+            // -------------------------
+            // Save signatures
+            // -------------------------
+
+            const signatureResponse =
+                await apiFetch(
+                    `${basePath}/signature-positions`,
+                    {
                         method: 'PUT',
-                        body: { positions: sigPositionFields.map(f => ({ page: f.page, x: f.x, y: f.y })) }
-                    });
+                        body:
+                            signaturePayload
+                    }
+                );
+
+
+            if (
+                signatureResponse.status ===
+                401
+            ) {
+                await redirectToExpiredLogin(
+                    signatureResponse
+                );
+                return;
+            }
+
+
+            if (
+                !signatureResponse.ok
+            ) {
+                throw new Error(
+                    'Failed to save signature positions'
+                );
+            }
+
+
+            // -------------------------
+            // Save Initials +
+            // Recipient placements
+            // -------------------------
+
+            const fieldsResponse =
+                await apiFetch(
+                    `${basePath}/document-fields`,
+                    {
+                        method: 'PUT',
+                        body:
+                            pdfFieldsPayload
+                    }
+                );
+
+
+            if (
+                fieldsResponse.status ===
+                401
+            ) {
+                await redirectToExpiredLogin(
+                    fieldsResponse
+                );
+                return;
+            }
+
+
+            if (!fieldsResponse.ok) {
+
+                let errorMessage =
+                    'Failed to save document fields';
+
+                try {
+                    const errorData =
+                        await fieldsResponse.json();
+
+                    if (errorData.detail) {
+                        errorMessage =
+                            errorData.detail;
+                    }
+                } catch (_) {}
+
+                throw new Error(
+                    errorMessage
+                );
+            }
+
+
+            // -------------------------
+            // Sync back to linked
+            // template when necessary
+            // -------------------------
+
+            if (
+                sigPositionLinkedTemplateId
+            ) {
+
+                try {
+
+                    await apiFetch(
+                        `/documents/templates/${sigPositionLinkedTemplateId}/signature-positions`,
+                        {
+                            method:
+                                'PUT',
+
+                            body: {
+                                positions:
+                                    sigPositionFields.map(
+                                        field => ({
+                                            page:
+                                                field.page,
+
+                                            x:
+                                                field.x,
+
+                                            y:
+                                                field.y
+                                        })
+                                    )
+                            }
+                        }
+                    );
+
+
+                    await apiFetch(
+                        `/documents/templates/${sigPositionLinkedTemplateId}/document-fields`,
+                        {
+                            method:
+                                'PUT',
+
+                            body: {
+                                fields:
+                                    pdfPositionFields.map(
+                                        field => ({
+
+                                            page:
+                                                field.page,
+
+                                            x:
+                                                field.x,
+
+                                            y:
+                                                field.y,
+
+                                            field_type:
+                                                field.field_type,
+
+                                            // Document IDs cannot
+                                            // be used for Template
+                                            // Recipient Fields.
+                                            recipient_field_id:
+                                                null,
+
+                                            recipient_field_label:
+                                                field.recipient_field_label ||
+                                                null,
+
+                                            signer_id:
+                                                null
+                                        })
+                                    )
+                            }
+                        }
+                    );
+
                 } catch (e) {
-                    console.error("Failed to sync position to template:", e);
+
+                    console.error(
+                        'Failed to sync document fields to template:',
+                        e
+                    );
                 }
             }
 
-            if (sigPositionFields.length > 0) {
-                showToast(`${sigPositionFields.length} document field(s) saved!`, "success");
+
+            // -------------------------
+            // Success
+            // -------------------------
+
+            const totalFields =
+                sigPositionFields.length +
+                pdfPositionFields.length;
+
+
+            if (totalFields > 0) {
+
+                showToast(
+                    `${totalFields} document field(s) saved!`,
+                    'success'
+                );
+
             } else {
-                showToast("All document fields removed.", "success");
+
+                showToast(
+                    'All document fields removed.',
+                    'success'
+                );
             }
-            sigPositionSavedSnapshot = getFieldsSnapshot(sigPositionFields);
+
+
+            sigPositionSavedSnapshot =
+                getFieldsSnapshot(
+                    sigPositionFields
+                );
+
+
+            pdfPositionSavedSnapshot =
+                getPdfFieldsSnapshot(
+                    pdfPositionFields
+                );
+
+
             closeSignaturePositionModal();
-        } else {
-            showToast("Failed to save document fields.", "error");
-            saveSigPositionBtn.textContent = originalText;
-            saveSigPositionBtn.disabled = false;
+
+
+        } catch (e) {
+
+            console.error(
+                'Failed to save document fields:',
+                e
+            );
+
+
+            showToast(
+                e.message ||
+                'Failed to save document fields.',
+                'error'
+            );
+
+
+            saveSigPositionBtn.textContent =
+                originalText;
+
+            updateSigPositionSaveState();
         }
-    } catch (e) {
-        showToast("Network error.", "error");
-        saveSigPositionBtn.textContent = originalText;
-        saveSigPositionBtn.disabled = false;
     }
-});
+);
 
 saveRecipientFieldsBtn?.addEventListener(
     'click',
@@ -967,6 +2253,8 @@ saveRecipientFieldsBtn?.addEventListener(
 
         const payload = {
             fields: recipientFields.map(field => ({
+                id: field.id || null,
+
                 label: field.label,
                 field_type: field.field_type,
                 required: field.required,
@@ -994,6 +2282,20 @@ saveRecipientFieldsBtn?.addEventListener(
                 throw new Error();
             }
 
+            const savedRecipientData =
+                await response.json();
+
+            if (
+                Array.isArray(
+                    savedRecipientData.fields
+                )
+            ) {
+                recipientFields =
+                    savedRecipientData.fields;
+
+                renderRecipientFields();
+                renderDocumentFieldOptions();
+            }
 
             // If the document came from a template,
             // keep the template fields in sync too.
