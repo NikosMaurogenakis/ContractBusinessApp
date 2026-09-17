@@ -2506,6 +2506,19 @@ const listContainer = document.getElementById("all-agreements-list");
 const paginationControls = document.getElementById("pagination-controls");
 const prevBtn = document.getElementById("prev-page");
 const nextBtn = document.getElementById("next-page");
+
+// List: rounded only at the top
+listContainer.style.borderTopLeftRadius = "1rem";
+listContainer.style.borderTopRightRadius = "1rem";
+listContainer.style.borderBottomLeftRadius = "0";
+listContainer.style.borderBottomRightRadius = "0";
+
+// Pagination: rounded only at the bottom
+paginationControls.style.borderTopLeftRadius = "0";
+paginationControls.style.borderTopRightRadius = "0";
+paginationControls.style.borderBottomLeftRadius = "1rem";
+paginationControls.style.borderBottomRightRadius = "1rem";
+
 const pageInfo = document.getElementById("page-info");
 const searchInput = document.getElementById("search-input");
 
@@ -2660,7 +2673,7 @@ async function loadAllTemplates() {
 
         listContainer.classList.remove("items-center", "justify-center");
 
-        listContainer.innerHTML = paginatedTemplates.map(tpl => {
+        listContainer.innerHTML = paginatedTemplates.map((tpl, index) => {
             const safeTitle = tpl.title.replace(/'/g, "\\'");
             const previewUrl = `${API_URL}/documents/templates/${tpl.id}/view`;
 
@@ -2681,8 +2694,11 @@ async function loadAllTemplates() {
                 </div>
             ` : '';
 
+            const topRoundedClass =
+                index === 0 ? 'rounded-t-2xl' : '';
+
             return `
-                <div id="template-row-${tpl.id}" class="border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
+                <div id="template-row-${tpl.id}" class="${topRoundedClass} border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
                     ${checkboxHtml}
                     <div class="flex-grow min-w-0">
                         <div class="flex items-center gap-2 mb-1">
@@ -2795,7 +2811,14 @@ async function loadTrash() {
         }
 
         listContainer.classList.remove("items-center", "justify-center");
-        listContainer.innerHTML = paginatedDocs.map(doc => generateTrashRow(doc)).join('');
+        listContainer.innerHTML = paginatedDocs
+            .map((doc, index) =>
+                generateTrashRow(
+                    doc,
+                    index === 0
+                )
+            )
+            .join('');
 
         paginationControls.classList.remove("hidden");
         pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
@@ -2830,7 +2853,7 @@ function formatTimeRemaining(deletedAtIso) {
     return { label, urgent: hoursLeft <= 24, exactDate: expiryDate };
 }
 
-function generateTrashRow(doc) {
+function generateTrashRow(doc, isFirst = false) {
     const statusColor = doc.status === 'signed' ? 'bg-green-500' : 'bg-orange-400';
     const statusTextColor = doc.status === 'signed' ? 'text-green-600' : 'text-orange-500';
 
@@ -2852,8 +2875,9 @@ function generateTrashRow(doc) {
         </div>
     ` : '';
 
+    const topRoundedClass = isFirst ? 'rounded-t-2xl' : '';
     return `
-        <div id="trash-row-${doc.secure_token}" class="border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
+        <div id="trash-row-${doc.secure_token}" class="${topRoundedClass} border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
             ${checkboxHtml}
             <div class="flex-grow min-w-0">
                 <div class="flex items-center gap-2 mb-1">
@@ -3014,7 +3038,7 @@ function showInteractiveToast(htmlContent) {
     }, 5000);
 }
 
-function generateAgreementRow(docData) {
+function generateAgreementRow(docData, isFirst = false) {
     const isSigned = docData.status === 'signed';
 
     const localToken = localStorage.getItem('fastsign_logged_in');
@@ -3081,8 +3105,9 @@ function generateAgreementRow(docData) {
         </div>
     ` : '';
 
+    const topRoundedClass = isFirst ? 'rounded-t-2xl' : '';
     return `
-        <div id="doc-row-${docData.secure_token}" class="border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
+        <div id="doc-row-${docData.secure_token}" class="${topRoundedClass} border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
             ${checkboxHtml}
             <div class="flex-grow min-w-0">
                 <div class="flex items-center gap-2 mb-1">
@@ -3178,9 +3203,14 @@ async function loadAllAgreements() {
         listContainer.classList.remove("items-center", "justify-center");
 
         let finalHtml = "";
-        documents.forEach(doc => {
-            finalHtml += generateAgreementRow(doc);
+
+        documents.forEach((doc, index) => {
+            finalHtml += generateAgreementRow(
+                doc,
+                index === 0
+            );
         });
+
         listContainer.innerHTML = finalHtml;
 
         paginationControls.classList.remove("hidden");

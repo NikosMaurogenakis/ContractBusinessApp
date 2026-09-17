@@ -2603,7 +2603,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 });
 
-function generateAgreementHTML(docData) {
+function generateAgreementHTML(docData, isFirst = false, isLast = false) {
     const isSigned = docData.status === 'signed';
 
     const previewUrl = isSigned
@@ -2662,8 +2662,9 @@ function generateAgreementHTML(docData) {
         </div>
     `;
 
+    const roundedClass = [isFirst ? 'rounded-t-2xl' : '',isLast ? 'rounded-b-2xl' : ''].join(' ');
     return `
-        <div id="doc-row-${docData.secure_token}" class="border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
+        <div id="doc-row-${docData.secure_token}" class="${roundedClass} border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
             <div class="flex-grow min-w-0">
                 <div class="flex items-center gap-2 mb-1">
                     <span class="w-2 h-2 rounded-full ${statusColor}"></span>
@@ -2731,8 +2732,12 @@ async function loadRecentAgreements() {
         listContainer.classList.remove("flex", "flex-col", "items-center", "justify-center");
 
         let finalHtml = "";
-        documents.forEach(doc => {
-            finalHtml += generateAgreementHTML(doc);
+        documents.forEach((doc, index) => {
+            finalHtml += generateAgreementHTML(
+                doc,
+                index === 0,
+                index === documents.length - 1
+            );
         });
         listContainer.innerHTML = finalHtml;
 
@@ -3024,7 +3029,7 @@ async function loadTemplates() {
 
         const sliced = templates.slice(0, 4);
 
-        container.innerHTML = sliced.map(tpl => {
+        container.innerHTML = sliced.map((tpl, index) => {
             const safeTitle = tpl.title.replace(/'/g, "\\'");
             const previewUrl = `${API_URL}/documents/templates/${tpl.id}/view`;
 
@@ -3038,8 +3043,9 @@ async function loadTemplates() {
                 }
             }
 
+            const roundedClass = [index === 0 ? 'rounded-t-2xl' : '', index === sliced.length - 1 ? 'rounded-b-2xl' : ''].join(' ');
             return `
-                <div id="template-row-${tpl.id}" class="border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
+                <div id="template-row-${tpl.id}" class="${roundedClass} border-b border-gray-100 last:border-0 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 transition-all duration-300">
                     <div class="flex-grow min-w-0">
                         <div class="flex items-center gap-2 mb-1">
                             <span class="text-xs font-bold text-blue-600 tracking-wider uppercase">TEMPLATE</span>

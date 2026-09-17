@@ -108,15 +108,11 @@ async def use_template(request: Request, template_id: str, data: schemas.UseTemp
             order_index=field.order_index
         )
 
-    db.add(document_field)
+        db.add(document_field)
+        db.flush()
 
-    # We need the new DocumentRecipientField ID
-    # before copying PDF placements.
-    db.flush()
+        template_to_document_recipient_ids[field.id] = document_field.id
 
-    template_to_document_recipient_ids[field.id] = (
-        document_field.id
-    )
 
     for field in template.pdf_fields:
 
@@ -130,8 +126,6 @@ async def use_template(request: Request, template_id: str, data: schemas.UseTemp
                 )
             )
 
-            # Broken template relationship should not
-            # create a broken document placement.
             if document_recipient_field_id is None:
                 continue
 

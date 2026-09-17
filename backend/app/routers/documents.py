@@ -16,7 +16,7 @@ from urllib.parse import quote
 from typing import Optional
 import pymupdf as fitz
 from PIL import Image
-import asyncio, json, os, uuid, shutil
+import asyncio, json, os, uuid, shutil, re
 from jose import jwt, JWTError
 from dotenv import load_dotenv
 
@@ -490,23 +490,108 @@ def save_recipient_field_values(
             )
         )
 
+def get_dynamic_audit_signature_size(signature_paths):
+    all_x = []
+    all_y = []
+
+    for path in signature_paths or []:
+        if not isinstance(path, list) or len(path) < 2:
+            continue
+
+        for point in path:
+            if not isinstance(point, dict):
+                continue
+
+            try:
+                x = float(point.get("x"))
+                y = float(point.get("y"))
+            except (TypeError, ValueError):
+                continue
+
+            if 0 <= x <= 1 and 0 <= y <= 1:
+                all_x.append(x)
+                all_y.append(y)
+
+    # Safe fallback
+    if not all_x or not all_y:
+        return 120, 40
+
+    width_coverage = max(all_x) - min(all_x)
+    height_coverage = max(all_y) - min(all_y)
+
+    coverage = max(
+        width_coverage,
+        height_coverage
+    )
+
+    # Very small signature
+    if coverage <= 0.20:
+        return 90, 30
+
+    # Small -> normal
+    if coverage <= 0.50:
+        progress = (
+            (coverage - 0.20) /
+            (0.50 - 0.20)
+        )
+
+        width = 90 + (45 * progress)
+        height = 30 + (15 * progress)
+
+        return round(width), round(height)
+
+    # Normal -> large
+    if coverage <= 0.80:
+        progress = (
+            (coverage - 0.50) /
+            (0.80 - 0.50)
+        )
+
+        width = 135 + (15 * progress)
+        height = 45 + (5 * progress)
+
+        return round(width), round(height)
+
+    # Very large signature
+    return 150, 50
+
 def get_signer_initials(full_name: str) -> str:
-    parts = [
-        part
-        for part in str(full_name or "").strip().split()
-        if part
-    ]
+    if not full_name:
+        return "U"
 
-    if not parts:
-        return ""
+    clean_name = re.sub(
+        r"[^a-zA-Zα-ωΑ-ΩάέήίόύώΆΈΉΊΌΎΏ\s]",
+        "",
+        str(full_name)
+    ).strip()
 
-    if len(parts) == 1:
-        return parts[0][0].upper()
+    if not clean_name:
+        return "U"
 
-    return (
-        parts[0][0] +
-        parts[-1][0]
-    ).upper()
+    parts = re.split(r"\s+", clean_name)
+
+    # Same behavior as the profile avatar
+    if len(parts) >= 2:
+        return (
+            parts[0][0] +
+            parts[1][0]
+        ).upper()
+
+    capital_letters = re.findall(
+        r"[A-ZΆΈΉΊΌΎΏΑ-Ω]",
+        clean_name
+    )
+
+    if len(capital_letters) >= 2:
+        return (
+            capital_letters[0] +
+            capital_letters[1]
+        ).upper()
+
+    if len(clean_name) >= 2:
+        return clean_name[:2].upper()
+
+    return clean_name.upper() or "U"
 
 def stamp_document_pdf_fields(
     pdf_doc,
@@ -548,6 +633,13 @@ def stamp_document_pdf_fields(
 
     unicode_font_path = get_unicode_font_path()
 
+    INITIALS_BOX_WIDTH = 80
+    RECIPIENT_BOX_WIDTH = 140
+    FIELD_BOX_HEIGHT = 28
+
+    INITIALS_FONT_SIZE = 9
+    RECIPIENT_FONT_SIZE = 9
+
     for field in pdf_fields:
 
         if not (1 <= field.page <= len(pdf_doc)):
@@ -573,29 +665,29 @@ def stamp_document_pdf_fields(
 
             text_rect = fitz.Rect(
                 x,
-                y,
-                x + 80,
-                y + 28
+                y + 6,
+                x + INITIALS_BOX_WIDTH,
+                y + FIELD_BOX_HEIGHT
             ) & page.rect
 
             if unicode_font_path:
                 page.insert_textbox(
                     text_rect,
                     initials,
-                    fontsize=11,
+                    fontsize=INITIALS_FONT_SIZE,
                     fontfile=unicode_font_path,
                     fontname="F0-document-fields",
                     color=(0, 0, 0),
-                    align=fitz.TEXT_ALIGN_LEFT
+                    align=fitz.TEXT_ALIGN_CENTER
                 )
             else:
                 page.insert_textbox(
                     text_rect,
                     initials,
-                    fontsize=11,
+                    fontsize=INITIALS_FONT_SIZE,
                     fontname="helv",
                     color=(0, 0, 0),
-                    align=fitz.TEXT_ALIGN_LEFT
+                    align=fitz.TEXT_ALIGN_CENTER
                 )
 
             continue
@@ -633,11 +725,21 @@ def stamp_document_pdf_fields(
 
             checkbox_size = 14
 
+            checkbox_x = (
+                x +
+                (RECIPIENT_BOX_WIDTH - checkbox_size) / 2
+            )
+
+            checkbox_y = (
+                y +
+                (FIELD_BOX_HEIGHT - checkbox_size) / 2
+            )
+
             checkbox_rect = fitz.Rect(
-                x,
-                y,
-                x + checkbox_size,
-                y + checkbox_size
+                checkbox_x,
+                checkbox_y,
+                checkbox_x + checkbox_size,
+                checkbox_y + checkbox_size
             ) & page.rect
 
             page.draw_rect(
@@ -649,12 +751,12 @@ def stamp_document_pdf_fields(
             if value == "true":
                 page.draw_line(
                     fitz.Point(
-                        x + 3,
-                        y + 7
+                        checkbox_x + 3,
+                        checkbox_y + 7
                     ),
                     fitz.Point(
-                        x + 6,
-                        y + 11
+                        checkbox_x + 6,
+                        checkbox_y + 11
                     ),
                     color=(0, 0, 0),
                     width=1.5
@@ -662,12 +764,12 @@ def stamp_document_pdf_fields(
 
                 page.draw_line(
                     fitz.Point(
-                        x + 6,
-                        y + 11
+                        checkbox_x + 6,
+                        checkbox_y + 11
                     ),
                     fitz.Point(
-                        x + 12,
-                        y + 3
+                        checkbox_x + 12,
+                        checkbox_y + 3
                     ),
                     color=(0, 0, 0),
                     width=1.5
@@ -686,29 +788,29 @@ def stamp_document_pdf_fields(
 
         text_rect = fitz.Rect(
             x,
-            y,
-            x + 220,
-            y + 30
+            y + 6,
+            x + RECIPIENT_BOX_WIDTH,
+            y + FIELD_BOX_HEIGHT
         ) & page.rect
 
         if unicode_font_path:
             page.insert_textbox(
                 text_rect,
                 text,
-                fontsize=10,
+                fontsize=RECIPIENT_FONT_SIZE,
                 fontfile=unicode_font_path,
                 fontname="F0-document-fields",
                 color=(0, 0, 0),
-                align=fitz.TEXT_ALIGN_LEFT
+                align=fitz.TEXT_ALIGN_CENTER
             )
         else:
             page.insert_textbox(
                 text_rect,
                 text,
-                fontsize=10,
+                fontsize=RECIPIENT_FONT_SIZE,
                 fontname="helv",
                 color=(0, 0, 0),
-                align=fitz.TEXT_ALIGN_LEFT
+                align=fitz.TEXT_ALIGN_CENTER
             )
 
 async def sign_multi_signer_document(document: Document, signer_id: Optional[str], data: schemas.SignDocumentRequest, request: Request, db: Session):
@@ -1053,8 +1155,14 @@ async def sign_document(
     
     page.insert_text(fitz.Point(50, y + 40), "Digital Signature:", fontsize=11, fontname="hebo")
 
-    audit_sig_box_x, audit_sig_box_y = 50, y + 55
-    audit_sig_box_width, audit_sig_box_height = 180, 60
+    audit_sig_box_x = 50
+    audit_sig_box_y = y + 55
+
+    audit_sig_box_width, audit_sig_box_height = (
+        get_dynamic_audit_signature_size(
+            data.signature_data
+        )
+    )
 
     audit_img_w, audit_img_h = Image.open(sig_img_path).size
     audit_img_aspect = audit_img_w / audit_img_h
@@ -1067,9 +1175,19 @@ async def sign_document(
         audit_fit_h = audit_sig_box_height
         audit_fit_w = audit_sig_box_height * audit_img_aspect
 
+    audit_offset_x = (
+        audit_sig_box_width - audit_fit_w
+    ) / 2
+
+    audit_offset_y = (
+        audit_sig_box_height - audit_fit_h
+    ) / 2
+
     sig_rect = fitz.Rect(
-        audit_sig_box_x, audit_sig_box_y,
-        audit_sig_box_x + audit_fit_w, audit_sig_box_y + audit_fit_h
+        audit_sig_box_x + audit_offset_x,
+        audit_sig_box_y + audit_offset_y,
+        audit_sig_box_x + audit_offset_x + audit_fit_w,
+        audit_sig_box_y + audit_offset_y + audit_fit_h
     )
     page.insert_image(sig_rect, filename=sig_img_path)
     
