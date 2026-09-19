@@ -388,24 +388,59 @@
                             Field:
                         </label>
 
-                        <select
-                            id="prepare-field-select"
-                            class="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold text-[#1A1A1A] outline-none focus:ring-2 focus:ring-black cursor-pointer min-w-[180px]">
+                        <div class="relative min-w-[190px]">
 
-                            <option value="signature">
-                                Signature
-                            </option>
+                            <!-- Keep the real select as application state -->
+                            <select
+                                id="prepare-field-select"
+                                class="hidden">
 
-                            <option value="initials">
-                                Initials
-                            </option>
+                                <option value="signature">Signature</option>
+                                <option value="initials">Initials</option>
 
-                            <optgroup
-                                id="prepare-recipient-fields-options"
-                                label="Recipient details">
-                            </optgroup>
+                                <optgroup
+                                    id="prepare-recipient-fields-options"
+                                    label="Recipient details">
+                                </optgroup>
 
-                        </select>
+                            </select>
+
+
+                            <!-- Custom visible dropdown -->
+                            <button
+                                id="prepare-field-dropdown-btn"
+                                type="button"
+                                aria-expanded="false"
+                                class="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold text-[#1A1A1A] outline-none focus:ring-2 focus:ring-black flex items-center justify-between gap-3">
+
+                                <span id="prepare-field-dropdown-label">
+                                    Signature
+                                </span>
+
+                                <svg
+                                    class="w-4 h-4 text-gray-400 flex-shrink-0"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24">
+
+                                    <path
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        stroke-width="2"
+                                        d="M19 9l-7 7-7-7">
+                                    </path>
+
+                                </svg>
+
+                            </button>
+
+
+                            <div
+                                id="prepare-field-dropdown-menu"
+                                class="hidden absolute left-0 top-full mt-2 w-full min-w-[210px] bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden z-50">
+                            </div>
+
+                        </div>
 
                     </div>
                 </div>
@@ -592,7 +627,7 @@
                                 class="hidden mt-4 border border-gray-200 rounded-xl p-4 bg-gray-50">
 
                                 <div class="mb-4">
-                                    <label class="block text-xs font-bold text-gray-600 mb-1.5">
+                                    <label id="recipient-field-label-title" class="block text-xs font-bold text-gray-600 mb-1.5">
                                         Field label
                                     </label>
 
@@ -629,11 +664,17 @@
                                         checked
                                         class="w-4 h-4 rounded border-gray-300 text-black focus:ring-black">
 
-                                    <span class="text-sm font-semibold text-gray-700">
+                                    <span id="recipient-field-required-text" class="text-sm font-semibold text-gray-700">
                                         Required
                                     </span>
 
                                 </label>
+
+                                <p id="recipient-field-checkbox-help" class="hidden text-xs text-gray-500 bg-white border border-gray-200 rounded-lg px-3 py-2.5 mb-4 leading-relaxed">
+                                    Use a clear confirmation statement, for example:
+                                    "I confirm that the information above is correct."
+                                    The checkbox and statement will appear together in the final PDF.
+                                </p>
 
                                 <p id="recipient-field-error"
                                     class="hidden text-xs text-red-600 font-semibold mb-3">
@@ -658,20 +699,6 @@
                                 </div>
 
                             </div>
-
-                        </div>
-
-                        <div class="mt-6 flex justify-end">
-
-                            <button
-                                id="save-recipient-fields-btn"
-                                type="button"
-                                disabled
-                                class="px-5 py-2.5 bg-black text-white rounded-xl text-sm font-bold hover:bg-gray-800 transition disabled:opacity-40 disabled:cursor-not-allowed">
-
-                                Save Recipient Details
-
-                            </button>
 
                         </div>
 

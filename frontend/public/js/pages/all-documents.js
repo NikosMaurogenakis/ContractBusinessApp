@@ -481,7 +481,7 @@ let pdfPositionSavedSnapshot = "";
 
 let recipientFields = [];
 let recipientFieldsSavedSnapshot = "";
-
+let editingRecipientFieldIndex = null;
 let sigPositionOnDoneCallback = null;
 
 let draggingFieldIndex = null;
@@ -501,12 +501,279 @@ const recipientFieldForm = document.getElementById('recipient-field-form');
 const recipientFieldLabelInput = document.getElementById('recipient-field-label');
 const recipientFieldTypeInput = document.getElementById('recipient-field-type');
 const recipientFieldRequiredInput = document.getElementById('recipient-field-required');
+const recipientFieldLabelTitle = document.getElementById('recipient-field-label-title');
+const recipientFieldRequiredText = document.getElementById('recipient-field-required-text');
+const recipientFieldCheckboxHelp = document.getElementById('recipient-field-checkbox-help');
+const sigPositionHint = document.getElementById('sig-position-hint');
 const recipientFieldError = document.getElementById('recipient-field-error');
 const confirmRecipientFieldBtn = document.getElementById('confirm-recipient-field-btn');
 const cancelRecipientFieldBtn = document.getElementById('cancel-recipient-field-btn');
-const saveRecipientFieldsBtn = document.getElementById('save-recipient-fields-btn');
 const preparePageNavigation = document.getElementById('prepare-page-navigation');
 const prepareFieldSelect = document.getElementById('prepare-field-select');
+const prepareFieldDropdownBtn = document.getElementById('prepare-field-dropdown-btn');
+const prepareFieldDropdownLabel = document.getElementById('prepare-field-dropdown-label');
+const prepareFieldDropdownMenu = document.getElementById('prepare-field-dropdown-menu');
+
+function renderPrepareFieldDropdown() {
+
+    if (
+        !prepareFieldSelect ||
+        !prepareFieldDropdownMenu
+    ) {
+        return;
+    }
+
+    const selectedOption =
+    prepareFieldSelect.options[
+        prepareFieldSelect.selectedIndex
+    ];
+
+    if (prepareFieldDropdownLabel) {
+        prepareFieldDropdownLabel.textContent =
+            selectedOption
+                ? selectedOption.textContent
+                : 'Select field';
+    }
+
+    prepareFieldDropdownMenu.innerHTML = '';
+
+    Array.from(
+        prepareFieldSelect.children
+    ).forEach(child => {
+
+        // -----------------------------------
+        // NORMAL OPTION
+        // -----------------------------------
+
+        if (child.tagName === 'OPTION') {
+
+            const button =
+                document.createElement('button');
+
+            button.type = 'button';
+
+            button.className =
+                'w-full text-left px-4 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors';
+
+            button.textContent =
+                child.textContent;
+
+            button.disabled =
+                child.disabled;
+
+            if (child.disabled) {
+                button.classList.add(
+                    'opacity-40',
+                    'cursor-not-allowed'
+                );
+            }
+
+            button.addEventListener(
+                'click',
+                () => {
+
+                    if (child.disabled) {
+                        return;
+                    }
+
+                    prepareFieldSelect.value =
+                        child.value;
+
+                    prepareFieldDropdownLabel.textContent =
+                        child.textContent;
+
+                    prepareFieldDropdownMenu.classList.add(
+                        'hidden'
+                    );
+
+                    prepareFieldDropdownBtn.setAttribute(
+                        'aria-expanded',
+                        'false'
+                    );
+
+                    prepareFieldSelect.dispatchEvent(
+                        new Event(
+                            'change',
+                            { bubbles: true }
+                        )
+                    );
+                }
+            );
+
+            prepareFieldDropdownMenu.appendChild(
+                button
+            );
+
+            return;
+        }
+
+
+        // -----------------------------------
+        // OPTGROUP
+        // -----------------------------------
+
+        if (child.tagName === 'OPTGROUP') {
+
+            const separator =
+                document.createElement('div');
+
+            separator.className =
+                'border-t border-gray-100';
+
+            prepareFieldDropdownMenu.appendChild(
+                separator
+            );
+
+
+            const label =
+                document.createElement('div');
+
+            label.className =
+                'px-4 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400';
+
+            label.textContent =
+                child.label;
+
+            prepareFieldDropdownMenu.appendChild(
+                label
+            );
+
+            Array.from(
+                child.children
+            ).forEach(option => {
+
+                const button =
+                    document.createElement('button');
+
+                button.title = option.textContent;
+                button.type = 'button';
+
+                button.className =
+                    'w-full px-4 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors flex items-center justify-between gap-4 text-left';
+
+                const optionLabel =
+                    document.createElement('span');
+
+                optionLabel.className =
+                    'truncate';
+
+                optionLabel.textContent =
+                    option.textContent;
+
+                button.appendChild(
+                    optionLabel
+                );
+
+
+                const fieldType =
+                    option.dataset.fieldType;
+
+                if (fieldType) {
+
+                    const typeBadge =
+                        document.createElement('span');
+
+                    typeBadge.className =
+                        'text-[10px] font-semibold text-gray-400 flex-shrink-0';
+
+                    typeBadge.textContent =
+                        fieldType.charAt(0).toUpperCase() +
+                        fieldType.slice(1);
+
+                    button.appendChild(
+                        typeBadge
+                    );
+                }
+
+                button.disabled =
+                    option.disabled;
+
+                if (option.disabled) {
+                    button.classList.add(
+                        'opacity-40',
+                        'cursor-not-allowed'
+                    );
+                }
+
+                button.addEventListener(
+                    'click',
+                    () => {
+
+                        if (option.disabled) {
+                            return;
+                        }
+
+                        prepareFieldSelect.value =
+                            option.value;
+
+                        prepareFieldDropdownLabel.textContent =
+                            option.textContent;
+
+                        prepareFieldDropdownMenu.classList.add(
+                            'hidden'
+                        );
+
+                        prepareFieldDropdownBtn.setAttribute(
+                            'aria-expanded',
+                            'false'
+                        );
+
+                        prepareFieldSelect.dispatchEvent(
+                            new Event(
+                                'change',
+                                { bubbles: true }
+                            )
+                        );
+                    }
+                );
+
+                prepareFieldDropdownMenu.appendChild(
+                    button
+                );
+            });
+        }
+    });
+}
+
+prepareFieldDropdownBtn?.addEventListener(
+    'click',
+    () => {
+
+        const isHidden =
+            prepareFieldDropdownMenu.classList.contains(
+                'hidden'
+            );
+
+        prepareFieldDropdownMenu.classList.toggle(
+            'hidden'
+        );
+
+        prepareFieldDropdownBtn.setAttribute(
+            'aria-expanded',
+            String(isHidden)
+        );
+    }
+);
+
+document.addEventListener(
+    'click',
+    (event) => {
+
+        if (
+            !prepareFieldDropdownBtn?.contains(event.target) &&
+            !prepareFieldDropdownMenu?.contains(event.target)
+        ) {
+            prepareFieldDropdownMenu?.classList.add(
+                'hidden'
+            );
+
+            prepareFieldDropdownBtn?.setAttribute(
+                'aria-expanded',
+                'false'
+            );
+        }
+    }
+);
 
 function setPrepareDocumentTab(tab) {
     const documentFieldsActive = tab === 'document';
@@ -539,6 +806,20 @@ function setPrepareDocumentTab(tab) {
         prepareDocumentFieldsTab.className =
             'px-4 py-2 rounded-lg text-sm font-bold text-gray-500 hover:text-black transition';
     }
+    
+    if (documentFieldsActive) {
+
+        requestAnimationFrame(() => {
+
+            if (
+                sigPositionImage &&
+                sigPositionImage.complete &&
+                sigPositionImage.naturalWidth > 0
+            ) {
+                renderSigPositionMarkers();
+            }
+        });
+    }
 }
 
 function getRecipientFieldsSnapshot(fields) {
@@ -552,17 +833,223 @@ function getRecipientFieldsSnapshot(fields) {
     );
 }
 
+async function saveRecipientFieldsNow(
+    {
+        editedFieldId = null,
+        previousLabel = null
+    } = {}
+) {
 
-function updateRecipientFieldsSaveState() {
-    if (!saveRecipientFieldsBtn) return;
+    const basePath =
+        sigPositionEntityType === 'template'
+            ? `/documents/templates/${sigPositionEntityId}`
+            : `/documents/${sigPositionEntityId}`;
 
-    const currentSnapshot =
-        getRecipientFieldsSnapshot(recipientFields);
 
-    saveRecipientFieldsBtn.disabled =
-        currentSnapshot === recipientFieldsSavedSnapshot;
+    const payload = {
+        fields: recipientFields.map(
+            field => ({
+                id: field.id || null,
+                label: field.label,
+                field_type: field.field_type,
+                required: field.required,
+                signer_id:
+                    field.signer_id || null
+            })
+        )
+    };
+
+
+    const response =
+        await apiFetch(
+            `${basePath}/recipient-fields`,
+            {
+                method: 'PUT',
+                body: payload
+            }
+        );
+
+
+    if (response.status === 401) {
+        await redirectToExpiredLogin(
+            response
+        );
+
+        throw new Error(
+            'Session expired.'
+        );
+    }
+
+
+    if (!response.ok) {
+
+        let message =
+            'Failed to save recipient field.';
+
+        try {
+            const errorData =
+                await response.json();
+
+            if (errorData?.detail) {
+                message =
+                    errorData.detail;
+            }
+        } catch (_) {}
+
+        throw new Error(message);
+    }
+
+
+    const savedData =
+        await response.json();
+
+
+    if (
+        Array.isArray(
+            savedData.fields
+        )
+    ) {
+        recipientFields =
+            savedData.fields;
+    }
+
+
+    // -----------------------------------
+    // Keep linked template in sync
+    // -----------------------------------
+
+    if (
+        sigPositionEntityType ===
+            'document' &&
+        sigPositionLinkedTemplateId
+    ) {
+
+        let templateFields = [];
+
+        try {
+
+            const templateResponse =
+                await apiFetch(
+                    `/documents/templates/${sigPositionLinkedTemplateId}/recipient-fields`
+                );
+
+            if (templateResponse.ok) {
+                templateFields =
+                    await templateResponse.json();
+            }
+
+        } catch (_) {}
+
+
+        const templatePayload = {
+            fields:
+                recipientFields.map(
+                    field => {
+
+                        let templateMatch =
+                            null;
+
+
+                        // If this was a rename,
+                        // match the template field
+                        // using its OLD label.
+                        if (
+                            editedFieldId &&
+                            field.id ===
+                                editedFieldId &&
+                            previousLabel
+                        ) {
+
+                            templateMatch =
+                                templateFields.find(
+                                    templateField =>
+                                        templateField
+                                            .label
+                                            .trim()
+                                            .toLowerCase() ===
+                                        previousLabel
+                                            .trim()
+                                            .toLowerCase()
+                                );
+                        }
+
+
+                        // Normal fields:
+                        // match by current label.
+                        if (!templateMatch) {
+
+                            templateMatch =
+                                templateFields.find(
+                                    templateField =>
+                                        templateField
+                                            .label
+                                            .trim()
+                                            .toLowerCase() ===
+                                        field.label
+                                            .trim()
+                                            .toLowerCase()
+                                );
+                        }
+
+
+                        return {
+                            id:
+                                templateMatch?.id ||
+                                null,
+
+                            label:
+                                field.label,
+
+                            field_type:
+                                field.field_type,
+
+                            required:
+                                field.required,
+
+                            signer_id:
+                                null
+                        };
+                    }
+                )
+        };
+
+
+        const templateSaveResponse =
+            await apiFetch(
+                `/documents/templates/${sigPositionLinkedTemplateId}/recipient-fields`,
+                {
+                    method: 'PUT',
+                    body:
+                        templatePayload
+                }
+            );
+
+
+        if (!templateSaveResponse.ok) {
+            console.error(
+                'Failed to sync recipient fields to linked template.'
+            );
+        }
+    }
+
+
+    recipientFieldsSavedSnapshot =
+        getRecipientFieldsSnapshot(
+            recipientFields
+        );
+
+
+    // Recipient-field deletion may also delete
+    // its PDF placement on the backend.
+    pdfPositionSavedSnapshot =
+        getPdfFieldsSnapshot(
+            pdfPositionFields
+        );
+
+
+    renderRecipientFields();
+    renderDocumentFieldOptions();
 }
-
 
 function renderRecipientFields() {
     if (!recipientCustomFieldsList) return;
@@ -605,12 +1092,45 @@ function renderRecipientFields() {
             field.field_type.charAt(0).toUpperCase() +
             field.field_type.slice(1);
 
-        meta.textContent =
-            `${typeName} field · ${field.required ? 'Required' : 'Optional'}`;
+        if (field.field_type === 'checkbox') {
+
+            meta.textContent =
+                field.required
+                    ? 'Checkbox · Must be checked before signing'
+                    : 'Checkbox · Optional confirmation';
+        } else {
+
+            meta.textContent =
+                `${typeName} field · ${field.required ? 'Required' : 'Optional'}`;
+        }
 
         left.appendChild(label);
         left.appendChild(meta);
 
+        const actions =
+            document.createElement('div');
+
+        actions.className =
+            'flex items-center gap-3 flex-shrink-0';
+
+
+        const editBtn =
+            document.createElement('button');
+
+        editBtn.type = 'button';
+
+        editBtn.className =
+            'text-sm font-bold text-gray-500 hover:text-black transition';
+
+        editBtn.textContent = 'Edit';
+
+
+        editBtn.addEventListener(
+            'click',
+            () => {
+                openRecipientFieldForm(index);
+            }
+        );
         const removeBtn = document.createElement('button');
 
         removeBtn.type = 'button';
@@ -619,63 +1139,243 @@ function renderRecipientFields() {
 
         removeBtn.textContent = 'Remove';
 
-        removeBtn.addEventListener('click', () => {
+        removeBtn.addEventListener(
+            'click',
+            async () => {
 
-            const removedField =
-                recipientFields[index];
-
-            recipientFields.splice(
-                index,
-                1
-            );
-
-            if (removedField?.id) {
-
-                pdfPositionFields =
-                    pdfPositionFields.filter(
-                        placement =>
-                            placement.recipient_field_id !==
-                            removedField.id
+                const previousFields =
+                    recipientFields.map(
+                        field => ({
+                            ...field
+                        })
                     );
 
-                renderSigPositionMarkers();
-                updateSigPositionSaveState();
+
+                const previousPdfFields =
+                    pdfPositionFields.map(
+                        field => ({
+                            ...field
+                        })
+                    );
+
+
+                const removedField =
+                    recipientFields[index];
+
+
+                recipientFields.splice(
+                    index,
+                    1
+                );
+
+
+                if (removedField?.id) {
+
+                    pdfPositionFields =
+                        pdfPositionFields.filter(
+                            placement =>
+                                placement
+                                    .recipient_field_id !==
+                                removedField.id
+                        );
+                }
+
+
+                removeBtn.disabled = true;
+
+                const originalText =
+                    removeBtn.textContent;
+
+                removeBtn.textContent =
+                    'Removing...';
+
+
+                try {
+
+                    await saveRecipientFieldsNow();
+
+
+                    // Do NOT call renderSigPositionMarkers()
+                    // here because Recipient Details
+                    // currently has the PDF panel hidden.
+
+
+                } catch (error) {
+
+                    recipientFields =
+                        previousFields;
+
+                    pdfPositionFields =
+                        previousPdfFields;
+
+
+                    renderRecipientFields();
+                    renderDocumentFieldOptions();
+
+
+                    showToast(
+                        error.message ||
+                        'Failed to remove recipient field.',
+                        'error'
+                    );
+
+                } finally {
+
+                    removeBtn.disabled =
+                        false;
+
+                    removeBtn.textContent =
+                        originalText;
+                }
             }
+        );
 
-
-            renderRecipientFields();
-            renderDocumentFieldOptions();
-
-            updateRecipientFieldsSaveState();
-        });
+        actions.appendChild(editBtn);
+        actions.appendChild(removeBtn);
 
         row.appendChild(left);
-        row.appendChild(removeBtn);
+        row.appendChild(actions);
 
         recipientCustomFieldsList.appendChild(row);
     });
 }
 
+function updateRecipientFieldFormForType() {
 
-function openRecipientFieldForm() {
-    recipientFieldForm?.classList.remove('hidden');
+    const isCheckbox =
+        recipientFieldTypeInput?.value === 'checkbox';
 
-    recipientFieldLabelInput.value = '';
-    recipientFieldTypeInput.value = 'text';
-    recipientFieldRequiredInput.checked = true;
+    if (recipientFieldLabelTitle) {
+        recipientFieldLabelTitle.textContent =
+            isCheckbox
+                ? 'Confirmation statement'
+                : 'Field label';
+    }
 
-    recipientFieldError?.classList.add('hidden');
+    if (recipientFieldLabelInput) {
+        recipientFieldLabelInput.placeholder =
+            isCheckbox
+                ? 'e.g. I confirm that the information above is correct'
+                : 'e.g. Company Name';
+    }
+
+    if (recipientFieldRequiredText) {
+        recipientFieldRequiredText.textContent =
+            isCheckbox
+                ? 'Must be checked'
+                : 'Required';
+    }
+
+    recipientFieldCheckboxHelp?.classList.toggle(
+        'hidden',
+        !isCheckbox
+    );
+}
+
+recipientFieldTypeInput?.addEventListener(
+    'change',
+    updateRecipientFieldFormForType
+);
+
+function openRecipientFieldForm(
+    editIndex = null
+) {
+    editingRecipientFieldIndex =
+        editIndex;
+
+    recipientFieldForm?.classList.remove(
+        'hidden'
+    );
+
+    recipientFieldError?.classList.add(
+        'hidden'
+    );
+
+
+    // -------------------------
+    // EDIT EXISTING FIELD
+    // -------------------------
+
+    if (
+        editIndex !== null &&
+        recipientFields[editIndex]
+    ) {
+        const field =
+            recipientFields[editIndex];
+
+        recipientFieldLabelInput.value =
+            field.label || '';
+
+        recipientFieldTypeInput.value =
+            field.field_type || 'text';
+
+        recipientFieldRequiredInput.checked =
+            Boolean(field.required);
+
+        if (confirmRecipientFieldBtn) {
+            confirmRecipientFieldBtn.textContent =
+                'Save Changes';
+        }
+
+    // -------------------------
+    // ADD NEW FIELD
+    // -------------------------
+
+    } else {
+
+        editingRecipientFieldIndex = null;
+
+        recipientFieldLabelInput.value = '';
+
+        recipientFieldTypeInput.value =
+            'text';
+
+        recipientFieldRequiredInput.checked =
+            true;
+
+        if (confirmRecipientFieldBtn) {
+            confirmRecipientFieldBtn.textContent =
+                'Add Field';
+        }
+    }
+
+
+    // Keep your existing checkbox-specific
+    // label / help / required text behaviour.
+    if (
+        typeof updateRecipientFieldFormForType ===
+        'function'
+    ) {
+        updateRecipientFieldFormForType();
+    }
+
 
     recipientFieldLabelInput?.focus();
 }
 
-
 function closeRecipientFieldForm() {
-    recipientFieldForm?.classList.add('hidden');
+
+    recipientFieldForm?.classList.add(
+        'hidden'
+    );
+
+    editingRecipientFieldIndex = null;
+
+
+    if (confirmRecipientFieldBtn) {
+        confirmRecipientFieldBtn.textContent =
+            'Add Field';
+    }
+
 
     if (recipientFieldError) {
-        recipientFieldError.classList.add('hidden');
-        recipientFieldError.textContent = '';
+
+        recipientFieldError.classList.add(
+            'hidden'
+        );
+
+        recipientFieldError.textContent =
+            '';
     }
 }
 
@@ -687,46 +1387,212 @@ cancelRecipientFieldBtn?.addEventListener('click', () => {
     closeRecipientFieldForm();
 });
 
-confirmRecipientFieldBtn?.addEventListener('click', () => {
+confirmRecipientFieldBtn?.addEventListener(
+    'click',
+    async () => {
 
-    const label =
-        recipientFieldLabelInput.value.trim();
+        const label =
+            recipientFieldLabelInput
+                .value
+                .trim();
 
-    if (!label) {
-        recipientFieldError.textContent =
-            'Please enter a field label.';
 
-        recipientFieldError.classList.remove('hidden');
-        return;
+        if (!label) {
+
+            recipientFieldError.textContent =
+                recipientFieldTypeInput.value ===
+                'checkbox'
+                    ? 'Please enter a confirmation statement.'
+                    : 'Please enter a field label.';
+
+            recipientFieldError.classList.remove(
+                'hidden'
+            );
+
+            return;
+        }
+
+
+        const duplicate =
+            recipientFields.some(
+                (field, index) =>
+                    index !==
+                    editingRecipientFieldIndex &&
+                    field.label
+                        .toLowerCase() ===
+                    label.toLowerCase()
+            );
+
+
+        if (duplicate) {
+
+            recipientFieldError.textContent =
+                'A field with this label already exists.';
+
+            recipientFieldError.classList.remove(
+                'hidden'
+            );
+
+            return;
+        }
+
+
+        const previousFields =
+            recipientFields.map(
+                field => ({
+                    ...field
+                })
+            );
+
+
+        const previousPdfFields =
+            pdfPositionFields.map(
+                field => ({
+                    ...field
+                })
+            );
+
+
+        let editedFieldId = null;
+        let previousLabel = null;
+
+
+        // -------------------------
+        // EDIT
+        // -------------------------
+
+        if (
+            editingRecipientFieldIndex !==
+            null
+        ) {
+
+            const existingField =
+                recipientFields[
+                    editingRecipientFieldIndex
+                ];
+
+
+            editedFieldId =
+                existingField.id || null;
+
+            previousLabel =
+                existingField.label;
+
+
+            existingField.label =
+                label;
+
+            existingField.field_type =
+                recipientFieldTypeInput.value;
+
+            existingField.required =
+                recipientFieldRequiredInput.checked;
+
+
+            // Update visible PDF placement label
+            // without replacing the field ID.
+            if (existingField.id) {
+
+                pdfPositionFields.forEach(
+                    placement => {
+
+                        if (
+                            placement
+                                .recipient_field_id ===
+                            existingField.id
+                        ) {
+
+                            placement
+                                .recipient_field_label =
+                                label;
+                        }
+                    }
+                );
+            }
+
+
+        // -------------------------
+        // ADD
+        // -------------------------
+
+        } else {
+
+            recipientFields.push({
+                label,
+                field_type:
+                    recipientFieldTypeInput.value,
+
+                required:
+                    recipientFieldRequiredInput.checked,
+
+                signer_id: null
+            });
+        }
+
+
+        const originalText =
+            confirmRecipientFieldBtn.textContent;
+
+
+        confirmRecipientFieldBtn.disabled =
+            true;
+
+        confirmRecipientFieldBtn.textContent =
+            'Saving...';
+
+
+        try {
+
+            await saveRecipientFieldsNow({
+                editedFieldId,
+                previousLabel
+            });
+
+
+            closeRecipientFieldForm();
+
+
+        } catch (error) {
+
+            // Roll back local state
+            recipientFields =
+                previousFields;
+
+            pdfPositionFields =
+                previousPdfFields;
+
+
+            renderRecipientFields();
+            renderDocumentFieldOptions();
+
+
+            recipientFieldError.textContent =
+                error.message ||
+                'Failed to save recipient field.';
+
+            recipientFieldError.classList.remove(
+                'hidden'
+            );
+
+        } finally {
+
+            confirmRecipientFieldBtn.disabled =
+                false;
+
+
+            if (
+                !recipientFieldForm
+                    .classList
+                    .contains('hidden')
+            ) {
+
+                confirmRecipientFieldBtn.textContent =
+                    originalText;
+
+            }
+        }
     }
-
-    const duplicate = recipientFields.some(
-        field =>
-            field.label.toLowerCase() ===
-            label.toLowerCase()
-    );
-
-    if (duplicate) {
-        recipientFieldError.textContent =
-            'A field with this label already exists.';
-
-        recipientFieldError.classList.remove('hidden');
-        return;
-    }
-
-    recipientFields.push({
-        label,
-        field_type: recipientFieldTypeInput.value,
-        required: recipientFieldRequiredInput.checked,
-        signer_id: null
-    });
-
-    renderRecipientFields();
-    renderDocumentFieldOptions();
-
-    updateRecipientFieldsSaveState();
-    closeRecipientFieldForm();
-});
+);
 
 prepareDocumentFieldsTab?.addEventListener('click', () => {
     setPrepareDocumentTab('document');
@@ -744,8 +1610,8 @@ const saveSigPositionBtn = document.getElementById('save-sig-position-btn');
 const skipSigPositionBtn = document.getElementById('skip-sig-position-btn');
 const closeSigPositionBtn = document.getElementById('close-sig-position-modal-btn');
 
-const BOX_WIDTH_PT = 140;
-const SIGNATURE_HEIGHT_PT = 50;
+const BOX_WIDTH_PT = 160;
+const SIGNATURE_HEIGHT_PT = 40;
 const NAME_LABEL_HEIGHT_PT = 16;
 const TOTAL_HEIGHT_PT = SIGNATURE_HEIGHT_PT + NAME_LABEL_HEIGHT_PT;
 const PREVIEW_DPI = 150;
@@ -862,6 +1728,58 @@ function getPdfFieldsSnapshot(fields) {
     );
 }
 
+function updateDocumentFieldHint() {
+
+    if (!sigPositionHint || !prepareFieldSelect) {
+        return;
+    }
+
+    const selectedValue =
+        prepareFieldSelect.value;
+
+    if (!selectedValue) {
+
+        sigPositionHint.textContent =
+            'Select a field above before placing it on the document.';
+
+        return;
+    }
+
+    if (
+        selectedValue &&
+        selectedValue.startsWith('recipient:')
+    ) {
+
+        const recipientFieldId =
+            Number(
+                selectedValue.split(':')[1]
+            );
+
+        const recipientField =
+            recipientFields.find(
+                field =>
+                    Number(field.id) ===
+                    recipientFieldId
+            );
+
+        if (
+            recipientField?.field_type ===
+            'checkbox'
+        ) {
+            sigPositionHint.textContent = 'Place this confirmation field where the checkbox and statement should appear in the PDF.';
+            return;
+        }
+    }
+
+    sigPositionHint.textContent =
+        'Select a field, then click on the document to place it. Drag to move it. Click × to remove.';
+}
+
+prepareFieldSelect?.addEventListener(
+    'change',
+    updateDocumentFieldHint
+);
+
 function renderDocumentFieldOptions() {
     if (!prepareFieldSelect) return;
 
@@ -923,6 +1841,9 @@ function renderDocumentFieldOptions() {
             option.textContent =
                 field.label;
 
+            option.dataset.fieldType =
+                field.field_type;
+
             group.appendChild(option);
         });
 
@@ -963,10 +1884,31 @@ function renderDocumentFieldOptions() {
             option => option.value
         );
 
-    prepareFieldSelect.value =
+    if (
         availableValues.includes(currentValue)
-            ? currentValue
-            : 'signature';
+    ) {
+
+        prepareFieldSelect.value =
+            currentValue;
+
+    } else if (
+        currentValue === '' ||
+        currentValue?.startsWith('recipient:')
+    ) {
+
+        // The previously selected Recipient Detail
+        // was removed. Do not silently switch
+        // to Signature.
+        prepareFieldSelect.value = '';
+
+    } else {
+
+        prepareFieldSelect.value =
+            'signature';
+    }
+
+    renderPrepareFieldDropdown();
+    updateDocumentFieldHint();
 }
 
 async function openSignaturePositionModal(entityType, entityId, onDone) {
@@ -1053,7 +1995,6 @@ async function openSignaturePositionModal(entityType, entityId, onDone) {
     renderRecipientFields();
     renderDocumentFieldOptions();
 
-    updateRecipientFieldsSaveState();
     closeRecipientFieldForm();
 }
 
@@ -1392,24 +2333,86 @@ function renderSigPositionMarkers() {
             // Initials / Recipient
             // -------------------------
 
-            const label =
-                document.createElement(
-                    'span'
+            const recipient =
+                field.field_type === 'recipient'
+                    ? recipientFields.find(
+                        item =>
+                            item.id ===
+                            field.recipient_field_id
+                    )
+                    : null;
+
+            const isCheckboxRecipient =
+                recipient?.field_type ===
+                'checkbox';
+
+
+            if (isCheckboxRecipient) {
+
+                const checkboxRow =
+                    document.createElement('div');
+
+                checkboxRow.className =
+                    'w-full px-2 flex items-center justify-center gap-1.5 min-w-0 pointer-events-none';
+
+
+                const checkboxPreview =
+                    document.createElement('span');
+
+                checkboxPreview.className =
+                    'w-3 h-3 border flex-shrink-0';
+
+                checkboxPreview.style.borderColor =
+                    color;
+
+
+                const label =
+                    document.createElement('span');
+
+                label.className =
+                    'text-[9px] font-bold truncate min-w-0 pointer-events-none';
+
+                label.style.color =
+                    color;
+
+                label.textContent =
+                    isOrphan
+                        ? `⚠ ${displayLabel}`
+                        : displayLabel;
+
+
+                checkboxRow.appendChild(
+                    checkboxPreview
                 );
 
-            label.className =
-                'text-[9px] font-bold px-2 truncate max-w-full pointer-events-none';
+                checkboxRow.appendChild(
+                    label
+                );
 
-            label.style.color =
-                color;
+                marker.appendChild(
+                    checkboxRow
+                );
 
-            label.textContent =
-                isOrphan
-                    ? `⚠ ${displayLabel}`
-                    : displayLabel;
+            } else {
 
-            marker.appendChild(label);
+                const label =
+                    document.createElement('span');
 
+                label.className =
+                    'text-[9px] font-bold px-2 truncate max-w-full pointer-events-none';
+
+                label.style.color =
+                    color;
+
+                label.textContent =
+                    isOrphan
+                        ? `⚠ ${displayLabel}`
+                        : displayLabel;
+
+                marker.appendChild(
+                    label
+                );
+            }
 
             // Show signer below the field
             // only when multiple signers exist.
@@ -1868,11 +2871,18 @@ sigPositionImageWrapper.addEventListener(
             return;
         }
 
-
         const selectedValue =
-            prepareFieldSelect?.value ||
-            'signature';
+            prepareFieldSelect?.value;
 
+        if (!selectedValue) {
+
+            showToast(
+                'Select a field before placing it on the document.',
+                'error'
+            );
+
+            return;
+        }
 
         let selectedType =
             'signature';
@@ -2374,122 +3384,6 @@ saveSigPositionBtn.addEventListener(
                 originalText;
 
             updateSigPositionSaveState();
-        }
-    }
-);
-
-saveRecipientFieldsBtn?.addEventListener(
-    'click',
-    async () => {
-
-        const originalText =
-            saveRecipientFieldsBtn.textContent;
-
-        saveRecipientFieldsBtn.textContent =
-            'Saving...';
-
-        saveRecipientFieldsBtn.disabled = true;
-
-        const basePath =
-            sigPositionEntityType === 'template'
-                ? `/documents/templates/${sigPositionEntityId}`
-                : `/documents/${sigPositionEntityId}`;
-
-        const payload = {
-            fields: recipientFields.map(field => ({
-                id: field.id || null,
-
-                label: field.label,
-                field_type: field.field_type,
-                required: field.required,
-                signer_id: field.signer_id || null
-            }))
-        };
-
-        try {
-
-            const response =
-                await apiFetch(
-                    `${basePath}/recipient-fields`,
-                    {
-                        method: 'PUT',
-                        body: payload
-                    }
-                );
-
-            if (response.status === 401) {
-                await redirectToExpiredLogin(response);
-                return;
-            }
-
-            if (!response.ok) {
-                throw new Error();
-            }
-
-            const savedRecipientData =
-                await response.json();
-
-            if (
-                Array.isArray(
-                    savedRecipientData.fields
-                )
-            ) {
-                recipientFields =
-                    savedRecipientData.fields;
-
-                renderRecipientFields();
-                renderDocumentFieldOptions();
-            }
-
-            // If the document came from a template,
-            // keep the template fields in sync too.
-            if (
-                sigPositionEntityType === 'document' &&
-                sigPositionLinkedTemplateId
-            ) {
-                await apiFetch(
-                    `/documents/templates/${sigPositionLinkedTemplateId}/recipient-fields`,
-                    {
-                        method: 'PUT',
-                        body: {
-                            fields: recipientFields.map(
-                                field => ({
-                                    label: field.label,
-                                    field_type: field.field_type,
-                                    required: field.required
-                                })
-                            )
-                        }
-                    }
-                );
-            }
-
-
-            recipientFieldsSavedSnapshot =
-                getRecipientFieldsSnapshot(
-                    recipientFields
-                );
-
-            updateRecipientFieldsSaveState();
-
-            showToast(
-                'Recipient details saved!',
-                'success'
-            );
-
-        } catch (e) {
-
-            showToast(
-                'Failed to save recipient details.',
-                'error'
-            );
-
-            saveRecipientFieldsBtn.disabled = false;
-
-        } finally {
-
-            saveRecipientFieldsBtn.textContent =
-                originalText;
         }
     }
 );

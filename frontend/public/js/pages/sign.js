@@ -440,45 +440,138 @@ function renderRecipientFields(fields) {
             field.required ? ' *' : '';
 
         if (field.field_type === 'checkbox') {
-            const wrapper = document.createElement('div');
 
-            wrapper.className = 'md:col-span-2';
+            const wrapper =
+                document.createElement('div');
 
-            const label = document.createElement('label');
+            wrapper.className =
+                'md:col-span-2';
+
+
+            const label =
+                document.createElement('label');
 
             label.className =
                 'recipient-checkbox-wrapper flex items-start gap-3 bg-white border border-gray-300 rounded-xl px-4 py-3 cursor-pointer transition';
 
-            const input = document.createElement('input');
+
+            const input =
+                document.createElement('input');
 
             input.type = 'checkbox';
-            input.id = `recipient-field-${field.id}`;
-            input.dataset.recipientFieldId = field.id;
-            input.dataset.fieldType = field.field_type;
+            input.id =
+                `recipient-field-${field.id}`;
+
+            input.dataset.recipientFieldId =
+                field.id;
+
+            input.dataset.fieldType =
+                field.field_type;
+
+            input.required =
+                !!field.required;
+
             input.className =
-                'mt-0.5 w-4 h-4 rounded border-gray-300 text-black focus:ring-black';
+                'mt-0.5 w-4 h-4 rounded border-gray-300 text-black focus:ring-black flex-shrink-0';
 
-            const text = document.createElement('span');
 
-            text.className =
-                'text-sm font-semibold text-gray-700';
+            const content =
+                document.createElement('div');
 
-            text.textContent =
-                `${field.label}${requiredMark}`;
+            content.className =
+                'flex-1 min-w-0';
 
-            input.addEventListener('change', () => {
-                label.classList.remove(
-                    'border-red-500',
-                    'ring-2',
-                    'ring-red-500'
-                );
-            });
 
-            label.appendChild(input);
-            label.appendChild(text);
-            wrapper.appendChild(label);
+            const statement =
+                document.createElement('span');
 
-            container.appendChild(wrapper);
+            statement.className =
+                'block text-sm font-semibold text-gray-700 leading-relaxed';
+
+            statement.textContent =
+                field.label;
+
+
+            if (field.required) {
+
+                const star =
+                    document.createElement('span');
+
+                star.className =
+                    'text-red-500';
+
+                star.textContent =
+                    ' *';
+
+                statement.appendChild(star);
+            }
+
+            const error =
+                document.createElement('p');
+
+            error.id =
+                `recipient-field-error-${field.id}`;
+
+            error.className =
+                'hidden text-xs text-red-600 font-semibold mt-2 ml-7';
+
+            error.textContent =
+                'Please check this box to continue.';
+
+
+            input.setAttribute(
+                'aria-describedby',
+                error.id
+            );
+
+            input.addEventListener(
+                'change',
+                () => {
+
+                    if (input.checked) {
+
+                        label.classList.remove(
+                            'border-red-500',
+                            'ring-2',
+                            'ring-red-500'
+                        );
+
+                        error.classList.add(
+                            'hidden'
+                        );
+
+                        input.setAttribute(
+                            'aria-invalid',
+                            'false'
+                        );
+                    }
+                }
+            );
+
+
+            content.appendChild(
+                statement
+            );
+
+            label.appendChild(
+                input
+            );
+
+            label.appendChild(
+                content
+            );
+
+            wrapper.appendChild(
+                label
+            );
+
+            wrapper.appendChild(
+                error
+            );
+
+            container.appendChild(
+                wrapper
+            );
 
             return;
         }
@@ -542,15 +635,25 @@ function collectRecipientFieldValues() {
         let value;
 
         if (field.field_type === 'checkbox') {
+
             value = input.checked;
 
             const wrapper =
-                input.closest('.recipient-checkbox-wrapper');
+                input.closest(
+                    '.recipient-checkbox-wrapper'
+                );
+
+            const error =
+                document.getElementById(
+                    `recipient-field-error-${field.id}`
+                );
 
             const fieldValid =
-                !field.required || value === true;
+                !field.required ||
+                value === true;
 
             if (!fieldValid) {
+
                 valid = false;
 
                 wrapper?.classList.add(
@@ -558,11 +661,31 @@ function collectRecipientFieldValues() {
                     'ring-2',
                     'ring-red-500'
                 );
+
+                error?.classList.remove(
+                    'hidden'
+                );
+
+                input.setAttribute(
+                    'aria-invalid',
+                    'true'
+                );
+
             } else {
+
                 wrapper?.classList.remove(
                     'border-red-500',
                     'ring-2',
                     'ring-red-500'
+                );
+
+                error?.classList.add(
+                    'hidden'
+                );
+
+                input.setAttribute(
+                    'aria-invalid',
+                    'false'
                 );
             }
 

@@ -490,70 +490,54 @@ def save_recipient_field_values(
             )
         )
 
-def get_dynamic_audit_signature_size(signature_paths):
-    all_x = []
-    all_y = []
-
-    for path in signature_paths or []:
-        if not isinstance(path, list) or len(path) < 2:
-            continue
-
-        for point in path:
-            if not isinstance(point, dict):
-                continue
-
-            try:
-                x = float(point.get("x"))
-                y = float(point.get("y"))
-            except (TypeError, ValueError):
-                continue
-
-            if 0 <= x <= 1 and 0 <= y <= 1:
-                all_x.append(x)
-                all_y.append(y)
-
-    # Safe fallback
-    if not all_x or not all_y:
-        return 120, 40
-
-    width_coverage = max(all_x) - min(all_x)
-    height_coverage = max(all_y) - min(all_y)
-
-    coverage = max(
-        width_coverage,
-        height_coverage
+def cleanup_completed_document_fields(
+    db,
+    document
+):
+    # Recipient values reference recipient fields,
+    # so delete values first.
+    db.query(
+        DocumentRecipientFieldValue
+    ).filter(
+        DocumentRecipientFieldValue.document_id ==
+        document.id
+    ).delete(
+        synchronize_session=False
     )
 
-    # Very small signature
-    if coverage <= 0.20:
-        return 90, 30
+    # Remove placed PDF fields.
+    db.query(
+        DocumentPdfField
+    ).filter(
+        DocumentPdfField.document_id ==
+        document.id
+    ).delete(
+        synchronize_session=False
+    )
 
-    # Small -> normal
-    if coverage <= 0.50:
-        progress = (
-            (coverage - 0.20) /
-            (0.50 - 0.20)
-        )
+    # Remove recipient field definitions.
+    db.query(
+        DocumentRecipientField
+    ).filter(
+        DocumentRecipientField.document_id ==
+        document.id
+    ).delete(
+        synchronize_session=False
+    )
 
-        width = 90 + (45 * progress)
-        height = 30 + (15 * progress)
+    # Signature positions are no longer needed
+    # once the final signed PDF exists.
+    db.query(
+        DocumentSignatureField
+    ).filter(
+        DocumentSignatureField.document_id ==
+        document.id
+    ).delete(
+        synchronize_session=False
+    )
 
-        return round(width), round(height)
-
-    # Normal -> large
-    if coverage <= 0.80:
-        progress = (
-            (coverage - 0.50) /
-            (0.80 - 0.50)
-        )
-
-        width = 135 + (15 * progress)
-        height = 45 + (5 * progress)
-
-        return round(width), round(height)
-
-    # Very large signature
-    return 150, 50
+def get_dynamic_audit_signature_size(signature_paths):
+    return 160, 40
 
 def get_signer_initials(full_name: str) -> str:
     if not full_name:
@@ -639,6 +623,7 @@ def stamp_document_pdf_fields(
 
     INITIALS_FONT_SIZE = 9
     RECIPIENT_FONT_SIZE = 9
+    CHECKBOX_LABEL_FONT_SIZE = 8.5
 
     for field in pdf_fields:
 
@@ -723,17 +708,135 @@ def stamp_document_pdf_fields(
 
         if recipient_field.field_type == "checkbox":
 
-            checkbox_size = 14
+            checkbox_size = 12
+            checkbox_text_gap = 6
 
-            checkbox_x = (
-                x +
-                (RECIPIENT_BOX_WIDTH - checkbox_size) / 2
+            statement = str(
+                recipient_field.label or ""
+            ).strip()
+
+            statement_font_size = (
+                CHECKBOX_LABEL_FONT_SIZE
             )
+
+
+            # -----------------------------------
+            # Font used both for measuring
+            # and rendering the statement
+            # -----------------------------------
+
+            if unicode_font_path:
+
+                measure_font = fitz.Font(
+                    fontfile=unicode_font_path
+                )
+
+            else:
+
+                measure_font = fitz.Font(
+                    fontname="helv"
+                )
+
+
+            # -----------------------------------
+            # Maximum width of one text line
+            # -----------------------------------
+
+            reference_text = (
+                "I confirm this box by clicking to it"
+            )
+
+            reference_width = (
+                measure_font.text_length(
+                    reference_text,
+                    fontsize=statement_font_size
+                )
+                + 2
+            )
+
+
+            # Actual width of this statement.
+            # Short statements should not reserve
+            # unnecessary empty space.
+            natural_statement_width = (
+                measure_font.text_length(
+                    statement,
+                    fontsize=statement_font_size
+                )
+                + 2
+            )
+
+
+            statement_width = min(
+                natural_statement_width,
+                reference_width
+            )
+
+
+            # -----------------------------------
+            # Respect page right edge
+            # -----------------------------------
+
+            page_right_margin = 12
+
+            max_content_right = min(
+                x + RECIPIENT_BOX_WIDTH,
+                page.rect.width -
+                page_right_margin
+            )
+
+            field_available_width = max(
+                1,
+                max_content_right - x
+            )
+
+
+            max_statement_width = max(
+                1,
+                field_available_width -
+                checkbox_size -
+                checkbox_text_gap
+            )
+
+
+            statement_width = min(
+                statement_width,
+                max_statement_width
+            )
+
+
+            # -----------------------------------
+            # Center checkbox + text AS ONE GROUP
+            # -----------------------------------
+
+            group_width = (
+                checkbox_size +
+                checkbox_text_gap +
+                statement_width
+            )
+
+            group_x = (
+                x +
+                max(
+                    0,
+                    (
+                        field_available_width -
+                        group_width
+                    ) / 2
+                )
+            )
+
+
+            checkbox_x = group_x
 
             checkbox_y = (
                 y +
-                (FIELD_BOX_HEIGHT - checkbox_size) / 2
+                (
+                    FIELD_BOX_HEIGHT -
+                    checkbox_size
+                ) / 2
             )
+
 
             checkbox_rect = fitz.Rect(
                 checkbox_x,
@@ -742,38 +845,126 @@ def stamp_document_pdf_fields(
                 checkbox_y + checkbox_size
             ) & page.rect
 
+
             page.draw_rect(
                 checkbox_rect,
                 color=(0, 0, 0),
                 width=1
             )
 
+
+            # -----------------------------------
+            # Centered check mark
+            # -----------------------------------
+
             if value == "true":
+
+                check_start = fitz.Point(
+                    checkbox_x +
+                    checkbox_size * 0.20,
+
+                    checkbox_y +
+                    checkbox_size * 0.56
+                )
+
+                check_mid = fitz.Point(
+                    checkbox_x +
+                    checkbox_size * 0.44,
+
+                    checkbox_y +
+                    checkbox_size * 0.78
+                )
+
+                check_end = fitz.Point(
+                    checkbox_x +
+                    checkbox_size * 0.82,
+
+                    checkbox_y +
+                    checkbox_size * 0.24
+                )
+
+
                 page.draw_line(
-                    fitz.Point(
-                        checkbox_x + 3,
-                        checkbox_y + 7
-                    ),
-                    fitz.Point(
-                        checkbox_x + 6,
-                        checkbox_y + 11
-                    ),
+                    check_start,
+                    check_mid,
                     color=(0, 0, 0),
-                    width=1.5
+                    width=1.4
                 )
 
                 page.draw_line(
-                    fitz.Point(
-                        checkbox_x + 6,
-                        checkbox_y + 11
-                    ),
-                    fitz.Point(
-                        checkbox_x + 12,
-                        checkbox_y + 3
-                    ),
+                    check_mid,
+                    check_end,
                     color=(0, 0, 0),
-                    width=1.5
+                    width=1.4
                 )
+
+
+            # -----------------------------------
+            # Statement
+            # -----------------------------------
+
+            if statement:
+
+                statement_x = (
+                    checkbox_x +
+                    checkbox_size +
+                    checkbox_text_gap
+                )
+
+
+                line_height = (
+                    (
+                        measure_font.ascender -
+                        measure_font.descender
+                    )
+                    *
+                    statement_font_size
+                )
+
+
+                statement_top = (
+                    checkbox_y +
+                    (
+                        checkbox_size -
+                        line_height
+                    ) / 2
+                )
+
+
+                statement_rect = fitz.Rect(
+                    statement_x,
+                    statement_top,
+                    statement_x +
+                    statement_width,
+                    min(
+                        statement_top + 80,
+                        page.rect.height - 12
+                    )
+                ) & page.rect
+
+
+                if unicode_font_path:
+
+                    page.insert_textbox(
+                        statement_rect,
+                        statement,
+                        fontsize=statement_font_size,
+                        fontfile=unicode_font_path,
+                        fontname="F0-document-fields",
+                        color=(0, 0, 0),
+                        align=fitz.TEXT_ALIGN_LEFT
+                    )
+
+                else:
+
+                    page.insert_textbox(
+                        statement_rect,
+                        statement,
+                        fontsize=statement_font_size,
+                        fontname="helv",
+                        color=(0, 0, 0),
+                        align=fitz.TEXT_ALIGN_LEFT
+                    )
 
             continue
 
@@ -837,7 +1028,7 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
 
     signer_name = data.signer_name
 
-    sig_img_path = vectors_to_image(data.signature_data)
+    sig_img_path = await asyncio.to_thread(vectors_to_image, data.signature_data)
     pdf_doc = fitz.open(document.file_url)
 
     my_fields = [f for f in document.signature_fields if f.signer_id == current_signer.id]
@@ -846,22 +1037,49 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
     for field in my_fields:
         if 1 <= field.page <= len(pdf_doc):
             target_page = pdf_doc[field.page - 1]
-            box_width, box_height = 140, 50
+            box_width, box_height = 160, 40
+
+            signature_padding_x = 8
+            signature_padding_y = 2
+            inner_width = (
+                box_width -
+                signature_padding_x * 2
+            )
+            inner_height = (
+                box_height -
+                signature_padding_y * 2
+            )
             box_x = field.x * target_page.rect.width
             box_y = field.y * target_page.rect.height
             img_w, img_h = Image.open(sig_img_path).size
             img_aspect = img_w / img_h
-            box_aspect = box_width / box_height
 
-            if img_aspect > box_aspect:
-                fit_w = box_width
-                fit_h = box_width / img_aspect
+            inner_aspect = (
+                inner_width /
+                inner_height
+            )
+            if img_aspect > inner_aspect:
+                fit_w = inner_width
+                fit_h = (
+                    inner_width /
+                    img_aspect
+                )
             else:
-                fit_h = box_height
-                fit_w = box_height * img_aspect
+                fit_h = inner_height
+                fit_w = (
+                    inner_height *
+                    img_aspect
+                )
 
-            offset_x = (box_width - fit_w) / 2
-            offset_y = (box_height - fit_h) / 2
+            offset_x = (
+                signature_padding_x +
+                (inner_width - fit_w) / 2
+            )
+
+            offset_y = (
+                signature_padding_y +
+                (inner_height - fit_h) / 2
+            )
 
             sig_rect_inline = fitz.Rect(
                 box_x + offset_x, box_y + offset_y,
@@ -977,6 +1195,12 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
     document.status = "signed"
     document.signed_file_url = signed_file_path
     document.signed_at = datetime.now(timezone.utc)
+
+    cleanup_completed_document_fields(
+        db,
+        document
+    )
+
     db.commit()
     await notify_user(document.owner_id, {"type": "updated"})
 
@@ -1035,30 +1259,57 @@ async def sign_document(
     else:
         signed_time_display = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
-    sig_img_path = vectors_to_image(data.signature_data)
+    sig_img_path = await asyncio.to_thread(vectors_to_image, data.signature_data)
 
     pdf_doc = fitz.open(document.file_url)
     
     for field in document.signature_fields:
         if 1 <= field.page <= len(pdf_doc):
             target_page = pdf_doc[field.page - 1]
-            box_width, box_height = 140, 50
+            box_width, box_height = 160, 40
+
+            signature_padding_x = 8
+            signature_padding_y = 2
+            inner_width = (
+                box_width -
+                signature_padding_x * 2
+            )
+            inner_height = (
+                box_height -
+                signature_padding_y * 2
+            )
             box_x = field.x * target_page.rect.width
             box_y = field.y * target_page.rect.height
 
             img_w, img_h = Image.open(sig_img_path).size
             img_aspect = img_w / img_h
-            box_aspect = box_width / box_height
+            inner_aspect = (
+                inner_width /
+                inner_height
+            )
 
-            if img_aspect > box_aspect:
-                fit_w = box_width
-                fit_h = box_width / img_aspect
+            if img_aspect > inner_aspect:
+                fit_w = inner_width
+                fit_h = (
+                    inner_width /
+                    img_aspect
+                )
             else:
-                fit_h = box_height
-                fit_w = box_height * img_aspect
+                fit_h = inner_height
+                fit_w = (
+                    inner_height *
+                    img_aspect
+                )
 
-            offset_x = (box_width - fit_w) / 2
-            offset_y = (box_height - fit_h) / 2
+            offset_x = (
+                signature_padding_x +
+                (inner_width - fit_w) / 2
+            )
+
+            offset_y = (
+                signature_padding_y +
+                (inner_height - fit_h) / 2
+            )
 
             sig_rect_inline = fitz.Rect(
                 box_x + offset_x, box_y + offset_y,
@@ -1226,20 +1477,17 @@ async def sign_document(
     document.signer_email = signer_email
     document.signed_at = datetime.now(timezone.utc)
 
-    save_recipient_field_values(
+    cleanup_completed_document_fields(
         db,
-        document,
-        recipient_values
+        document
     )
-    db.commit()
-    await notify_user(document.owner_id, {"type": "updated"})
 
-    document.status = "signed"
-    document.signed_file_url = signed_file_path
-    document.signer_email = signer_email
-    document.signed_at = datetime.now(timezone.utc)
     db.commit()
-    await notify_user(document.owner_id, {"type": "updated"})
+
+    await notify_user(
+        document.owner_id,
+        {"type": "updated"}
+    )
 
     if document.owner and document.owner.email_notifications:
         print(f"\n📧 EMAIL NOTIFICATION: [{signer_email}] signed [{document.title}]\n")
