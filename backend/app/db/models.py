@@ -57,6 +57,7 @@ class Document(Base):
     recipient_fields = relationship("DocumentRecipientField", back_populates="document", cascade="all, delete-orphan")
     recipient_field_values = relationship("DocumentRecipientFieldValue", back_populates="document", cascade="all, delete-orphan")
     pdf_fields = relationship("DocumentPdfField", back_populates="document", cascade="all, delete-orphan")
+    activities = relationship("DocumentActivity", back_populates="document", cascade="all, delete-orphan")
 
     owner = relationship("User", back_populates="documents")
 
@@ -74,6 +75,43 @@ class DocumentSigner(Base):
     reminder_sent = Column(Boolean, default=False)
 
     document = relationship("Document", back_populates="signers")
+
+class DocumentActivity(Base):
+    __tablename__ = "document_activities"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    document_id = Column(
+        String,
+        ForeignKey("documents.id"),
+        nullable=False,
+        index=True
+    )
+
+    event_type = Column(
+        String,
+        nullable=False
+    )
+
+    actor_email = Column(
+        String,
+        nullable=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+
+    document = relationship(
+        "Document",
+        back_populates="activities"
+    )
 
 class Template(Base):
     __tablename__ = "templates"

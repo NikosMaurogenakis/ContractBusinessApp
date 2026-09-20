@@ -3348,35 +3348,411 @@ document.addEventListener("DOMContentLoaded", () => {
         actionContainer.classList.add("max-h-64", "opacity-100", "mt-4");
     }
 
-    window.openPreviewModal = function (pdfUrl, docTitle) {
-        if (!checkTokenExp()) return;
-        document.getElementById('preview-iframe').src = pdfUrl;
+    let currentPreviewToken = null;
+    let currentPreviewActivityLoaded = false;
 
-        const titleElement = document.getElementById('preview-modal-title');
-        if (titleElement && docTitle) {
-            titleElement.innerHTML = `
-                <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                Document Preview <span class="text-gray-400 font-normal ml-2 text-sm truncate max-w-[200px] sm:max-w-md">| ${docTitle}</span>
-            `;
+    function formatActivityDate(value) {
+        if (!value) {
+            return '';
         }
 
-        const modal = document.getElementById('preview-modal');
-        const content = document.getElementById('preview-modal-content');
-        modal.classList.remove('pointer-events-none', 'opacity-0');
-        content.classList.remove('scale-95');
-        content.classList.add('scale-100');
+        let dateValue = value;
+
+        if (
+            !dateValue.endsWith('Z') &&
+            !dateValue.includes('+')
+        ) {
+            dateValue += 'Z';
+        }
+
+        const date = new Date(dateValue);
+
+        if (isNaN(date.getTime())) {
+            return '';
+        }
+
+        return date.toLocaleString(
+            undefined,
+            {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            }
+        );
+    }
+
+
+    function getActivityLabel(eventType) {
+        const labels = {
+            sent: 'Sent',
+            opened: 'Opened',
+            reminder_sent: 'Reminder sent',
+            signed: 'Signed'
+        };
+
+        return labels[eventType] || 'Activity';
+    }
+
+
+    function renderActivityTimeline(activities) {
+        const list =
+            document.getElementById(
+                'preview-activity-list'
+            );
+
+        const empty =
+            document.getElementById(
+                'preview-activity-empty'
+            );
+
+        list.innerHTML = '';
+
+        if (
+            !Array.isArray(activities) ||
+            activities.length === 0
+        ) {
+            empty.classList.remove('hidden');
+            return;
+        }
+
+        empty.classList.add('hidden');
+
+        list.innerHTML = activities
+            .map((activity, index) => {
+
+                const isLast =
+                    index === activities.length - 1;
+
+                const label =
+                    getActivityLabel(
+                        activity.event_type
+                    );
+
+                const date =
+                    formatActivityDate(
+                        activity.created_at
+                    );
+
+                const actorHtml =
+                    activity.actor_email
+                        ? `
+                            <p class="text-sm text-gray-500 mt-1">
+                                ${activity.actor_email}
+                            </p>
+                        `
+                        : '';
+
+                return `
+                    <div class="relative pl-9 ${
+                        isLast ? '' : 'pb-7'
+                    }">
+
+                        ${
+                            !isLast
+                                ? `
+                                    <div
+                                        class="absolute left-[9px] top-5 bottom-0 w-px bg-gray-200">
+                                    </div>
+                                `
+                                : ''
+                        }
+
+                        <div
+                            class="absolute left-0 top-1 w-5 h-5 rounded-full bg-black border-4 border-white ring-1 ring-gray-200">
+                        </div>
+
+                        <div>
+                            <p class="text-sm font-bold text-[#1A1A1A]">
+                                ${label}
+                            </p>
+
+                            ${actorHtml}
+
+                            <p class="text-xs text-gray-400 mt-1">
+                                ${date}
+                            </p>
+                        </div>
+
+                    </div>
+                `;
+            })
+            .join('');
+    }
+
+
+    async function loadPreviewActivity() {
+        if (
+            !currentPreviewToken ||
+            currentPreviewActivityLoaded
+        ) {
+            return;
+        }
+
+        const loading =
+            document.getElementById(
+                'preview-activity-loading'
+            );
+
+        const error =
+            document.getElementById(
+                'preview-activity-error'
+            );
+
+        const empty =
+            document.getElementById(
+                'preview-activity-empty'
+            );
+
+        const list =
+            document.getElementById(
+                'preview-activity-list'
+            );
+
+        loading.classList.remove('hidden');
+        error.classList.add('hidden');
+        empty.classList.add('hidden');
+        list.innerHTML = '';
+
+        const requestedToken =
+            currentPreviewToken;
+
+        try {
+            const response = await apiFetch(
+                `/documents/${encodeURIComponent(requestedToken)}/activity`
+            );
+
+            if (response.status === 401) {
+                await redirectToExpiredLogin(
+                    response
+                );
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    'Failed to load activity'
+                );
+            }
+
+            const data =
+                await response.json();
+
+            // Modal may have been closed or another
+            // document may have been opened meanwhile.
+            if (
+                currentPreviewToken !== requestedToken
+            ) {
+                return;
+            }
+
+            currentPreviewActivityLoaded = true;
+
+            renderActivityTimeline(
+                data.activities || []
+            );
+
+        } catch (err) {
+            console.error(err);
+
+            if (
+                currentPreviewToken === requestedToken
+            ) {
+                error.classList.remove('hidden');
+            }
+
+        } finally {
+            if (
+                currentPreviewToken === requestedToken
+            ) {
+                loading.classList.add('hidden');
+            }
+        }
+    }
+
+
+    window.setPreviewTab = async function (tab) {
+        const documentTab =
+            document.getElementById(
+                'preview-document-tab'
+            );
+
+        const activityTab =
+            document.getElementById(
+                'preview-activity-tab'
+            );
+
+        const documentPanel =
+            document.getElementById(
+                'preview-document-panel'
+            );
+
+        const activityPanel =
+            document.getElementById(
+                'preview-activity-panel'
+            );
+
+        const activityActive =
+            tab === 'activity';
+
+        documentPanel.classList.toggle(
+            'hidden',
+            activityActive
+        );
+
+        activityPanel.classList.toggle(
+            'hidden',
+            !activityActive
+        );
+
+        if (activityActive) {
+            activityTab.className =
+                'px-4 py-2 rounded-lg text-sm font-bold bg-black text-white shadow-sm transition';
+
+            documentTab.className =
+                'px-4 py-2 rounded-lg text-sm font-bold text-gray-500 hover:text-black transition';
+
+            await loadPreviewActivity();
+
+        } else {
+            documentTab.className =
+                'px-4 py-2 rounded-lg text-sm font-bold bg-black text-white shadow-sm transition';
+
+            activityTab.className =
+                'px-4 py-2 rounded-lg text-sm font-bold text-gray-500 hover:text-black transition';
+        }
     };
+
+
+    window.openPreviewModal = function (
+        pdfUrl,
+        docTitle,
+        secureToken = null
+    ) {
+        if (!checkTokenExp()) return;
+
+        currentPreviewToken =
+            secureToken || null;
+
+        currentPreviewActivityLoaded = false;
+
+        const iframe =
+            document.getElementById(
+                'preview-iframe'
+            );
+
+        const heading =
+            document.getElementById(
+                'preview-modal-heading'
+            );
+
+        const title =
+            document.getElementById(
+                'preview-modal-document-title'
+            );
+
+        const tabs =
+            document.getElementById(
+                'preview-tabs'
+            );
+
+        iframe.src = pdfUrl;
+
+        heading.textContent =
+            secureToken
+                ? 'Agreement Details'
+                : 'Document Preview';
+
+        title.textContent =
+            docTitle
+                ? `| ${docTitle}`
+                : '';
+
+        // Agreements have Activity.
+        // Templates remain simple document previews.
+        tabs.classList.toggle(
+            'hidden',
+            !secureToken
+        );
+
+        setPreviewTab('document');
+
+        const modal =
+            document.getElementById(
+                'preview-modal'
+            );
+
+        const content =
+            document.getElementById(
+                'preview-modal-content'
+            );
+
+        modal.classList.remove(
+            'pointer-events-none',
+            'opacity-0'
+        );
+
+        content.classList.remove(
+            'scale-95'
+        );
+
+        content.classList.add(
+            'scale-100'
+        );
+    };
+
 
     window.closePreviewModal = function () {
         if (!checkTokenExp()) return;
-        const modal = document.getElementById('preview-modal');
-        const content = document.getElementById('preview-modal-content');
-        modal.classList.add('pointer-events-none', 'opacity-0');
-        content.classList.remove('scale-100');
-        content.classList.add('scale-95');
+
+        const modal =
+            document.getElementById(
+                'preview-modal'
+            );
+
+        const content =
+            document.getElementById(
+                'preview-modal-content'
+            );
+
+        modal.classList.add(
+            'pointer-events-none',
+            'opacity-0'
+        );
+
+        content.classList.remove(
+            'scale-100'
+        );
+
+        content.classList.add(
+            'scale-95'
+        );
+
+        currentPreviewToken = null;
+        currentPreviewActivityLoaded = false;
 
         setTimeout(() => {
-            document.getElementById('preview-iframe').src = "";
+            document.getElementById(
+                'preview-iframe'
+            ).src = '';
+
+            document.getElementById(
+                'preview-activity-list'
+            ).innerHTML = '';
+
+            document.getElementById(
+                'preview-activity-empty'
+            ).classList.add('hidden');
+
+            document.getElementById(
+                'preview-activity-error'
+            ).classList.add('hidden');
+
+            document.getElementById(
+                'preview-activity-loading'
+            ).classList.add('hidden');
+
         }, 300);
     };
 
@@ -3581,13 +3957,13 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
     const safeTitle = docData.title.replace(/'/g, "\\'");
 
     const mainActionButtons = isSigned ? `
-        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview Signed</button>
+        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}', '${docData.secure_token}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview Signed</button>
         <a href="${previewUrl}" target="_blank" class="px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-green-700 transition-colors">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
             Download PDF
         </a>
     ` : `
-        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview</button>
+        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}', '${docData.secure_token}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview</button>
         <button onclick="copyToClipboard('${signUrl}', this)" class="px-4 py-2 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
             Copy Link
@@ -3723,6 +4099,18 @@ function refreshCurrentList() {
     }
 }
 
+function getExpirationDateFromDays(days) {
+    const date = new Date();
+
+    date.setUTCDate(
+        date.getUTCDate() + Number(days)
+    );
+
+    return date
+        .toISOString()
+        .slice(0, 10);
+}
+
 function updateExpirationInputState() {
     const dateRadio =
         document.getElementById('expiration-date');
@@ -3750,6 +4138,9 @@ function openExpirationModal(token, expiresOn = null) {
     const dateInput =
         document.getElementById('expiration-date-input');
 
+    const presetRadios =
+        document.querySelectorAll('.expiration-preset');
+
     const error =
         document.getElementById('expiration-error');
 
@@ -3765,10 +4156,35 @@ function openExpirationModal(token, expiresOn = null) {
     error.classList.add('hidden');
     error.textContent = '';
 
+    presetRadios.forEach(radio => {
+        radio.checked = false;
+    });
+
     if (expiresOn) {
-        dateRadio.checked = true;
-        noneRadio.checked = false;
-        dateInput.value = expiresOn;
+        let matchedPreset = false;
+
+        presetRadios.forEach(radio => {
+            const presetDate =
+                getExpirationDateFromDays(
+                    radio.value
+                );
+
+            if (presetDate === expiresOn) {
+                radio.checked = true;
+                matchedPreset = true;
+            }
+        });
+
+        if (matchedPreset) {
+            dateRadio.checked = false;
+            noneRadio.checked = false;
+            dateInput.value = '';
+        } else {
+            dateRadio.checked = true;
+            noneRadio.checked = false;
+            dateInput.value = expiresOn;
+        }
+
     } else {
         noneRadio.checked = true;
         dateRadio.checked = false;
@@ -3805,6 +4221,14 @@ document
         updateExpirationInputState
     );
 
+document
+    .querySelectorAll('.expiration-preset')
+    .forEach(radio => {
+        radio.addEventListener(
+            'change',
+            updateExpirationInputState
+        );
+    });
 
 document
     .getElementById('save-expiration-btn')
@@ -3827,7 +4251,16 @@ document
 
         let expiresOn = null;
 
-        if (dateRadio.checked) {
+        const selectedOption =
+            document.querySelector(
+                'input[name="document-expiration"]:checked'
+            );
+
+        if (!selectedOption) {
+            return;
+        }
+
+        if (selectedOption.value === 'date') {
             expiresOn = dateInput.value;
 
             if (!expiresOn) {
@@ -3837,6 +4270,12 @@ document
                 error.classList.remove('hidden');
                 return;
             }
+
+        } else if (selectedOption.value !== 'none') {
+            expiresOn =
+                getExpirationDateFromDays(
+                    selectedOption.value
+                );
         }
 
         const btn = this;

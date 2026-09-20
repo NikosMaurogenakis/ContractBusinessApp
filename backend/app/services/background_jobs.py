@@ -19,6 +19,24 @@ def _is_document_expired(document) -> bool:
         > document.expires_on
     )
 
+def _add_document_activity(
+    db,
+    document,
+    event_type: str,
+    actor_email: str | None = None
+):
+    activity = models.DocumentActivity(
+        document_id=document.id,
+        event_type=event_type,
+        actor_email=(
+            actor_email.lower().strip()
+            if actor_email
+            else None
+        )
+    )
+
+    db.add(activity)
+
 async def notify_user(user_id: int, payload: dict):
     for queue in subscribers.get(user_id, []):
         await queue.put(payload)
@@ -51,8 +69,21 @@ async def check_for_reminders():
             ]
 
             for doc in pending_docs:
-                send_reminder_email(doc.signer_email, doc.title, doc.secure_token)
+                send_reminder_email(
+                    doc.signer_email,
+                    doc.title,
+                    doc.secure_token
+                )
+
                 doc.reminder_sent = True
+
+                _add_document_activity(
+                    db,
+                    doc,
+                    "reminder_sent",
+                    doc.signer_email
+                )
+
                 db.commit()
 
                 await notify_user(doc.owner_id, {"type": "updated"})
@@ -100,8 +131,22 @@ async def check_for_reminders_multi_signer():
                 if not document:
                     continue
 
-                send_multi_signer_reminder_email(signer.email, document.title, document.secure_token, signer.id)
+                send_multi_signer_reminder_email(
+                    signer.email,
+                    document.title,
+                    document.secure_token,
+                    signer.id
+                )
+
                 signer.reminder_sent = True
+
+                _add_document_activity(
+                    db,
+                    document,
+                    "reminder_sent",
+                    signer.email
+                )
+
                 db.commit()
 
                 await notify_user(document.owner_id, {"type": "updated"})
@@ -132,8 +177,21 @@ async def check_for_reminders_real():
             ]
 
             for doc in pending_docs:
-                send_reminder_email(doc.signer_email, doc.title, doc.secure_token)
+                send_reminder_email(
+                    doc.signer_email,
+                    doc.title,
+                    doc.secure_token
+                )
+
                 doc.reminder_sent = True
+
+                _add_document_activity(
+                    db,
+                    doc,
+                    "reminder_sent",
+                    doc.signer_email
+                )
+
                 db.commit()
 
             db.close()

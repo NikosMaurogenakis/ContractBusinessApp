@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
-from app.db.models import Document, User, Template, ActivityLog, DocumentSignatureField, DocumentSigner, DocumentRecipientField, DocumentRecipientFieldValue, DocumentPdfField
+from app.db.models import Document, User, Template, ActivityLog, DocumentActivity, DocumentSignatureField, DocumentSigner, DocumentRecipientField, DocumentRecipientFieldValue, DocumentPdfField
 from app.db import models
 from app.db.database import get_db
 from app.core.security import limiter, get_current_user
@@ -30,6 +30,48 @@ TEMPLATE_DIR = "templates_storage"
 FRONTEND_URL = settings.FRONTEND_URL
 SECRET_KEY = settings.SECRET_KEY
 ALGORITHM = settings.ALGORITHM
+
+def _document_activity_exists(
+    db: Session,
+    document: Document,
+    event_type: str,
+    actor_email: Optional[str] = None
+) -> bool:
+
+    query = db.query(DocumentActivity).filter(
+        DocumentActivity.document_id == document.id,
+        DocumentActivity.event_type == event_type
+    )
+
+    if actor_email:
+        query = query.filter(
+            DocumentActivity.actor_email ==
+            actor_email.lower().strip()
+        )
+    else:
+        query = query.filter(
+            DocumentActivity.actor_email.is_(None)
+        )
+
+    return query.first() is not None
+
+def _add_document_activity(
+    db: Session,
+    document: Document,
+    event_type: str,
+    actor_email: Optional[str] = None
+):
+    activity = DocumentActivity(
+        document_id=document.id,
+        event_type=event_type,
+        actor_email=(
+            actor_email.lower().strip()
+            if actor_email
+            else None
+        )
+    )
+
+    db.add(activity)
 
 def _is_document_owner(request: Request, document: Document) -> bool:
     token = request.cookies.get("fastsign_token")
@@ -607,6 +649,14 @@ async def set_signer_email(
 
     document.signer_email = data.signer_email.lower().strip()
     document.email_sent_at = datetime.now(timezone.utc)
+
+    _add_document_activity(
+        db,
+        document,
+        "sent",
+        document.signer_email
+    )
+
     db.commit()
     
     await notify_user(current_user.id, {"type": "updated"})
@@ -1396,6 +1446,14 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
     current_signer.status = "signed"
     current_signer.name = signer_name
     current_signer.signed_at = datetime.now(timezone.utc)
+
+    _add_document_activity(
+        db,
+        document,
+        "signed",
+        current_signer.email
+    )
+
     db.commit()
 
     await notify_user(document.owner_id, {"type": "updated"})
@@ -1788,6 +1846,13 @@ async def sign_document(
     document.signer_email = signer_email
     document.signed_at = datetime.now(timezone.utc)
 
+    _add_document_activity(
+        db,
+        document,
+        "signed",
+        signer_email
+    )
+
     cleanup_completed_document_fields(
         db,
         document
@@ -1906,11 +1971,33 @@ def get_document_status(secure_token: str, request: Request, signer: Optional[st
         if not is_owner and not current_signer:
             raise HTTPException(status_code=403, detail="Access Denied. You are not authorized to view this document.")
 
-        if not is_owner and not document.is_viewed:
+        if (
+            not is_owner
+            and current_signer
+            and not _document_activity_exists(
+                db,
+                document,
+                "opened",
+                current_signer.email
+            )
+        ):
             document.is_viewed = True
+
+            _add_document_activity(
+                db,
+                document,
+                "opened",
+                current_signer.email
+            )
+
             db.commit()
+
             if document.owner and document.owner.email_notifications:
-                print(f"\n📧 EMAIL NOTIFICATION: [{current_signer.email if current_signer else 'A signer'}] opened [{document.title}]\n")
+                print(
+                    f"\n📧 EMAIL NOTIFICATION: "
+                    f"[{current_signer.email}] opened "
+                    f"[{document.title}]\n"
+                )
 
         recipient_fields = [
             {
@@ -1947,12 +2034,39 @@ def get_document_status(secure_token: str, request: Request, signer: Optional[st
     
     requires_verification = False
 
-    if not is_owner and not document.is_viewed and not requires_verification:
+    if (
+        not is_owner
+        and not requires_verification
+        and not _document_activity_exists(
+            db,
+            document,
+            "opened",
+            document.signer_email
+        )
+    ):
         document.is_viewed = True
+
+        _add_document_activity(
+            db,
+            document,
+            "opened",
+            document.signer_email
+        )
+
         db.commit()
+
         if document.owner and document.owner.email_notifications:
-            client_identifier = document.signer_email if document.signer_email else "An unknown client"
-            print(f"\n📧 EMAIL NOTIFICATION: [{client_identifier}] opened [{document.title}]\n")
+            client_identifier = (
+                document.signer_email
+                if document.signer_email
+                else "An unknown client"
+            )
+
+            print(
+                f"\n📧 EMAIL NOTIFICATION: "
+                f"[{client_identifier}] opened "
+                f"[{document.title}]\n"
+            )
 
     recipient_fields = [
         {
@@ -1979,6 +2093,49 @@ def get_document_status(secure_token: str, request: Request, signer: Optional[st
         "requires_verification": requires_verification,
         "is_multi_signer": False,
         "recipient_fields": recipient_fields
+    }
+
+@router.get("/{secure_token}/activity")
+def get_document_activity(
+    secure_token: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    activities = (
+        db.query(DocumentActivity)
+        .filter(
+            DocumentActivity.document_id == document.id
+        )
+        .order_by(
+            DocumentActivity.created_at.desc(),
+            DocumentActivity.id.desc()
+        )
+        .all()
+    )
+
+    return {
+        "document_title": document.title,
+        "activities": [
+            {
+                "id": activity.id,
+                "event_type": activity.event_type,
+                "actor_email": activity.actor_email,
+                "created_at": activity.created_at
+            }
+            for activity in activities
+        ]
     }
 
 @router.put("/{secure_token}/rename")
@@ -2144,7 +2301,15 @@ async def send_reminder_now(secure_token: str, db: Session = Depends(get_db), cu
 
         for signer in pending_signers:
             send_multi_signer_reminder_email(signer.email, document.title, document.secure_token, signer.id)
+
             signer.reminder_sent = True
+
+            _add_document_activity(
+                db,
+                document,
+                "reminder_sent",
+                signer.email
+            )
 
         db.commit()
         return {"message": f"Reminder sent to {len(pending_signers)} signer(s)"}
@@ -2157,6 +2322,8 @@ async def send_reminder_now(secure_token: str, db: Session = Depends(get_db), cu
 
     send_reminder_email(document.signer_email, document.title, document.secure_token)
     document.reminder_sent = True
+    _add_document_activity(db, document, "reminder_sent", document.signer_email)
+
     db.commit()
 
     return {"message": "Reminder sent"}
@@ -2768,6 +2935,13 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
         print(f"-----------------------------------------\n", flush=True)
 
         signer.invited_at = datetime.now(timezone.utc)
+
+        _add_document_activity(
+            db,
+            document,
+            "sent",
+            signer.email
+        )
 
     db.commit()
 
