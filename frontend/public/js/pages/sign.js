@@ -1,5 +1,58 @@
 let currentRecipientFields = [];
 
+async function establishSigningSession(
+    token,
+    magicToken,
+    signerId
+) {
+    if (!magicToken) {
+        return {
+            ok: true,
+            detail: null
+        };
+    }
+
+    const response = await apiFetch(
+        `/documents/${token}/signing-session`,
+        {
+            method: 'POST',
+            body: {
+                magic: magicToken,
+                signer: signerId || null
+            }
+        }
+    );
+
+    if (!response.ok) {
+        const data =
+            await response.json().catch(() => ({}));
+
+        return {
+            ok: false,
+            detail: data.detail || null
+        };
+    }
+
+    const cleanParams = new URLSearchParams();
+
+    cleanParams.set('token', token);
+
+    if (signerId) {
+        cleanParams.set('signer', signerId);
+    }
+
+    window.history.replaceState(
+        {},
+        '',
+        `${window.location.pathname}?${cleanParams.toString()}`
+    );
+
+    return {
+        ok: true,
+        detail: null
+    };
+}
+
 window.addEventListener('pageshow', function (event) {
     const navigation =
         window.performance &&
@@ -16,8 +69,12 @@ window.addEventListener('pageshow', function (event) {
 
 document.addEventListener('DOMContentLoaded', async () => {
     const urlParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(
+        window.location.hash.substring(1)
+    );
+
     const token = urlParams.get('token');
-    let magicToken = urlParams.get('magic');
+    const magicToken = hashParams.get('magic');
     const signerId = urlParams.get('signer');
 
     const gate = document.getElementById('security-gate');
@@ -26,32 +83,83 @@ document.addEventListener('DOMContentLoaded', async () => {
     const detailsContainer = document.getElementById('signer-details-container');
     const gateError = document.getElementById('gate-error');
 
-    if (!token) {
+    function showUnavailableState(reason = null) {
+        const title =
+            document.getElementById('unavailable-title');
+
+        const message =
+            document.getElementById('unavailable-message');
+
+        if (reason === 'document_expired') {
+            title.textContent =
+                'Signing request expired';
+
+            message.textContent =
+                'This signing request has expired. Please contact the sender if you still need to sign this document.';
+        } else {
+            title.textContent =
+                'Link Unavailable';
+
+            message.textContent =
+                'This agreement is no longer accessible. It has either been already signed, or the sender has deleted the document.';
+        }
+
         unavailableScreen.classList.remove('hidden');
+        gate.classList.add('hidden');
+        mainContent.classList.add('hidden');
+    }
+
+    if (!token) {
+        showUnavailableState();
         return;
     }
 
-    window.checkAccess = async function (emailToVerify) {
+    if (magicToken) {
         try {
-            let fetchPath = `/documents/${token}/status`;
-            const qp = new URLSearchParams();
+            const sessionResult =
+                await establishSigningSession(
+                    token,
+                    magicToken,
+                    signerId
+                );
 
-            if (signerId) {
-                qp.set('signer', signerId);
-            } else if (magicToken && !emailToVerify) {
-                qp.set('magic', magicToken);
-            } else if (emailToVerify) {
-                qp.set('email', emailToVerify);
+            if (!sessionResult.ok) {
+                showUnavailableState(
+                    sessionResult.detail
+                );
+
+                return;
             }
 
-            const qpString = qp.toString();
-            if (qpString) fetchPath += `?${qpString}`;
+        } catch (error) {
+            console.error(
+                "Failed to establish signing session:",
+                error
+            );
+
+            showUnavailableState();
+            return;
+        }
+    }
+
+    window.checkAccess = async function () {
+        try {
+            let fetchPath = `/documents/${token}/status`;
+
+            if (signerId) {
+                fetchPath += `?signer=${encodeURIComponent(signerId)}`;
+            }
 
             const response = await apiFetch(fetchPath);
 
             if (!response.ok) {
-                unavailableScreen.classList.remove('hidden');
-                gate.classList.add('hidden');
+                const errorData =
+                    await response.json().catch(() => ({}));
+
+                showUnavailableState(
+                    errorData.detail || null
+                );
+
                 return false;
             }
 
@@ -123,26 +231,32 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }
 
-            if (data.requires_verification) {
-                gate.classList.remove('hidden');
-                mainContent.classList.add('hidden');
-                return false;
-            } else {
-                gate.classList.add('hidden');
-                mainContent.classList.remove('hidden');
-                detailsContainer.classList.remove('hidden');
+            gate.classList.add('hidden');
+            mainContent.classList.remove('hidden');
+            detailsContainer.classList.remove('hidden');
 
-                if (data.signer_email) {
-                    const emailInput = document.getElementById('signer-email-input');
-                    emailInput.value = data.signer_email;
-                    emailInput.readOnly = true;
-                    emailInput.classList.add('bg-gray-100', 'cursor-not-allowed', 'text-gray-500');
-                }
+            if (data.signer_email) {
+                const emailInput =
+                    document.getElementById('signer-email-input');
 
-                loadPdfIntoIframe(token, magicToken, signerId);
-                setTimeout(resizeCanvas, 300);
-                return true;
+                emailInput.value = data.signer_email;
+                emailInput.readOnly = true;
+
+                emailInput.classList.add(
+                    'bg-gray-100',
+                    'cursor-not-allowed',
+                    'text-gray-500'
+                );
             }
+
+            loadPdfIntoIframe(
+                token,
+                signerId
+            );
+
+            setTimeout(resizeCanvas, 300);
+
+            return true;
 
         } catch (error) {
             console.error("Σφάλμα σύνδεσης:", error);
@@ -172,81 +286,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     await checkAccess();
-
-    const verifyBtn = document.getElementById('verify-email-btn');
-    const verifyInput = document.getElementById('verify-email-input');
-
-    verifyBtn.addEventListener('click', async () => {
-        const emailInput = document.getElementById('verify-email-input');
-        const email = emailInput.value.trim();
-        const gateError = document.getElementById('gate-error');
-
-        const nonAsciiRegex = /[^\x00-\x7F]/;
-        if (nonAsciiRegex.test(email)) {
-            gateError.textContent = "The email address must contain only standard English characters.";
-            gateError.classList.remove('hidden');
-            return;
-        }
-
-        if (!email) {
-            gateError.textContent = "Please enter your email.";
-            gateError.classList.remove('hidden');
-            return;
-        }
-
-        const originalText = verifyBtn.textContent;
-        verifyBtn.textContent = "Verifying...";
-        verifyBtn.disabled = true;
-
-        try {
-            const vRes = await apiFetch(`/documents/verify-access/${token}`, {
-                method: 'POST',
-                body: { email: email }
-            });
-
-            if (vRes.ok) {
-                const vData = await vRes.json();
-                if (vData.magic_token) {
-                    magicToken = vData.magic_token;
-                }
-                await checkAccess(email);
-
-            } else if (vRes.status === 429) {
-                gateError.textContent = "Too many attempts. Please wait 1 minute and try again.";
-                gateError.classList.remove('hidden');
-                verifyBtn.textContent = originalText;
-                verifyBtn.disabled = false;
-            } else {
-                gateError.textContent = "Access Denied: This email is not authorized to sign this document.";
-                gateError.classList.remove('hidden');
-                verifyBtn.textContent = originalText;
-                verifyBtn.disabled = false;
-            }
-        } catch (err) {
-            gateError.textContent = "Network error. Please try again.";
-            gateError.classList.remove('hidden');
-            verifyBtn.textContent = originalText;
-            verifyBtn.disabled = false;
-        }
-    });
 });
 
-function loadPdfIntoIframe(token, currentMagicToken, signerId) {
-    let pdfUrl = `${API_URL}/documents/view/${token}`;
-    const params = new URLSearchParams();
+function loadPdfIntoIframe(token, signerId) {
+    let pdfUrl =
+        `${API_URL}/documents/view/${token}`;
 
     if (signerId) {
-        params.set('signer', signerId);
-    } else if (currentMagicToken) {
-        params.set('magic', currentMagicToken);
+        pdfUrl +=
+            `?signer=${encodeURIComponent(signerId)}`;
     }
 
-    const paramsString = params.toString();
-    if (paramsString) pdfUrl += `?${paramsString}`;
-    pdfUrl += `#navpanes=0&toolbar=0&view=FitH`;
+    pdfUrl +=
+        `#navpanes=0&toolbar=0&view=FitH`;
 
-    const iframe = document.getElementById('pdf-iframe');
-    if (iframe) iframe.src = pdfUrl;
+    const iframe =
+        document.getElementById('pdf-iframe');
+
+    if (iframe) {
+        iframe.src = pdfUrl;
+    }
 }
 
 function goToSuccessPage(token, signerId = null, downloadUrl = null) {
@@ -414,7 +473,24 @@ function startWaitingPoll(token, signerId) {
     waitingPollInterval = setInterval(async () => {
         try {
             const res = await apiFetch(`/documents/${token}/status?signer=${signerId}`);
-            if (!res.ok) return;
+            if (!res.ok) {
+                const errorData =
+                    await res.json().catch(() => ({}));
+
+                if (
+                    res.status === 410 &&
+                    errorData.detail === 'document_expired'
+                ) {
+                    clearInterval(waitingPollInterval);
+                    waitingPollInterval = null;
+
+                    showUnavailableState(
+                        'document_expired'
+                    );
+                }
+
+                return;
+            }
 
             const data = await res.json();
             if (data.all_signed) {
@@ -843,8 +919,24 @@ if (submitBtn) {
                     return;
                 }
             } else {
-                const errData = await response.json().catch(() => ({}));
-                const { fieldErrors, generalMessage } = extractFieldErrors(errData);
+                const errData =
+                    await response.json().catch(() => ({}));
+
+                if (
+                    response.status === 410 &&
+                    errData.detail === 'document_expired'
+                ) {
+                    showUnavailableState(
+                        'document_expired'
+                    );
+
+                    return;
+                }
+
+                const {
+                    fieldErrors,
+                    generalMessage
+                } = extractFieldErrors(errData);
 
                 const allMessages = [...Object.values(fieldErrors)];
                 if (generalMessage) allMessages.push(generalMessage);

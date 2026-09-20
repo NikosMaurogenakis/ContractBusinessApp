@@ -1,5 +1,6 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import List, Optional, Any, Literal
+from datetime import date
 import re
 
 class AssignSignerRequest(BaseModel):
@@ -13,6 +14,9 @@ class UseTemplateRequest(BaseModel):
 
 class RenameDocumentRequest(BaseModel):
     new_title: str
+
+class SetDocumentExpirationRequest(BaseModel):
+    expires_on: Optional[date] = None
 
 class RecipientFieldValueItem(BaseModel):
     field_id: int

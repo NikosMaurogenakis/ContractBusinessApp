@@ -61,7 +61,6 @@ async def register_user(request: Request, user: schemas.UserCreate, db: Session 
 
     return {"message": "User created successfully. Please check your email to verify.", "pending_email": new_user.email}
 
-
 @router.post("/login")
 @limiter.limit("5/minute")
 def login(request: Request, response: Response, user_credentials: schemas.UserLogin, db: Session = Depends(get_db)):

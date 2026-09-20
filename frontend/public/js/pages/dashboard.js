@@ -3496,8 +3496,68 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 });
 
+function getExpirationHtml(expiresOn, isSigned) {
+    if (!expiresOn || isSigned) {
+        return '';
+    }
+
+    const parts = expiresOn.split('-');
+
+    if (parts.length !== 3) {
+        return '';
+    }
+
+    const year = Number(parts[0]);
+    const month = Number(parts[1]);
+    const day = Number(parts[2]);
+
+    const displayDate = new Date(
+        year,
+        month - 1,
+        day
+    );
+
+    if (isNaN(displayDate.getTime())) {
+        return '';
+    }
+
+    const todayUtc =
+        new Date().toISOString().slice(0, 10);
+
+    const isExpired =
+        todayUtc > expiresOn;
+
+    const currentYear =
+        new Date().getUTCFullYear();
+
+    const formattedDate =
+        displayDate.toLocaleDateString(
+            undefined,
+            {
+                month: 'short',
+                day: 'numeric',
+                ...(year !== currentYear
+                    ? { year: 'numeric' }
+                    : {})
+            }
+        );
+
+    return `
+        <span class="text-xs ${
+            isExpired
+                ? 'text-red-500 font-semibold'
+                : 'text-gray-400'
+        }">
+            ${isExpired ? 'Expired' : 'Expires'}
+            ${formattedDate}
+        </span>
+    `;
+}
+
 function generateAgreementHTML(docData, isFirst = false, isLast = false) {
     const isSigned = docData.status === 'signed';
+
+    const expirationHtml = getExpirationHtml(docData.expires_on, isSigned);
 
     const previewUrl = isSigned
         ? `${API_URL}/documents/view-signed/${docData.secure_token}`
@@ -3547,6 +3607,7 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
             </button>
             <div id="${moreMenuId}" class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[160px] py-1">
                 ${!isSigned ? `<button onclick="closeMoreMenu('${moreMenuId}'); openSignaturePositionModal('document', '${docData.secure_token}', () => {})" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>Prepare Document</button>` : ''}
+                ${!isSigned ? `<button onclick="closeMoreMenu('${moreMenuId}'); openExpirationModal('${docData.secure_token}', '${docData.expires_on || ''}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3M5 11h14M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z"></path></svg> Set Expiration </button>` : ''}
                 ${!isSigned ? `<button onclick="closeMoreMenu('${moreMenuId}'); sendReminderNow('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>Send Reminder Now</button>` : ''}
                 <button onclick="closeMoreMenu('${moreMenuId}'); renameDocument('${docData.secure_token}', '${safeTitle}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>Rename</button>
                 <div class="border-t border-gray-100 my-1"></div>
@@ -3562,7 +3623,14 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
                 <div class="flex items-center gap-2 mb-1">
                     <span class="w-2 h-2 rounded-full ${statusColor}"></span>
                     <span class="text-xs font-bold ${statusTextColor} tracking-wider uppercase">${docData.status}</span>
-                    ${docData.signer_email ? `<span class="text-xs text-gray-400">(${docData.signer_email})</span>` : ''}
+
+                    ${expirationHtml}
+
+                    ${docData.signer_email ? `
+                        <span class="text-xs text-gray-400">
+                            (${docData.signer_email})
+                        </span>
+                    ` : ''}
 
                     ${!isSigned && docData.reminder_sent ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 select-none uppercase tracking-wider">🔔 Reminder Sent</span>` : ''}
                 </div>
@@ -3642,6 +3710,7 @@ async function loadRecentAgreements() {
 
 let currentTokenToRename = null;
 let currentTemplateToRename = null;
+let currentTokenToExpiration = null;
 let currentTokenToDelete = null;
 let currentSignerToRemove = null;
 let currentTemplateToDelete = null;
@@ -3653,6 +3722,182 @@ function refreshCurrentList() {
         loadRecentAgreements();
     }
 }
+
+function updateExpirationInputState() {
+    const dateRadio =
+        document.getElementById('expiration-date');
+
+    const dateInput =
+        document.getElementById('expiration-date-input');
+
+    dateInput.disabled = !dateRadio.checked;
+}
+
+function openExpirationModal(token, expiresOn = null) {
+    if (!checkTokenExp()) return;
+
+    currentTokenToExpiration = token;
+
+    const modal =
+        document.getElementById('expiration-modal');
+
+    const noneRadio =
+        document.getElementById('expiration-none');
+
+    const dateRadio =
+        document.getElementById('expiration-date');
+
+    const dateInput =
+        document.getElementById('expiration-date-input');
+
+    const error =
+        document.getElementById('expiration-error');
+
+    const today = new Date();
+
+    const localToday =
+        `${today.getFullYear()}-` +
+        `${String(today.getMonth() + 1).padStart(2, '0')}-` +
+        `${String(today.getDate()).padStart(2, '0')}`;
+
+    dateInput.min = localToday;
+
+    error.classList.add('hidden');
+    error.textContent = '';
+
+    if (expiresOn) {
+        dateRadio.checked = true;
+        noneRadio.checked = false;
+        dateInput.value = expiresOn;
+    } else {
+        noneRadio.checked = true;
+        dateRadio.checked = false;
+        dateInput.value = '';
+    }
+
+    updateExpirationInputState();
+
+    modal.classList.remove('hidden');
+}
+
+
+function closeExpirationModal() {
+    currentTokenToExpiration = null;
+
+    document
+        .getElementById('expiration-modal')
+        .classList.add('hidden');
+}
+
+
+document
+    .getElementById('expiration-none')
+    .addEventListener(
+        'change',
+        updateExpirationInputState
+    );
+
+
+document
+    .getElementById('expiration-date')
+    .addEventListener(
+        'change',
+        updateExpirationInputState
+    );
+
+
+document
+    .getElementById('save-expiration-btn')
+    .addEventListener('click', async function () {
+
+        if (!checkTokenExp()) return;
+        if (!currentTokenToExpiration) return;
+
+        const dateRadio =
+            document.getElementById('expiration-date');
+
+        const dateInput =
+            document.getElementById('expiration-date-input');
+
+        const error =
+            document.getElementById('expiration-error');
+
+        error.classList.add('hidden');
+        error.textContent = '';
+
+        let expiresOn = null;
+
+        if (dateRadio.checked) {
+            expiresOn = dateInput.value;
+
+            if (!expiresOn) {
+                error.textContent =
+                    'Please choose an expiration date.';
+
+                error.classList.remove('hidden');
+                return;
+            }
+        }
+
+        const btn = this;
+        const originalText = btn.textContent;
+
+        btn.textContent = 'Saving...';
+        btn.disabled = true;
+
+        try {
+
+            const response = await apiFetch(
+                `/documents/${currentTokenToExpiration}/expiration`,
+                {
+                    method: 'PUT',
+                    body: {
+                        expires_on: expiresOn
+                    }
+                }
+            );
+
+            if (response.status === 401) {
+                await redirectToExpiredLogin(response);
+                return;
+            }
+
+            if (!response.ok) {
+                const data =
+                    await response.json().catch(() => ({}));
+
+                error.textContent =
+                    data.detail ||
+                    'Failed to update expiration.';
+
+                error.classList.remove('hidden');
+                return;
+            }
+
+            closeExpirationModal();
+
+            showToast(
+                expiresOn
+                    ? 'Expiration date updated.'
+                    : 'Expiration removed.',
+                'success'
+            );
+
+            refreshCurrentList();
+
+        } catch (err) {
+            console.error(err);
+
+            error.textContent =
+                'Failed to update expiration. Please try again.';
+
+            error.classList.remove('hidden');
+
+        } finally {
+            btn.textContent = originalText;
+            btn.disabled = false;
+        }
+    });
 
 function renameDocument(token, currentTitle) {
     if (!checkTokenExp()) return;

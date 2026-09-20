@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Boolean, Float
+from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Boolean, Float, Date
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from datetime import datetime, timezone
@@ -42,6 +42,7 @@ class Document(Base):
     
     signer_email = Column(String, nullable=True)
     email_sent_at = Column(DateTime(timezone=True), nullable=True)
+    expires_on = Column(Date, nullable=True)
     status = Column(String, default="pending")
     secure_token = Column(String, unique=True, index=True, nullable=False)
     is_viewed = Column(Boolean, default=False)

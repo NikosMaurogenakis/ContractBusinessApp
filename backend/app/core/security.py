@@ -65,7 +65,23 @@ def get_current_user(request: Request, response: Response, db: Session = Depends
     original_iat = datetime.fromtimestamp(iat_raw, tz=timezone.utc) if iat_raw else datetime.now(timezone.utc)
 
     if datetime.now(timezone.utc) - original_iat > timedelta(days=SESSION_ABSOLUTE_CAP_DAYS):
-        raise HTTPException(status_code=401, detail="session_max_age_exceeded")
+        response.delete_cookie(
+            key="fastsign_token",
+            path="/",
+            httponly=True,
+            secure=True,
+            samesite="strict"
+        )
+
+        cookie_header = response.headers.get("set-cookie")
+
+        raise HTTPException(
+            status_code=401,
+            detail="session_max_age_exceeded",
+            headers={
+                "Set-Cookie": cookie_header
+            } if cookie_header else None
+        )
 
     new_token = create_access_token(
         data={"sub": user.email, "type": "session"},

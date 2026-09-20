@@ -7,11 +7,21 @@ from app.services.email_service import send_reminder_email, send_multi_signer_re
 
 subscribers: dict[int, list[asyncio.Queue]] = {}
 
+def _is_document_expired(document) -> bool:
+    if document.status == "signed":
+        return False
+
+    if document.expires_on is None:
+        return False
+
+    return (
+        datetime.now(timezone.utc).date()
+        > document.expires_on
+    )
 
 async def notify_user(user_id: int, payload: dict):
     for queue in subscribers.get(user_id, []):
         await queue.put(payload)
-
 
 async def check_for_reminders():
     while True:
@@ -28,9 +38,16 @@ async def check_for_reminders():
 
             now = datetime.now(timezone.utc)
             pending_docs = [
-                doc for doc in pending_docs
-                if doc.owner and doc.owner.reminder_days and
-                timedelta(days=doc.owner.reminder_days) <= (now - doc.email_sent_at) < timedelta(days=doc.owner.reminder_days + 1)
+                doc
+                for doc in pending_docs
+                if (
+                    doc.owner
+                    and doc.owner.reminder_days
+                    and not _is_document_expired(doc)
+                    and timedelta(days=doc.owner.reminder_days)
+                    <= (now - doc.email_sent_at)
+                    < timedelta(days=doc.owner.reminder_days + 1)
+                )
             ]
 
             for doc in pending_docs:
@@ -65,9 +82,17 @@ async def check_for_reminders_multi_signer():
 
             now = datetime.now(timezone.utc)
             pending_signers = [
-                s for s in pending_signers
-                if s.document and s.document.owner and s.document.owner.reminder_days and
-                timedelta(days=s.document.owner.reminder_days) <= (now - s.invited_at) < timedelta(days=s.document.owner.reminder_days + 1)
+                s
+                for s in pending_signers
+                if (
+                    s.document
+                    and s.document.owner
+                    and s.document.owner.reminder_days
+                    and not _is_document_expired(s.document)
+                    and timedelta(days=s.document.owner.reminder_days)
+                    <= (now - s.invited_at)
+                    < timedelta(days=s.document.owner.reminder_days + 1)
+                )
             ]
 
             for signer in pending_signers:
@@ -99,6 +124,12 @@ async def check_for_reminders_real():
                 models.Document.reminder_sent == False,
                 models.Document.created_at <= three_days_ago
             ).all()
+
+            pending_docs = [
+                doc
+                for doc in pending_docs
+                if not _is_document_expired(doc)
+            ]
 
             for doc in pending_docs:
                 send_reminder_email(doc.signer_email, doc.title, doc.secure_token)

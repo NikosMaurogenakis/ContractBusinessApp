@@ -8,6 +8,24 @@ from app.core.config import settings
 sender_email = settings.SUPER_ADMIN_EMAIL
 sender_password = settings.SUPER_SENDER_PASSWORD
 
+def create_signing_magic_token(
+    receiver_email: str,
+    secure_token: str,
+    signer_id: str | None = None
+):
+    payload = {
+        "sub": receiver_email.lower().strip(),
+        "doc": secure_token
+    }
+
+    if signer_id:
+        payload["signer"] = signer_id
+
+    return jwt.encode(
+        payload,
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM
+    )
 
 def send_real_email(receiver_email: str, verify_url: str):
     msg = MIMEMultipart("alternative")
@@ -36,8 +54,24 @@ def send_real_email(receiver_email: str, verify_url: str):
     except Exception as e:
         print(f"Failed to send email: {e}", flush=True)
 
-def send_multi_signer_reminder_email(receiver_email: str, doc_title: str, secure_token: str, signer_id: str):
-    sign_url = f"{settings.FRONTEND_URL}/sign.html?token={secure_token}&signer={signer_id}"
+def send_multi_signer_reminder_email(
+    receiver_email: str,
+    doc_title: str,
+    secure_token: str,
+    signer_id: str
+):
+    magic_token = create_signing_magic_token(
+        receiver_email,
+        secure_token,
+        signer_id
+    )
+
+    sign_url = (
+        f"{settings.FRONTEND_URL}/sign.html"
+        f"?token={secure_token}"
+        f"&signer={signer_id}"
+        f"#magic={magic_token}"
+    )
 
     print(f"\n--- MOCK EMAIL (MULTI-SIGNER REMINDER) ---", flush=True)
     print(f"To: {receiver_email}", flush=True)
@@ -45,14 +79,21 @@ def send_multi_signer_reminder_email(receiver_email: str, doc_title: str, secure
     print(f"Link: {sign_url}", flush=True)
     print(f"-------------------------------------------\n", flush=True)
 
-def send_reminder_email(receiver_email: str, doc_title: str, secure_token: str):
-    expire = datetime.now(timezone.utc) + timedelta(days=30)
-    magic_token = jwt.encode(
-        {"sub": receiver_email, "doc": secure_token, "exp": expire},
-        settings.SECRET_KEY,
-        algorithm=settings.ALGORITHM
+def send_reminder_email(
+    receiver_email: str,
+    doc_title: str,
+    secure_token: str
+):
+    magic_token = create_signing_magic_token(
+        receiver_email,
+        secure_token
     )
-    sign_url = f"{settings.FRONTEND_URL}/sign.html?token={secure_token}&magic={magic_token}"
+
+    sign_url = (
+        f"{settings.FRONTEND_URL}/sign.html"
+        f"?token={secure_token}"
+        f"#magic={magic_token}"
+    )
 
     print(f"\n--- MOCK EMAIL (REMINDER) ---", flush=True)
     print(f"To: {receiver_email}", flush=True)
@@ -61,13 +102,17 @@ def send_reminder_email(receiver_email: str, doc_title: str, secure_token: str):
     print(f"-----------------------------\n", flush=True)
 
 def send_reminder_email_real(receiver_email: str, doc_title: str, secure_token: str):
-    expire = datetime.now(timezone.utc) + timedelta(days=30)
-    magic_token = jwt.encode(
-        {"sub": receiver_email, "doc": secure_token, "exp": expire},
-        settings.SECRET_KEY,
-        algorithm=settings.ALGORITHM
+
+    magic_token = create_signing_magic_token(
+        receiver_email,
+        secure_token
     )
-    sign_url = f"{settings.FRONTEND_URL}/sign.html?token={secure_token}&magic={magic_token}"
+
+    sign_url = (
+        f"{settings.FRONTEND_URL}/sign.html"
+        f"?token={secure_token}"
+        f"#magic={magic_token}"
+    )
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = f"Action Required: Please sign {doc_title}"

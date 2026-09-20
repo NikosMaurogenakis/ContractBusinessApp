@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request, Header, Query, Form, Response
+from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request, Header, Query, Form, Response, Body
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
@@ -10,13 +10,13 @@ from app.core.config import settings
 from app.functions import normalize_text
 from app.services.background_jobs import notify_user, subscribers
 from app.services.pdf_service import vectors_to_image, get_unicode_font_path, apply_digital_seal
-from app.services.email_service import send_multi_signer_reminder_email, send_reminder_email
+from app.services.email_service import send_multi_signer_reminder_email, send_reminder_email, create_signing_magic_token
 from app.schemas import documents as schemas
 from urllib.parse import quote
 from typing import Optional
 import pymupdf as fitz
 from PIL import Image
-import asyncio, json, os, uuid, shutil, re
+import asyncio, json, os, uuid, shutil, re, hashlib
 from jose import jwt, JWTError
 from dotenv import load_dotenv
 
@@ -30,6 +30,124 @@ TEMPLATE_DIR = "templates_storage"
 FRONTEND_URL = settings.FRONTEND_URL
 SECRET_KEY = settings.SECRET_KEY
 ALGORITHM = settings.ALGORITHM
+
+def _is_document_owner(request: Request, document: Document) -> bool:
+    token = request.cookies.get("fastsign_token")
+
+    if not token:
+        return False
+
+    try:
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
+
+        return bool(
+            document.owner
+            and document.owner.email == payload.get("sub")
+        )
+
+    except JWTError:
+        return False
+
+
+def _signing_session_cookie_name(
+    secure_token: str,
+    signer_id: Optional[str] = None
+) -> str:
+    raw_value = f"{secure_token}:{signer_id or 'single'}"
+
+    digest = hashlib.sha256(
+        raw_value.encode("utf-8")
+    ).hexdigest()[:32]
+
+    return f"fastsign_signing_{digest}"
+
+def _get_signing_session(
+    request: Request,
+    document: Document,
+    signer_id: Optional[str] = None
+):
+    cookie_name = _signing_session_cookie_name(
+        document.secure_token,
+        signer_id
+    )
+
+    session_token = request.cookies.get(cookie_name)
+
+    if not session_token:
+        return None
+
+    try:
+        payload = jwt.decode(
+            session_token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
+    except JWTError:
+        return None
+
+    if payload.get("type") != "signing_session":
+        return None
+
+    if payload.get("doc") != document.secure_token:
+        return None
+
+    token_email = str(payload.get("sub") or "").lower().strip()
+
+    if document.signers:
+        if not signer_id:
+            return None
+
+        signer = next(
+            (
+                s
+                for s in document.signers
+                if s.id == signer_id
+            ),
+            None
+        )
+
+        if not signer:
+            return None
+
+        if payload.get("signer") != signer.id:
+            return None
+
+        if token_email != signer.email.lower().strip():
+            return None
+
+        return payload
+
+    if document.signer_email:
+        if payload.get("signer") is not None:
+            return None
+
+        if token_email != document.signer_email.lower().strip():
+            return None
+
+        return payload
+
+    return None
+
+def _is_document_expired(document: Document) -> bool:
+    if document.status == "signed":
+        return False
+
+    if document.expires_on is None:
+        return False
+
+    return datetime.now(timezone.utc).date() > document.expires_on
+
+
+def _raise_if_document_expired(document: Document):
+    if _is_document_expired(document):
+        raise HTTPException(
+            status_code=410,
+            detail="document_expired"
+        )
 
 os.makedirs(TEMPLATE_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -212,7 +330,6 @@ def get_all_documents(skip: int = 0, limit: int = 6, search: str = "", current_u
 def view_document(
     secure_token: str, 
     request: Request,
-    magic: Optional[str] = Query(None),
     signer: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
@@ -222,35 +339,39 @@ def view_document(
     ).first()
 
     if not document or not os.path.exists(document.file_url):
-        raise HTTPException(status_code=404, detail="Document not found or deleted.")
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found or deleted."
+        )
 
-    is_authorized = False
-
-    if document.signers:
-        if signer and any(s.id == signer for s in document.signers):
-            is_authorized = True
-    elif not document.signer_email:
-        is_authorized = True
-
-    token = request.cookies.get("fastsign_token")
-    if token:
-        try:
-            payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-            if document.owner and document.owner.email == payload.get("sub"):
-                is_authorized = True
-        except JWTError:
-            pass
-            
-    if magic and document.signer_email and not document.signers:
-        try:
-            payload = jwt.decode(magic, SECRET_KEY, algorithms=[ALGORITHM])
-            if payload.get("sub") == document.signer_email and payload.get("doc") == secure_token:
-                is_authorized = True
-        except JWTError:
-            pass
+    is_authorized = _is_document_owner(
+        request,
+        document
+    )
 
     if not is_authorized:
-        raise HTTPException(status_code=403, detail="Access Denied. You are not authorized to view this document.")
+        _raise_if_document_expired(document)
+
+    if not is_authorized:
+        if document.signers or document.signer_email:
+            is_authorized = (
+                _get_signing_session(
+                    request,
+                    document,
+                    signer
+                )
+                is not None
+            )
+        else:
+            # Documents without an assigned recipient keep
+            # the existing public-link behaviour.
+            is_authorized = True
+
+    if not is_authorized:
+        raise HTTPException(
+            status_code=403,
+            detail="Access Denied. You are not authorized to view this document."
+        )
 
     encoded_title = quote(f"{document.title}.pdf")
     return FileResponse(
@@ -260,25 +381,199 @@ def view_document(
     )
 
 @router.get("/info/{secure_token}")
-def get_document_info(secure_token: str, db: Session = Depends(get_db)):
-
+def get_document_info(
+    secure_token: str,
+    request: Request,
+    signer: Optional[str] = Query(None),
+    db: Session = Depends(get_db)
+):
     document = db.query(Document).filter(
         Document.secure_token == secure_token,
         Document.is_deleted == False
     ).first()
 
     if not document:
-        raise HTTPException(status_code=404, detail="Document not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
 
-    owner = db.query(User).filter(User.id == document.owner_id).first()
-    
+    is_authorized = _is_document_owner(
+        request,
+        document
+    )
+
+    if not is_authorized:
+        if document.signers or document.signer_email:
+            is_authorized = (
+                _get_signing_session(
+                    request,
+                    document,
+                    signer
+                )
+                is not None
+            )
+        else:
+            is_authorized = True
+
+    if not is_authorized:
+        raise HTTPException(
+            status_code=403,
+            detail="Access Denied."
+        )
+
+    owner = db.query(User).filter(
+        User.id == document.owner_id
+    ).first()
+
     return {
         "title": document.title,
         "status": document.status,
         "created_at": document.created_at,
         "owner_name": owner.full_name if owner else "Unknown Sender",
         "owner_email": owner.email if owner else "",
-        "requires_verification": bool(document.signer_email)
+        "requires_verification": False
+    }
+
+@router.post("/{secure_token}/signing-session")
+def create_signing_session(
+    secure_token: str,
+    response: Response,
+    magic: str = Body(...),
+    signer: Optional[str] = Body(None),
+    db: Session = Depends(get_db)
+):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+    
+    _raise_if_document_expired(document)
+
+    try:
+        magic_payload = jwt.decode(
+            magic,
+            SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
+    except JWTError:
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid signing link"
+        )
+
+    if magic_payload.get("doc") != secure_token:
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid signing link"
+        )
+
+    if document.signers:
+        if not signer:
+            raise HTTPException(
+                status_code=400,
+                detail="Missing signer identifier"
+            )
+
+        current_signer = next(
+            (
+                s
+                for s in document.signers
+                if s.id == signer
+            ),
+            None
+        )
+
+        if not current_signer:
+            raise HTTPException(
+                status_code=404,
+                detail="Signer not found"
+            )
+
+        if document.status == "signed":
+            raise HTTPException(
+                status_code=410,
+                detail="This signing link is no longer active"
+            )
+
+        token_email = str(
+            magic_payload.get("sub") or ""
+        ).lower().strip()
+
+        if (
+            token_email != current_signer.email.lower().strip()
+            or magic_payload.get("signer") != current_signer.id
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Invalid signing link"
+            )
+
+        session_email = current_signer.email
+        session_signer_id = current_signer.id
+
+    else:
+        if not document.signer_email:
+            raise HTTPException(
+                status_code=400,
+                detail="This document does not require a signing session"
+            )
+
+        if document.status == "signed":
+            raise HTTPException(
+                status_code=410,
+                detail="This signing link is no longer active"
+            )
+
+        token_email = str(
+            magic_payload.get("sub") or ""
+        ).lower().strip()
+
+        if (
+            token_email != document.signer_email.lower().strip()
+            or magic_payload.get("signer") is not None
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Invalid signing link"
+            )
+
+        session_email = document.signer_email
+        session_signer_id = None
+
+    session_payload = {
+        "type": "signing_session",
+        "doc": secure_token,
+        "sub": session_email.lower().strip(),
+        "signer": session_signer_id
+    }
+
+    session_token = jwt.encode(
+        session_payload,
+        SECRET_KEY,
+        algorithm=ALGORITHM
+    )
+
+    response.set_cookie(
+        key=_signing_session_cookie_name(
+            secure_token,
+            session_signer_id
+        ),
+        value=session_token,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+        path="/"
+    )
+
+    return {
+        "message": "Signing session created"
     }
 
 @router.post("/set-signer/{secure_token}")
@@ -291,12 +586,17 @@ async def set_signer_email(
     current_user = Depends(get_current_user)
 ):
     document = db.query(Document).filter(
-        Document.secure_token == secure_token, 
+        Document.secure_token == secure_token,
         Document.owner_id == current_user.id
     ).first()
     
     if not document:
-        raise HTTPException(status_code=404, detail="Document not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found."
+        )
+
+    _raise_if_document_expired(document)
 
     if document.signers:
         raise HTTPException(status_code=400, detail="This document already has multiple signers set up. Remove them first if you want to send it to a single recipient instead.")
@@ -311,15 +611,17 @@ async def set_signer_email(
     
     await notify_user(current_user.id, {"type": "updated"})
     
-    expire = datetime.now(timezone.utc) + timedelta(days=30)
-    magic_token = jwt.encode(
-        {"sub": document.signer_email, "doc": secure_token, "exp": expire}, 
-        SECRET_KEY, 
-        algorithm=ALGORITHM
+    magic_token = create_signing_magic_token(
+        document.signer_email,
+        secure_token
     )
-    
-    magic_link = f"http://localhost:8080/sign.html?token={secure_token}&magic={magic_token}"
-    
+
+    magic_link = (
+        f"{FRONTEND_URL}/sign.html"
+        f"?token={secure_token}"
+        f"#magic={magic_token}"
+    )
+
     print(f"\n{'='*60}")
     print(f"📧 [SIMULATED EMAIL] SENT TO: {document.signer_email}")
     print(f"Subject: {current_user.full_name} sent you a document to sign")
@@ -327,32 +629,6 @@ async def set_signer_email(
     print(f"{'='*60}\n")
     
     return {"message": "Signer email saved successfully."}
-
-@router.post("/verify-access/{secure_token}")
-@limiter.limit("5/minute")
-def verify_access(request: Request, secure_token: str, data: schemas.VerifyAccessRequest, db: Session = Depends(get_db)):
-
-    document = db.query(Document).filter(
-        Document.secure_token == secure_token,
-        Document.is_deleted == False
-    ).first()
-
-    if not document:
-        raise HTTPException(status_code=404, detail="Document not found")
-
-    if not document.signer_email:
-        return {"access_granted": True}
-        
-    if document.signer_email.lower() == data.email.lower().strip():
-        expire = datetime.now(timezone.utc) + timedelta(days=1)
-        magic_token = jwt.encode(
-            {"sub": document.signer_email, "doc": secure_token, "exp": expire}, 
-            SECRET_KEY, 
-            algorithm=ALGORITHM
-        )
-        return {"access_granted": True, "magic_token": magic_token}
-    else:
-        raise HTTPException(status_code=403, detail="Unauthorized email address.")
 
 def validate_recipient_field_values(
     document,
@@ -1232,10 +1508,45 @@ async def sign_document(
     ).first()
 
     if not document:
-        raise HTTPException(status_code=404, detail="Document not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    _raise_if_document_expired(document)
 
     if document.signers:
-        return await sign_multi_signer_document(document, signer, data, request, db)
+        signing_session = _get_signing_session(
+            request,
+            document,
+            signer
+        )
+
+        if not signing_session:
+            raise HTTPException(
+                status_code=403,
+                detail="Invalid or missing signing session"
+            )
+
+        return await sign_multi_signer_document(
+            document,
+            signer,
+            data,
+            request,
+            db
+        )
+
+    if document.signer_email:
+        signing_session = _get_signing_session(
+            request,
+            document
+        )
+
+        if not signing_session:
+            raise HTTPException(
+                status_code=403,
+                detail="Invalid or missing signing session"
+            )
 
     if document.status == "signed":
         raise HTTPException(status_code=400, detail="Document is already signed")
@@ -1251,7 +1562,7 @@ async def sign_document(
     else:
         client_ip = request.client.host or "Unknown IP"
 
-    signer_email = data.signer_email
+    signer_email = (document.signer_email or data.signer_email)
     signer_name = data.signer_name
     
     if data.signer_timestamp:
@@ -1492,14 +1803,10 @@ async def sign_document(
     if document.owner and document.owner.email_notifications:
         print(f"\n📧 EMAIL NOTIFICATION: [{signer_email}] signed [{document.title}]\n")
 
-    expire = datetime.now(timezone.utc) + timedelta(days=30)
-    magic_token = jwt.encode(
-        {"sub": signer_email, "doc": secure_token, "exp": expire}, 
-        SECRET_KEY, 
-        algorithm=ALGORITHM
+    download_url = (
+        f"http://localhost:8000"
+        f"/documents/view-signed/{secure_token}"
     )
-    
-    download_url = f"http://localhost:8000/documents/view-signed/{secure_token}?magic={magic_token}"
 
     print(f"\n{'='*60}")
     print(f"🎉 [DOCUMENT SIGNED SUCCESS]")
@@ -1514,7 +1821,6 @@ async def sign_document(
 def view_signed_document(
     secure_token: str, 
     request: Request,
-    magic: Optional[str] = Query(None),
     signer: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
@@ -1527,34 +1833,29 @@ def view_signed_document(
     if not document or not document.signed_file_url or not os.path.exists(document.signed_file_url):
         raise HTTPException(status_code=404, detail="Signed document not found.")
 
-    is_authorized = False
-
-    if document.signers:
-        if signer and any(s.id == signer for s in document.signers):
-            is_authorized = True
-    elif not document.signer_email:
-        is_authorized = True
-
-    token = request.cookies.get("fastsign_token")
-
-    if token:
-        try:
-            payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-            if document.owner and document.owner.email == payload.get("sub"):
-                is_authorized = True
-        except JWTError:
-            pass
-
-    if magic and document.signer_email and not document.signers:
-        try:
-            payload = jwt.decode(magic, SECRET_KEY, algorithms=[ALGORITHM])
-            if payload.get("sub") == document.signer_email and payload.get("doc") == secure_token:
-                is_authorized = True
-        except JWTError:
-            pass
+    is_authorized = _is_document_owner(
+        request,
+        document
+    )
 
     if not is_authorized:
-        raise HTTPException(status_code=403, detail="Access Denied. You are not authorized to view this document.")
+        if document.signers or document.signer_email:
+            is_authorized = (
+                _get_signing_session(
+                    request,
+                    document,
+                    signer
+                )
+                is not None
+            )
+        else:
+            is_authorized = True
+
+    if not is_authorized:
+        raise HTTPException(
+            status_code=403,
+            detail="Access Denied. You are not authorized to view this document."
+        )
 
     encoded_title = quote(f"Signed_{document.title}.pdf")
     return FileResponse(
@@ -1564,7 +1865,7 @@ def view_signed_document(
     )
 
 @router.get("/{secure_token}/status")
-def get_document_status(secure_token: str, request: Request, email: Optional[str] = None, magic: Optional[str] = None, signer: Optional[str] = None, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
+def get_document_status(secure_token: str, request: Request, signer: Optional[str] = None, db: Session = Depends(get_db)):
 
     document = db.query(Document).filter(
         Document.secure_token == secure_token,
@@ -1574,17 +1875,27 @@ def get_document_status(secure_token: str, request: Request, email: Optional[str
     if not document:
         raise HTTPException(status_code=404, detail="Document not found or deleted")
 
-    is_owner = False
+    is_owner = _is_document_owner(
+        request,
+        document
+    )
 
-    jwt_token = request.cookies.get("fastsign_token")
-    if jwt_token:
-        try:
-            payload = jwt.decode(jwt_token, SECRET_KEY, algorithms=[ALGORITHM])
-            token_email = payload.get("sub")
-            if document.owner and document.owner.email == token_email:
-                is_owner = True
-        except JWTError:
-            pass
+    if not is_owner:
+        _raise_if_document_expired(document)
+
+    if (
+        not is_owner
+        and (document.signers or document.signer_email)
+        and _get_signing_session(
+            request,
+            document,
+            signer
+        ) is None
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Access Denied. You are not authorized to view this document."
+        )
 
     sender_name = document.owner.full_name if document.owner else "Secure Sender"
     sender_email = document.owner.email if document.owner else ""
@@ -1633,24 +1944,8 @@ def get_document_status(secure_token: str, request: Request, email: Optional[str
             "all_signed": document.status == "signed",
             "recipient_fields": recipient_fields
         }
-
-    is_verified = False
-    if document.signer_email:
-        if email and document.signer_email.lower().strip() == email.lower().strip():
-            is_verified = True
-        
-        elif magic and magic != "true":
-            try:
-                payload = jwt.decode(magic, SECRET_KEY, algorithms=[ALGORITHM])
-                token_email = payload.get("sub")
-                token_doc = payload.get("doc")
-                
-                if token_email == document.signer_email and token_doc == secure_token:
-                    is_verified = True
-            except JWTError:
-                pass
-
-    requires_verification = bool(document.signer_email) and not is_verified
+    
+    requires_verification = False
 
     if not is_owner and not document.is_viewed and not requires_verification:
         document.is_viewed = True
@@ -1706,6 +2001,57 @@ async def rename_document(
     db.commit()
     await notify_user(current_user.id, {"type": "updated"})
     return {"message": "Document renamed successfully"}
+
+@router.put("/{secure_token}/expiration")
+async def set_document_expiration(
+    secure_token: str,
+    data: schemas.SetDocumentExpirationRequest,
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
+):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    if document.status == "signed":
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot set expiration on an already-signed document"
+        )
+
+    if (
+        data.expires_on is not None
+        and data.expires_on < datetime.now(timezone.utc).date()
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Expiration date cannot be in the past"
+        )
+
+    document.expires_on = data.expires_on
+    db.commit()
+
+    await notify_user(
+        current_user.id,
+        {"type": "updated"}
+    )
+
+    return {
+        "message": "Document expiration updated successfully",
+        "expires_on": (
+            document.expires_on.isoformat()
+            if document.expires_on
+            else None
+        )
+    }
 
 @router.delete("/{secure_token}")
 async def delete_document(
@@ -1774,10 +2120,18 @@ async def send_reminder_now(secure_token: str, db: Session = Depends(get_db), cu
     ).first()
 
     if not document:
-        raise HTTPException(status_code=404, detail="Document not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
 
     if document.status == "signed":
-        raise HTTPException(status_code=400, detail="Document is already signed")
+        raise HTTPException(
+            status_code=400,
+            detail="Document is already signed"
+        )
+
+    _raise_if_document_expired(document)
 
     if document.signers:
         pending_signers = [s for s in document.signers if s.status == "pending" and not s.reminder_sent]
@@ -2374,7 +2728,12 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
     ).first()
 
     if not document:
-        raise HTTPException(status_code=404, detail="Document not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    _raise_if_document_expired(document)
 
     if len(document.signers) < 2:
         raise HTTPException(status_code=400, detail="Add at least 2 signers before sending")
@@ -2389,7 +2748,18 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
         return {"message": "All signers have already been notified."}
 
     for signer in new_signers:
-        sign_url = f"{FRONTEND_URL}/sign.html?token={document.secure_token}&signer={signer.id}"
+        magic_token = create_signing_magic_token(
+            signer.email,
+            document.secure_token,
+            signer.id
+        )
+
+        sign_url = (
+            f"{FRONTEND_URL}/sign.html"
+            f"?token={document.secure_token}"
+            f"&signer={signer.id}"
+            f"#magic={magic_token}"
+        )
 
         print(f"\n--- MOCK EMAIL (MULTI-SIGNER INVITE) ---", flush=True)
         print(f"To: {signer.email}", flush=True)
