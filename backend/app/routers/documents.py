@@ -191,6 +191,13 @@ def _raise_if_document_expired(document: Document):
             detail="document_expired"
         )
 
+def _raise_if_document_cancelled(document: Document):
+    if document.status == "cancelled":
+        raise HTTPException(
+            status_code=410,
+            detail="document_cancelled"
+        )
+
 os.makedirs(TEMPLATE_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(SIGNED_DIR, exist_ok=True)
@@ -392,6 +399,7 @@ def view_document(
     )
 
     if not is_authorized:
+        _raise_if_document_cancelled(document)
         _raise_if_document_expired(document)
 
     if not is_authorized:
@@ -446,6 +454,9 @@ def get_document_info(
     )
 
     if not is_authorized:
+        _raise_if_document_cancelled(document)
+
+    if not is_authorized:
         if document.signers or document.signer_email:
             is_authorized = (
                 _get_signing_session(
@@ -495,7 +506,8 @@ def create_signing_session(
             status_code=404,
             detail="Document not found"
         )
-    
+
+    _raise_if_document_cancelled(document)
     _raise_if_document_expired(document)
 
     try:
@@ -637,7 +649,8 @@ async def set_signer_email(
             status_code=404,
             detail="Document not found."
         )
-
+    
+    _raise_if_document_cancelled(document)
     _raise_if_document_expired(document)
 
     if document.signers:
@@ -1461,9 +1474,10 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
     all_signed = all(s.status == "signed" for s in document.signers)
 
     if not all_signed:
-        if document.owner and document.owner.email_notifications:
-            print(f"\n📧 EMAIL NOTIFICATION: [{current_signer.email}] signed [{document.title}] — waiting for other signers\n")
-        return {"message": "Your signature has been recorded. Waiting for other signers.", "all_signed": False}
+        return {
+            "message": "Your signature has been recorded. Waiting for other signers.",
+            "all_signed": False
+        }
 
     pdf_doc = fitz.open(document.file_url)
     page = pdf_doc.new_page(width=595, height=842)
@@ -1538,10 +1552,19 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
     db.commit()
     await notify_user(document.owner_id, {"type": "updated"})
 
-    if document.owner and document.owner.email_notifications:
-        print(f"\n📧 EMAIL NOTIFICATION: All signers completed [{document.title}]\n")
+    download_url = (
+        f"http://localhost:8000"
+        f"/documents/view-signed/{document.secure_token}"
+        f"?signer={current_signer.id}"
+    )
 
-    download_url = f"http://localhost:8000/documents/view-signed/{document.secure_token}?signer={current_signer.id}"
+    if (document.owner and document.owner.email_notifications and getattr(document.owner,"agreement_signed_notifications",True)):
+        print(f"\n{'='*60}")
+        print(f"📧 [SIMULATED EMAIL] SENT TO: {document.owner.email}")
+        print(f"Subject: Agreement fully signed: {document.title}")
+        print(f"Agreement: {document.title}")
+        print(f"Link: {download_url}")
+        print(f"{'='*60}\n")
 
     print(f"\n{'='*60}")
     print(f"🎉 [MULTI-SIGNER DOCUMENT FULLY SIGNED]")
@@ -1571,6 +1594,7 @@ async def sign_document(
             detail="Document not found"
         )
 
+    _raise_if_document_cancelled(document)
     _raise_if_document_expired(document)
 
     if document.signers:
@@ -1865,13 +1889,18 @@ async def sign_document(
         {"type": "updated"}
     )
 
-    if document.owner and document.owner.email_notifications:
-        print(f"\n📧 EMAIL NOTIFICATION: [{signer_email}] signed [{document.title}]\n")
-
     download_url = (
         f"http://localhost:8000"
         f"/documents/view-signed/{secure_token}"
     )
+
+    if (document.owner and document.owner.email_notifications and getattr(document.owner,"agreement_signed_notifications",True)):
+        print(f"\n{'='*60}")
+        print(f"📧 [SIMULATED EMAIL] SENT TO: {document.owner.email}")
+        print(f"Subject: Agreement fully signed: {document.title}")
+        print(f"Agreement: {document.title}")
+        print(f"Link: {download_url}")
+        print(f"{'='*60}\n")
 
     print(f"\n{'='*60}")
     print(f"🎉 [DOCUMENT SIGNED SUCCESS]")
@@ -1944,8 +1973,11 @@ def get_document_status(secure_token: str, request: Request, signer: Optional[st
         request,
         document
     )
+    
+    _raise_if_document_cancelled(document)
 
     if not is_owner:
+        _raise_if_document_cancelled(document)
         _raise_if_document_expired(document)
 
     if (
@@ -1992,12 +2024,19 @@ def get_document_status(secure_token: str, request: Request, signer: Optional[st
 
             db.commit()
 
-            if document.owner and document.owner.email_notifications:
-                print(
-                    f"\n📧 EMAIL NOTIFICATION: "
-                    f"[{current_signer.email}] opened "
-                    f"[{document.title}]\n"
+            if (document.owner and document.owner.email_notifications and getattr(document.owner,"agreement_opened_notifications",False)):
+                document_url = (
+                    f"http://localhost:8000"
+                    f"/documents/view/{document.secure_token}"
                 )
+
+                print(f"\n{'='*60}")
+                print(f"📧 [SIMULATED EMAIL] SENT TO: {document.owner.email}")
+                print(f"Subject: Agreement opened: {document.title}")
+                print(f"Recipient: {current_signer.email}")
+                print(f"Agreement: {document.title}")
+                print(f"Link: {document_url}")
+                print(f"{'='*60}\n")
 
         recipient_fields = [
             {
@@ -2055,18 +2094,19 @@ def get_document_status(secure_token: str, request: Request, signer: Optional[st
 
         db.commit()
 
-        if document.owner and document.owner.email_notifications:
-            client_identifier = (
-                document.signer_email
-                if document.signer_email
-                else "An unknown client"
+        if (document.owner and document.owner.email_notifications and getattr(document.owner,"agreement_opened_notifications",False)):
+            document_url = (
+                f"http://localhost:8000"
+                f"/documents/view/{document.secure_token}"
             )
 
-            print(
-                f"\n📧 EMAIL NOTIFICATION: "
-                f"[{client_identifier}] opened "
-                f"[{document.title}]\n"
-            )
+            print(f"\n{'='*60}")
+            print(f"📧 [SIMULATED EMAIL] SENT TO: {document.owner.email}")
+            print(f"Subject: Agreement opened: {document.title}")
+            print(f"Recipient: {document.signer_email}")
+            print(f"Agreement: {document.title}")
+            print(f"Link: {document_url}")
+            print(f"{'='*60}\n")
 
     recipient_fields = [
         {
@@ -2177,6 +2217,8 @@ async def set_document_expiration(
             status_code=404,
             detail="Document not found"
         )
+    
+    _raise_if_document_cancelled(document)
 
     if document.status == "signed":
         raise HTTPException(
@@ -2208,6 +2250,50 @@ async def set_document_expiration(
             if document.expires_on
             else None
         )
+    }
+
+@router.put("/{secure_token}/cancel")
+async def cancel_document(
+    secure_token: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    if document.status == "signed":
+        raise HTTPException(
+            status_code=400,
+            detail="A signed agreement cannot be cancelled"
+        )
+
+    if document.status == "cancelled":
+        return {
+            "message": "Agreement is already cancelled",
+            "status": "cancelled"
+        }
+
+    document.status = "cancelled"
+
+    db.commit()
+
+    await notify_user(
+        current_user.id,
+        {"type": "updated"}
+    )
+
+    return {
+        "message": "Agreement cancelled successfully",
+        "status": "cancelled"
     }
 
 @router.delete("/{secure_token}")
@@ -2287,7 +2373,8 @@ async def send_reminder_now(secure_token: str, db: Session = Depends(get_db), cu
             status_code=400,
             detail="Document is already signed"
         )
-
+    
+    _raise_if_document_cancelled(document)
     _raise_if_document_expired(document)
 
     if document.signers:
@@ -2404,6 +2491,8 @@ async def set_document_signature_positions(secure_token: str, data: schemas.SetS
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
 
+    _raise_if_document_cancelled(document)
+
     valid_signer_ids = {s.id for s in document.signers}
 
     for pos in data.positions:
@@ -2475,6 +2564,8 @@ async def set_document_recipient_fields(
             status_code=404,
             detail="Document not found"
         )
+    
+    _raise_if_document_cancelled(document)
 
     valid_signer_ids = {
         signer.id
@@ -2676,6 +2767,8 @@ async def set_document_pdf_fields(
             status_code=404,
             detail="Document not found"
         )
+    
+    _raise_if_document_cancelled(document)
 
     valid_signer_ids = {
         signer.id
@@ -2822,6 +2915,8 @@ async def add_document_signers(secure_token: str, data: schemas.AddSignersReques
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
 
+    _raise_if_document_cancelled(document)
+
     if document.status == "signed":
         raise HTTPException(status_code=400, detail="Cannot add signers to an already-signed document")
 
@@ -2870,6 +2965,8 @@ async def remove_document_signer(secure_token: str, signer_id: str, db: Session 
 
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
+    
+    _raise_if_document_cancelled(document)
 
     signer = db.query(DocumentSigner).filter(DocumentSigner.id == signer_id, DocumentSigner.document_id == document.id).first()
     if not signer:
@@ -2899,7 +2996,8 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
             status_code=404,
             detail="Document not found"
         )
-
+    
+    _raise_if_document_cancelled(document)
     _raise_if_document_expired(document)
 
     if len(document.signers) < 2:

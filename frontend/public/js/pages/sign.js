@@ -1,5 +1,56 @@
 let currentRecipientFields = [];
 
+function showUnavailableState(reason = null) {
+    const unavailableScreen =
+        document.getElementById('unavailable-screen');
+
+    const unavailableTitle =
+        document.getElementById('unavailable-title');
+
+    const unavailableMessage =
+        document.getElementById('unavailable-message');
+
+    const gate =
+        document.getElementById('security-gate');
+
+    const mainContent =
+        document.getElementById('main-signing-content');
+
+    if (!unavailableScreen) return;
+
+    if (reason === 'document_cancelled') {
+        unavailableTitle.textContent =
+            'This agreement has been cancelled';
+
+        unavailableMessage.textContent =
+            'The sender has cancelled this agreement. No further action is required.';
+
+    } else if (reason === 'document_expired') {
+        unavailableTitle.textContent =
+            'This agreement has expired';
+
+        unavailableMessage.textContent =
+            'This agreement is no longer available for signing.';
+
+    } else {
+        unavailableTitle.textContent =
+            'Link Unavailable';
+
+        unavailableMessage.textContent =
+            'This agreement is no longer accessible.';
+    }
+
+    unavailableScreen.classList.remove('hidden');
+
+    if (gate) {
+        gate.classList.add('hidden');
+    }
+
+    if (mainContent) {
+        mainContent.classList.add('hidden');
+    }
+}
+
 async function establishSigningSession(
     token,
     magicToken,
@@ -83,32 +134,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const detailsContainer = document.getElementById('signer-details-container');
     const gateError = document.getElementById('gate-error');
 
-    function showUnavailableState(reason = null) {
-        const title =
-            document.getElementById('unavailable-title');
-
-        const message =
-            document.getElementById('unavailable-message');
-
-        if (reason === 'document_expired') {
-            title.textContent =
-                'Signing request expired';
-
-            message.textContent =
-                'This signing request has expired. Please contact the sender if you still need to sign this document.';
-        } else {
-            title.textContent =
-                'Link Unavailable';
-
-            message.textContent =
-                'This agreement is no longer accessible. It has either been already signed, or the sender has deleted the document.';
-        }
-
-        unavailableScreen.classList.remove('hidden');
-        gate.classList.add('hidden');
-        mainContent.classList.add('hidden');
-    }
-
     if (!token) {
         showUnavailableState();
         return;
@@ -173,7 +198,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             renderRecipientFields(currentRecipientFields);
 
             if (!data.is_multi_signer && data.status === 'signed') {
-                unavailableScreen.classList.remove('hidden');
+                showUnavailableState();
                 gate.classList.add('hidden');
                 return false;
             }
@@ -259,8 +284,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             return true;
 
         } catch (error) {
-            console.error("Σφάλμα σύνδεσης:", error);
-            unavailableScreen.classList.remove('hidden');
+            console.error("Connection error:", error);
+            showUnavailableState();
             return false;
         }
     };
@@ -478,14 +503,14 @@ function startWaitingPoll(token, signerId) {
                     await res.json().catch(() => ({}));
 
                 if (
-                    res.status === 410 &&
+                    errorData.detail === 'document_cancelled' ||
                     errorData.detail === 'document_expired'
                 ) {
                     clearInterval(waitingPollInterval);
                     waitingPollInterval = null;
 
                     showUnavailableState(
-                        'document_expired'
+                        errorData.detail
                     );
                 }
 
@@ -923,11 +948,11 @@ if (submitBtn) {
                     await response.json().catch(() => ({}));
 
                 if (
-                    response.status === 410 &&
+                    errData.detail === 'document_cancelled' ||
                     errData.detail === 'document_expired'
                 ) {
                     showUnavailableState(
-                        'document_expired'
+                        errData.detail
                     );
 
                     return;

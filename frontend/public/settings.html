@@ -138,14 +138,117 @@
                 </form>
             </div>
 
-            <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                <div>
-                    <h2 class="text-xl font-bold text-gray-900 mb-1">Email Notifications</h2>
-                    <p class="text-sm text-gray-500">Get notified instantly when a client views or signs an agreement.</p>
+            <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm">
+
+                <div class="flex items-center justify-between gap-6">
+                    <div>
+                        <h2 class="text-xl font-bold text-gray-900 mb-1">
+                            Email Notifications
+                        </h2>
+
+                        <p class="text-sm text-gray-500">
+                            Get notified when recipients open or fully sign an agreement.
+                        </p>
+                    </div>
+
+                    <div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in flex-shrink-0">
+                        <input
+                            type="checkbox"
+                            name="toggle"
+                            id="notification-toggle"
+                            checked
+                            class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer transition-all duration-300 z-10"
+                        />
+
+                        <label
+                            for="notification-toggle"
+                            class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer transition-colors duration-300"
+                        ></label>
+                    </div>
                 </div>
-                <div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in flex-shrink-0">
-                    <input type="checkbox" name="toggle" id="notification-toggle" checked class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer transition-all duration-300 z-10"/>
-                    <label for="notification-toggle" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer transition-colors duration-300"></label>
+
+                <div
+                    id="notification-options"
+                    class="mt-6 pt-6 border-t border-gray-100 space-y-4 transition-opacity"
+                >
+
+                    <div class="flex items-center gap-3">
+                        <input
+                            type="checkbox"
+                            id="agreement-signed-notification"
+                            checked
+                            class="w-4 h-4 accent-black cursor-pointer"
+                        />
+
+                        <label
+                            for="agreement-signed-notification"
+                            class="text-sm font-semibold text-gray-800 cursor-pointer"
+                        >
+                            Agreement fully signed
+                        </label>
+
+                        <div class="relative group">
+                            <button
+                                type="button"
+                                class="w-5 h-5 flex items-center justify-center text-gray-400 hover:text-gray-700 transition"
+                                aria-label="About fully signed notifications"
+                            >
+                                <svg
+                                    class="w-4 h-4"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24"
+                                >
+                                    <circle cx="12" cy="12" r="9" stroke-width="2"></circle>
+                                    <path stroke-linecap="round" stroke-width="2" d="M12 11v5"></path>
+                                    <circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"></circle>
+                                </svg>
+                            </button>
+
+                            <div class="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-72 bg-gray-900 text-white text-xs leading-relaxed rounded-lg px-3 py-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition z-50 shadow-lg">
+                                Get notified when the agreement has been signed by all recipients. For single-recipient agreements, you'll be notified when that recipient signs.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-3">
+                        <input
+                            type="checkbox"
+                            id="agreement-opened-notification"
+                            class="w-4 h-4 accent-black cursor-pointer"
+                        />
+
+                        <label
+                            for="agreement-opened-notification"
+                            class="text-sm font-semibold text-gray-800 cursor-pointer"
+                        >
+                            Recipient opens agreement
+                        </label>
+
+                        <div class="relative group">
+                            <button
+                                type="button"
+                                class="w-5 h-5 flex items-center justify-center text-gray-400 hover:text-gray-700 transition"
+                                aria-label="About agreement opened notifications"
+                            >
+                                <svg
+                                    class="w-4 h-4"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24"
+                                >
+                                    <circle cx="12" cy="12" r="9" stroke-width="2"></circle>
+                                    <path stroke-linecap="round" stroke-width="2" d="M12 11v5"></path>
+                                    <circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"></circle>
+                                </svg>
+                            </button>
+
+                            <div class="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-64 bg-gray-900 text-white text-xs leading-relaxed rounded-lg px-3 py-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition z-50 shadow-lg">
+                                Get notified the first time a recipient opens the agreement.
+                            </div>
+                        </div>
+                    </div>
+
                 </div>
             </div>
 

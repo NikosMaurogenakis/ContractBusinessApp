@@ -33,8 +33,11 @@ class ProfileUpdateRequest(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=20)
 
 class SettingsUpdate(BaseModel):
-    email_notifications: bool = None
-    automated_reminders: bool = None
+    email_notifications: Optional[bool] = None
+    agreement_signed_notifications: Optional[bool] = None
+    agreement_opened_notifications: Optional[bool] = None
+
+    automated_reminders: Optional[bool] = None
     reminder_days: Optional[int] = None
     company_name: Optional[str] = None
     company_logo_url: Optional[str] = None

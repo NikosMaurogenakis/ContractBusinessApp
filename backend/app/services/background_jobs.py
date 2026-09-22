@@ -107,6 +107,7 @@ async def check_for_reminders_multi_signer():
                 models.DocumentSigner.status == "pending",
                 models.DocumentSigner.invited_at.isnot(None),
                 models.DocumentSigner.reminder_sent == False,
+                models.Document.status == "pending",
                 models.Document.is_deleted == False,
                 models.User.automated_reminders == True
             ).all()

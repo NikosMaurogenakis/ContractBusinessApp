@@ -34,6 +34,39 @@ window.addEventListener('pageshow', function (event) {
     }
 });
 
+function updateNotificationOptionsState() {
+    const masterToggle =
+        document.getElementById('notification-toggle');
+
+    const signedToggle =
+        document.getElementById('agreement-signed-notification');
+
+    const openedToggle =
+        document.getElementById('agreement-opened-notification');
+
+    const options =
+        document.getElementById('notification-options');
+
+    if (
+        !masterToggle ||
+        !signedToggle ||
+        !openedToggle ||
+        !options
+    ) {
+        return;
+    }
+
+    const disabled = !masterToggle.checked;
+
+    signedToggle.disabled = disabled;
+    openedToggle.disabled = disabled;
+
+    options.classList.toggle(
+        'opacity-50',
+        disabled
+    );
+}
+
 function updateUI(userData) {
 
     document.getElementById('avatar-btn').textContent = getInitials(userData.full_name);
@@ -50,6 +83,18 @@ function updateUI(userData) {
     if (userData.email_notifications !== undefined) {
         document.getElementById('notification-toggle').checked = userData.email_notifications;
     }
+
+    if (userData.agreement_signed_notifications !== undefined) {
+        document.getElementById('agreement-signed-notification').checked =
+            userData.agreement_signed_notifications;
+    }
+
+    if (userData.agreement_opened_notifications !== undefined) {
+        document.getElementById('agreement-opened-notification').checked =
+            userData.agreement_opened_notifications;
+    }
+
+    updateNotificationOptionsState();
 
     if (userData.automated_reminders !== undefined) {
         document.getElementById('reminder-toggle').checked = userData.automated_reminders;
@@ -515,29 +560,148 @@ document.getElementById('profile-form').addEventListener('submit', async (e) => 
 });
 
 document.getElementById('notification-toggle').addEventListener('change', async (e) => {
-    if (!checkTokenExp()) return;
-    const isEnabled = e.target.checked;
-    try {
-        const response = await apiFetch('/api/auth/settings', {
-            method: 'PUT',
-            body: { email_notifications: isEnabled }
-        });
+        if (!checkTokenExp()) return;
 
-        if (response.status === 401) {
-            await redirectToExpiredLogin(response);
-            return;
-        }
+        const isEnabled = e.target.checked;
 
-        if (response.ok) {
-            showToast(isEnabled ? "Email notifications enabled" : "Email notifications disabled", "success");
-        } else {
-            throw new Error("Failed to update");
+        updateNotificationOptionsState();
+
+        try {
+            const response = await apiFetch(
+                '/api/auth/settings',
+                {
+                    method: 'PUT',
+                    body: {
+                        email_notifications: isEnabled
+                    }
+                }
+            );
+
+            if (response.status === 401) {
+                await redirectToExpiredLogin(response);
+                return;
+            }
+
+            if (response.ok) {
+                showToast(
+                    isEnabled
+                        ? "Email notifications enabled"
+                        : "Email notifications disabled",
+                    "success"
+                );
+            } else {
+                throw new Error(
+                    "Failed to update"
+                );
+            }
+
+        } catch (err) {
+
+            e.target.checked = !isEnabled;
+
+            updateNotificationOptionsState();
+
+            showToast(
+                "Failed to update setting.",
+                "error"
+            );
         }
-    } catch (err) {
-        showToast("Failed to update setting.", "error");
-        e.target.checked = !isEnabled;
-    }
-});
+    });
+
+document
+    .getElementById('agreement-signed-notification')
+    .addEventListener('change', async (e) => {
+
+        if (!checkTokenExp()) return;
+
+        const isEnabled = e.target.checked;
+
+        try {
+            const response = await apiFetch(
+                '/api/auth/settings',
+                {
+                    method: 'PUT',
+                    body: {
+                        agreement_signed_notifications:
+                            isEnabled
+                    }
+                }
+            );
+
+            if (response.status === 401) {
+                await redirectToExpiredLogin(response);
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    "Failed to update"
+                );
+            }
+
+            showToast(
+                isEnabled
+                    ? "Signed agreement notifications enabled"
+                    : "Signed agreement notifications disabled",
+                "success"
+            );
+
+        } catch (err) {
+
+            e.target.checked = !isEnabled;
+
+            showToast(
+                "Failed to update setting.",
+                "error"
+            );
+        }
+    });
+
+document.getElementById('agreement-opened-notification').addEventListener('change', async (e) => {
+        if (!checkTokenExp()) return;
+
+        const isEnabled = e.target.checked;
+
+        try {
+            const response = await apiFetch(
+                '/api/auth/settings',
+                {
+                    method: 'PUT',
+                    body: {
+                        agreement_opened_notifications:
+                            isEnabled
+                    }
+                }
+            );
+
+            if (response.status === 401) {
+                await redirectToExpiredLogin(response);
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    "Failed to update"
+                );
+            }
+
+            showToast(
+                isEnabled
+                    ? "Agreement opened notifications enabled"
+                    : "Agreement opened notifications disabled",
+                "success"
+            );
+
+        } catch (err) {
+
+            e.target.checked = !isEnabled;
+
+            showToast(
+                "Failed to update setting.",
+                "error"
+            );
+        }
+    });
 
 const newPasswordInput = document.getElementById('new-password');
 const togglePasswordBtn = document.getElementById('togglePassword');

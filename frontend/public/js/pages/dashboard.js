@@ -3932,8 +3932,9 @@ function getExpirationHtml(expiresOn, isSigned) {
 
 function generateAgreementHTML(docData, isFirst = false, isLast = false) {
     const isSigned = docData.status === 'signed';
+    const isCancelled = docData.status === 'cancelled';
 
-    const expirationHtml = getExpirationHtml(docData.expires_on, isSigned);
+    const expirationHtml = getExpirationHtml(docData.expires_on, isSigned || isCancelled);
 
     const previewUrl = isSigned
         ? `${API_URL}/documents/view-signed/${docData.secure_token}`
@@ -3941,8 +3942,17 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
 
     const signUrl = `http://localhost:8080/sign.html?token=${docData.secure_token}`;
 
-    const statusColor = isSigned ? 'bg-green-500' : 'bg-orange-400';
-    const statusTextColor = isSigned ? 'text-green-600' : 'text-orange-500';
+    const statusColor = isSigned
+    ? 'bg-green-500'
+    : isCancelled
+        ? 'bg-gray-400'
+        : 'bg-orange-400';
+
+    const statusTextColor = isSigned
+    ? 'text-green-600'
+    : isCancelled
+        ? 'text-gray-500'
+        : 'text-orange-500';
 
     let dateString = "Unknown date";
     if (docData.created_at) {
@@ -3957,22 +3967,44 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
     const safeTitle = docData.title.replace(/'/g, "\\'");
 
     const mainActionButtons = isSigned ? `
-        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}', '${docData.secure_token}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview Signed</button>
+        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}', '${docData.secure_token}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">
+            Preview Signed
+        </button>
+
         <a href="${previewUrl}" target="_blank" class="px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-green-700 transition-colors">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+            </svg>
             Download PDF
         </a>
+
+    ` : isCancelled ? `
+
+        <button
+            onclick="openPreviewModal('${previewUrl}', '${safeTitle}', '${docData.secure_token}')"
+            class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors"
+        >
+            Preview
+        </button>
+
     ` : `
-        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}', '${docData.secure_token}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">Preview</button>
+
+        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}', '${docData.secure_token}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">
+            Preview
+        </button>
+
         <button onclick="copyToClipboard('${signUrl}', this)" class="px-4 py-2 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path>
+            </svg>
             Copy Link
         </button>
     `;
 
     const visibleActions = `
-        ${!isSigned && !docData.signer_email ? `<button onclick="openShareModal('${docData.secure_token}')" title="Send via Email" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg></button>` : ''}
-        ${!isSigned ? `<button onclick="openManageSignersModal('${docData.secure_token}')" title="Manage Signers" class="p-2 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg></button>` : ''}
+        ${!isSigned && !isCancelled ? `<button onclick="openSignaturePositionModal('document', '${docData.secure_token}', () => {})" title="Prepare Document" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg></button>` : ''}
+        ${!isSigned && !isCancelled && !docData.signer_email ? `<button onclick="openShareModal('${docData.secure_token}')" title="Send via Email" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg></button>` : ''}
+        ${!isSigned && !isCancelled ? `<button onclick="openManageSignersModal('${docData.secure_token}')" title="Manage Signers" class="p-2 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg></button>` : ''}
     `;
 
     const moreMenuId = `more-menu-${docData.secure_token}`;
@@ -3981,11 +4013,11 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
             <button onclick="toggleMoreMenu('${moreMenuId}')" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors">
                 <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
             </button>
-            <div id="${moreMenuId}" class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[160px] py-1">
-                ${!isSigned ? `<button onclick="closeMoreMenu('${moreMenuId}'); openSignaturePositionModal('document', '${docData.secure_token}', () => {})" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>Prepare Document</button>` : ''}
-                ${!isSigned ? `<button onclick="closeMoreMenu('${moreMenuId}'); openExpirationModal('${docData.secure_token}', '${docData.expires_on || ''}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3M5 11h14M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z"></path></svg> Set Expiration </button>` : ''}
-                ${!isSigned ? `<button onclick="closeMoreMenu('${moreMenuId}'); sendReminderNow('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>Send Reminder Now</button>` : ''}
+            <div id="${moreMenuId}" class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[200px] py-1">
+                ${!isSigned && !isCancelled ? `<button onclick="closeMoreMenu('${moreMenuId}'); openExpirationModal('${docData.secure_token}', '${docData.expires_on || ''}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3M5 11h14M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z"></path></svg> Set Expiration </button>` : ''}
+                ${!isSigned && !isCancelled ? `<button onclick="closeMoreMenu('${moreMenuId}'); sendReminderNow('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>Send Reminder Now</button>` : ''}
                 <button onclick="closeMoreMenu('${moreMenuId}'); renameDocument('${docData.secure_token}', '${safeTitle}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>Rename</button>
+                ${!isSigned && !isCancelled ? `<button onclick="closeMoreMenu('${moreMenuId}'); openCancelAgreementModal('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 whitespace-nowrap"><svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg><span>Cancel Agreement</span></button>` : ''}
                 <div class="border-t border-gray-100 my-1"></div>
                 <button onclick="closeMoreMenu('${moreMenuId}'); deleteDocument('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>Delete</button>
             </div>
@@ -4088,8 +4120,27 @@ let currentTokenToRename = null;
 let currentTemplateToRename = null;
 let currentTokenToExpiration = null;
 let currentTokenToDelete = null;
+let currentTokenToCancel = null;
 let currentSignerToRemove = null;
 let currentTemplateToDelete = null;
+
+function openCancelAgreementModal(token) {
+    if (!checkTokenExp()) return;
+
+    currentTokenToCancel = token;
+
+    document
+        .getElementById('cancel-agreement-modal')
+        .classList.remove('hidden');
+}
+
+function closeCancelAgreementModal() {
+    currentTokenToCancel = null;
+
+    document
+        .getElementById('cancel-agreement-modal')
+        .classList.add('hidden');
+}
 
 function refreshCurrentList() {
     if (typeof loadRecentAgreements === 'function') {
@@ -4205,6 +4256,68 @@ function closeExpirationModal() {
         .classList.add('hidden');
 }
 
+document
+    .getElementById('confirm-cancel-agreement-btn')
+    .addEventListener('click', async function () {
+
+        if (!checkTokenExp()) return;
+        if (!currentTokenToCancel) return;
+
+        const token = currentTokenToCancel;
+        const btn = this;
+        const originalText = btn.textContent;
+
+        btn.textContent = 'Cancelling...';
+        btn.disabled = true;
+
+        try {
+            const response = await apiFetch(
+                `/documents/${token}/cancel`,
+                {
+                    method: 'PUT'
+                }
+            );
+
+            if (response.status === 401) {
+                await redirectToExpiredLogin(response);
+                return;
+            }
+
+            const data =
+                await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                showToast(
+                    data.detail ||
+                    'Failed to cancel agreement.',
+                    'error'
+                );
+
+                return;
+            }
+
+            closeCancelAgreementModal();
+
+            showToast(
+                'Agreement cancelled successfully.',
+                'success'
+            );
+
+            refreshCurrentList();
+
+        } catch (error) {
+            console.error(error);
+
+            showToast(
+                'Failed to cancel agreement.',
+                'error'
+            );
+
+        } finally {
+            btn.textContent = originalText;
+            btn.disabled = false;
+        }
+    });
 
 document
     .getElementById('expiration-none')

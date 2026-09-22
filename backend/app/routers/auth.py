@@ -118,7 +118,9 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "cancel_at": cancel_at,
         "documents_count": current_user.total_uploads or 0,
         "email_notifications": current_user.email_notifications,
-        "automated_reminders": getattr(current_user, 'automated_reminders', True),
+        "agreement_signed_notifications": getattr(current_user, "agreement_signed_notifications", True),
+        "agreement_opened_notifications": getattr(current_user, "agreement_opened_notifications", False),
+        "automated_reminders": getattr(current_user, "automated_reminders", True),
         "reminder_days": getattr(current_user, 'reminder_days', 3),
         "company_name": current_user.company_name,
         "company_logo_url": current_user.company_logo_url
@@ -310,6 +312,10 @@ def delete_user_account(db: Session = Depends(get_db), current_user: models.User
 async def update_settings(settings_data: schemas.SettingsUpdate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
     if settings_data.email_notifications is not None:
         current_user.email_notifications = settings_data.email_notifications
+    if settings_data.agreement_signed_notifications is not None:
+        current_user.agreement_signed_notifications = (settings_data.agreement_signed_notifications)
+    if settings_data.agreement_opened_notifications is not None:
+        current_user.agreement_opened_notifications = (settings_data.agreement_opened_notifications)
     if settings_data.automated_reminders is not None:
         current_user.automated_reminders = settings_data.automated_reminders
     if settings_data.reminder_days is not None:
