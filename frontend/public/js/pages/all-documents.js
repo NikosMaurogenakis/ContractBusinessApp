@@ -762,18 +762,17 @@ function formatActivityDate(value) {
     );
 }
 
-
 function getActivityLabel(eventType) {
     const labels = {
         sent: 'Sent',
         opened: 'Opened',
+        declined: 'Declined',
         reminder_sent: 'Reminder sent',
         signed: 'Signed'
     };
 
     return labels[eventType] || 'Activity';
 }
-
 
 function renderActivityTimeline(activities) {
     const list =

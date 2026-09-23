@@ -198,6 +198,13 @@ def _raise_if_document_cancelled(document: Document):
             detail="document_cancelled"
         )
 
+def _raise_if_document_declined(document: Document):
+    if document.status == "declined":
+        raise HTTPException(
+            status_code=410,
+            detail="document_declined"
+        )
+    
 os.makedirs(TEMPLATE_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(SIGNED_DIR, exist_ok=True)
@@ -400,6 +407,7 @@ def view_document(
 
     if not is_authorized:
         _raise_if_document_cancelled(document)
+        _raise_if_document_declined(document)
         _raise_if_document_expired(document)
 
     if not is_authorized:
@@ -455,6 +463,7 @@ def get_document_info(
 
     if not is_authorized:
         _raise_if_document_cancelled(document)
+        _raise_if_document_declined(document)
 
     if not is_authorized:
         if document.signers or document.signer_email:
@@ -508,6 +517,7 @@ def create_signing_session(
         )
 
     _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
     _raise_if_document_expired(document)
 
     try:
@@ -649,8 +659,9 @@ async def set_signer_email(
             status_code=404,
             detail="Document not found."
         )
-    
+
     _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
     _raise_if_document_expired(document)
 
     if document.signers:
@@ -1595,6 +1606,7 @@ async def sign_document(
         )
 
     _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
     _raise_if_document_expired(document)
 
     if document.signers:
@@ -1973,11 +1985,13 @@ def get_document_status(secure_token: str, request: Request, signer: Optional[st
         request,
         document
     )
-    
+
     _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
 
     if not is_owner:
         _raise_if_document_cancelled(document)
+        _raise_if_document_declined(document)
         _raise_if_document_expired(document)
 
     if (
@@ -2068,6 +2082,11 @@ def get_document_status(secure_token: str, request: Request, signer: Optional[st
             "is_multi_signer": True,
             "signer_status": current_signer.status if current_signer else None,
             "all_signed": document.status == "signed",
+            "can_decline": (
+                not is_owner
+                and current_signer is not None
+                and current_signer.status == "pending"
+            ),
             "recipient_fields": recipient_fields
         }
     
@@ -2132,6 +2151,10 @@ def get_document_status(secure_token: str, request: Request, signer: Optional[st
         "signer_email": document.signer_email,
         "requires_verification": requires_verification,
         "is_multi_signer": False,
+        "can_decline": (
+            not is_owner
+            and bool(document.signer_email)
+        ),
         "recipient_fields": recipient_fields
     }
 
@@ -2217,8 +2240,9 @@ async def set_document_expiration(
             status_code=404,
             detail="Document not found"
         )
-    
+
     _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
 
     if document.status == "signed":
         raise HTTPException(
@@ -2282,6 +2306,12 @@ async def cancel_document(
             "status": "cancelled"
         }
 
+    if document.status == "declined":
+        raise HTTPException(
+            status_code=400,
+            detail="A declined agreement cannot be cancelled"
+        )
+
     document.status = "cancelled"
 
     db.commit()
@@ -2294,6 +2324,139 @@ async def cancel_document(
     return {
         "message": "Agreement cancelled successfully",
         "status": "cancelled"
+    }
+
+@router.post("/{secure_token}/decline")
+async def decline_document(
+    secure_token: str,
+    request: Request,
+    signer: Optional[str] = Query(None),
+    db: Session = Depends(get_db)
+):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
+    _raise_if_document_expired(document)
+
+    if document.status == "signed":
+        raise HTTPException(
+            status_code=400,
+            detail="A signed agreement cannot be declined"
+        )
+
+    actor_email = None
+
+    # Multi-signer agreement
+    if document.signers:
+        signing_session = _get_signing_session(
+            request,
+            document,
+            signer
+        )
+
+        if not signing_session:
+            raise HTTPException(
+                status_code=403,
+                detail="Invalid or missing signing session"
+            )
+
+        current_signer = next(
+            (
+                s
+                for s in document.signers
+                if s.id == signer
+            ),
+            None
+        )
+
+        if not current_signer:
+            raise HTTPException(
+                status_code=404,
+                detail="Signer not found"
+            )
+
+        if current_signer.status == "signed":
+            raise HTTPException(
+                status_code=400,
+                detail="A signer who has already signed cannot decline"
+            )
+
+        current_signer.status = "declined"
+        actor_email = current_signer.email
+
+    # Single assigned recipient
+    elif document.signer_email:
+        signing_session = _get_signing_session(
+            request,
+            document
+        )
+
+        if not signing_session:
+            raise HTTPException(
+                status_code=403,
+                detail="Invalid or missing signing session"
+            )
+
+        actor_email = document.signer_email
+
+    # Public Copy Link
+    else:
+        raise HTTPException(
+            status_code=403,
+            detail="Decline is only available to an assigned recipient"
+        )
+
+    document.status = "declined"
+
+    _add_document_activity(
+        db,
+        document,
+        "declined",
+        actor_email
+    )
+
+    db.commit()
+
+    await notify_user(
+        document.owner_id,
+        {"type": "updated"}
+    )
+
+    if (
+        document.owner
+        and document.owner.email_notifications
+        and getattr(
+            document.owner,
+            "agreement_declined_notifications",
+            True
+        )
+    ):
+        print(f"\n{'='*60}")
+        print(
+            f"📧 [SIMULATED EMAIL] SENT TO: "
+            f"{document.owner.email}"
+        )
+        print(
+            f"Subject: Agreement declined: "
+            f"{document.title}"
+        )
+        print(f"Recipient: {actor_email}")
+        print(f"Agreement: {document.title}")
+        print(f"{'='*60}\n")
+
+    return {
+        "message": "Agreement declined successfully",
+        "status": "declined"
     }
 
 @router.delete("/{secure_token}")
@@ -2373,8 +2536,9 @@ async def send_reminder_now(secure_token: str, db: Session = Depends(get_db), cu
             status_code=400,
             detail="Document is already signed"
         )
-    
+
     _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
     _raise_if_document_expired(document)
 
     if document.signers:
@@ -2492,6 +2656,7 @@ async def set_document_signature_positions(secure_token: str, data: schemas.SetS
         raise HTTPException(status_code=404, detail="Document not found")
 
     _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
 
     valid_signer_ids = {s.id for s in document.signers}
 
@@ -2564,8 +2729,9 @@ async def set_document_recipient_fields(
             status_code=404,
             detail="Document not found"
         )
-    
+
     _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
 
     valid_signer_ids = {
         signer.id
@@ -2767,8 +2933,9 @@ async def set_document_pdf_fields(
             status_code=404,
             detail="Document not found"
         )
-    
+
     _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
 
     valid_signer_ids = {
         signer.id
@@ -2916,6 +3083,7 @@ async def add_document_signers(secure_token: str, data: schemas.AddSignersReques
         raise HTTPException(status_code=404, detail="Document not found")
 
     _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
 
     if document.status == "signed":
         raise HTTPException(status_code=400, detail="Cannot add signers to an already-signed document")
@@ -2965,8 +3133,9 @@ async def remove_document_signer(secure_token: str, signer_id: str, db: Session 
 
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
-    
+
     _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
 
     signer = db.query(DocumentSigner).filter(DocumentSigner.id == signer_id, DocumentSigner.document_id == document.id).first()
     if not signer:
@@ -2996,8 +3165,9 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
             status_code=404,
             detail="Document not found"
         )
-    
+
     _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
     _raise_if_document_expired(document)
 
     if len(document.signers) < 2:

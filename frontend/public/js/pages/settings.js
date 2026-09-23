@@ -44,6 +44,9 @@ function updateNotificationOptionsState() {
     const openedToggle =
         document.getElementById('agreement-opened-notification');
 
+    const declinedToggle =
+        document.getElementById('agreement-declined-notification');
+
     const options =
         document.getElementById('notification-options');
 
@@ -60,6 +63,7 @@ function updateNotificationOptionsState() {
 
     signedToggle.disabled = disabled;
     openedToggle.disabled = disabled;
+    declinedToggle.disabled = disabled;
 
     options.classList.toggle(
         'opacity-50',
@@ -87,6 +91,11 @@ function updateUI(userData) {
     if (userData.agreement_signed_notifications !== undefined) {
         document.getElementById('agreement-signed-notification').checked =
             userData.agreement_signed_notifications;
+    }
+
+    if (userData.agreement_declined_notifications !== undefined) {
+        document.getElementById('agreement-declined-notification').checked =
+            userData.agreement_declined_notifications;
     }
 
     if (userData.agreement_opened_notifications !== undefined) {
@@ -608,10 +617,7 @@ document.getElementById('notification-toggle').addEventListener('change', async 
         }
     });
 
-document
-    .getElementById('agreement-signed-notification')
-    .addEventListener('change', async (e) => {
-
+document.getElementById('agreement-signed-notification').addEventListener('change', async (e) => {
         if (!checkTokenExp()) return;
 
         const isEnabled = e.target.checked;
@@ -653,6 +659,51 @@ document
             showToast(
                 "Failed to update setting.",
                 "error"
+            );
+        }
+    });
+
+document.getElementById('agreement-declined-notification').addEventListener('change', async (e) => {
+        if (!checkTokenExp()) return;
+
+        const isEnabled = e.target.checked;
+
+        try {
+            const response = await apiFetch(
+                '/api/auth/settings',
+                {
+                    method: 'PUT',
+                    body: {
+                        agreement_declined_notifications:
+                            isEnabled
+                    }
+                }
+            );
+
+            if (response.status === 401) {
+                await redirectToExpiredLogin(response);
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    'Failed to update setting'
+                );
+            }
+
+            showToast(
+                isEnabled
+                    ? 'Declined agreement notifications enabled'
+                    : 'Declined agreement notifications disabled',
+                'success'
+            );
+
+        } catch (err) {
+            e.target.checked = !isEnabled;
+
+            showToast(
+                'Failed to update setting.',
+                'error'
             );
         }
     });

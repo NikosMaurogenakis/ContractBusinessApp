@@ -119,6 +119,7 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "documents_count": current_user.total_uploads or 0,
         "email_notifications": current_user.email_notifications,
         "agreement_signed_notifications": getattr(current_user, "agreement_signed_notifications", True),
+        "agreement_declined_notifications": getattr(current_user, "agreement_declined_notifications", True),
         "agreement_opened_notifications": getattr(current_user, "agreement_opened_notifications", False),
         "automated_reminders": getattr(current_user, "automated_reminders", True),
         "reminder_days": getattr(current_user, 'reminder_days', 3),
@@ -314,6 +315,8 @@ async def update_settings(settings_data: schemas.SettingsUpdate, db: Session = D
         current_user.email_notifications = settings_data.email_notifications
     if settings_data.agreement_signed_notifications is not None:
         current_user.agreement_signed_notifications = (settings_data.agreement_signed_notifications)
+    if settings_data.agreement_declined_notifications is not None:
+        current_user.agreement_declined_notifications = (settings_data.agreement_declined_notifications)
     if settings_data.agreement_opened_notifications is not None:
         current_user.agreement_opened_notifications = (settings_data.agreement_opened_notifications)
     if settings_data.automated_reminders is not None:

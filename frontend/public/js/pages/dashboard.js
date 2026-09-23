@@ -3388,6 +3388,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const labels = {
             sent: 'Sent',
             opened: 'Opened',
+            declined: 'Declined',
             reminder_sent: 'Reminder sent',
             signed: 'Signed'
         };

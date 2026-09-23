@@ -16,8 +16,8 @@ class User(Base):
     last_login = Column(DateTime(timezone=True), nullable=True)
     email_notifications = Column(Boolean, default=True)
     agreement_signed_notifications = Column(Boolean, default=True)
+    agreement_declined_notifications = Column(Boolean, default=True)
     agreement_opened_notifications = Column(Boolean, default=False)
-
     automated_reminders = Column(Boolean, default=True)
     reminder_days = Column(Integer, default=3)
     company_name = Column(String, nullable=True)
