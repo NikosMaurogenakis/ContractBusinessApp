@@ -19,6 +19,7 @@ class User(Base):
     agreement_declined_notifications = Column(Boolean, default=True)
     agreement_opened_notifications = Column(Boolean, default=False)
     automated_reminders = Column(Boolean, default=True)
+    allow_recipient_decline = Column(Boolean, default=True)
     reminder_days = Column(Integer, default=3)
     company_name = Column(String, nullable=True)
     company_logo_url = Column(String, nullable=True)
@@ -82,39 +83,13 @@ class DocumentSigner(Base):
 class DocumentActivity(Base):
     __tablename__ = "document_activities"
 
-    id = Column(
-        Integer,
-        primary_key=True,
-        index=True
-    )
-
-    document_id = Column(
-        String,
-        ForeignKey("documents.id"),
-        nullable=False,
-        index=True
-    )
-
-    event_type = Column(
-        String,
-        nullable=False
-    )
-
-    actor_email = Column(
-        String,
-        nullable=True
-    )
-
-    created_at = Column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        nullable=False
-    )
-
-    document = relationship(
-        "Document",
-        back_populates="activities"
-    )
+    id = Column(Integer,primary_key=True,index=True)
+    document_id = Column(String,ForeignKey("documents.id"),nullable=False,index=True)
+    event_type = Column(String,nullable=False)
+    actor_email = Column(String,nullable=True)
+    details = Column(String(500),nullable=True)
+    created_at = Column(DateTime(timezone=True),server_default=func.now(),nullable=False)
+    document = relationship("Document",back_populates="activities")
 
 class Template(Base):
     __tablename__ = "templates"

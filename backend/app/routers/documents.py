@@ -59,7 +59,8 @@ def _add_document_activity(
     db: Session,
     document: Document,
     event_type: str,
-    actor_email: Optional[str] = None
+    actor_email: Optional[str] = None,
+    details: Optional[str] = None
 ):
     activity = DocumentActivity(
         document_id=document.id,
@@ -68,7 +69,8 @@ def _add_document_activity(
             actor_email.lower().strip()
             if actor_email
             else None
-        )
+        ),
+        details=details
     )
 
     db.add(activity)
@@ -2086,6 +2088,11 @@ def get_document_status(secure_token: str, request: Request, signer: Optional[st
                 not is_owner
                 and current_signer is not None
                 and current_signer.status == "pending"
+                and getattr(
+                    document.owner,
+                    "allow_recipient_decline",
+                    True
+                )
             ),
             "recipient_fields": recipient_fields
         }
@@ -2154,6 +2161,11 @@ def get_document_status(secure_token: str, request: Request, signer: Optional[st
         "can_decline": (
             not is_owner
             and bool(document.signer_email)
+            and getattr(
+                document.owner,
+                "allow_recipient_decline",
+                True
+            )
         ),
         "recipient_fields": recipient_fields
     }
@@ -2195,6 +2207,7 @@ def get_document_activity(
                 "id": activity.id,
                 "event_type": activity.event_type,
                 "actor_email": activity.actor_email,
+                "details": activity.details,
                 "created_at": activity.created_at
             }
             for activity in activities
@@ -2331,6 +2344,7 @@ async def decline_document(
     secure_token: str,
     request: Request,
     signer: Optional[str] = Query(None),
+    reason: Optional[str] = Body(None, embed=True),
     db: Session = Depends(get_db)
 ):
     document = db.query(Document).filter(
@@ -2352,6 +2366,33 @@ async def decline_document(
         raise HTTPException(
             status_code=400,
             detail="A signed agreement cannot be declined"
+        )
+
+    if (
+        not document.owner
+        or not getattr(
+            document.owner,
+            "allow_recipient_decline",
+            True
+        )
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Declining this agreement is disabled by the sender"
+        )
+
+    reason = (reason or "").strip()
+
+    if not reason:
+        raise HTTPException(
+            status_code=400,
+            detail="Please provide a reason for declining."
+        )
+
+    if len(reason) > 500:
+        raise HTTPException(
+            status_code=400,
+            detail="Decline reason must be 500 characters or fewer."
         )
 
     actor_email = None
@@ -2422,7 +2463,8 @@ async def decline_document(
         db,
         document,
         "declined",
-        actor_email
+        actor_email,
+        reason
     )
 
     db.commit()
@@ -2450,6 +2492,7 @@ async def decline_document(
             f"Subject: Agreement declined: "
             f"{document.title}"
         )
+        print(f"Reason: {reason}")
         print(f"Recipient: {actor_email}")
         print(f"Agreement: {document.title}")
         print(f"{'='*60}\n")

@@ -38,6 +38,7 @@ class SettingsUpdate(BaseModel):
     agreement_declined_notifications: Optional[bool] = None
     agreement_opened_notifications: Optional[bool] = None
     automated_reminders: Optional[bool] = None
+    allow_recipient_decline: Optional[bool] = None
     reminder_days: Optional[int] = None
     company_name: Optional[str] = None
     company_logo_url: Optional[str] = None

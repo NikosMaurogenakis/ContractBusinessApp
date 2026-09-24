@@ -54,6 +54,7 @@ function updateNotificationOptionsState() {
         !masterToggle ||
         !signedToggle ||
         !openedToggle ||
+        !declinedToggle ||
         !options
     ) {
         return;
@@ -107,6 +108,10 @@ function updateUI(userData) {
 
     if (userData.automated_reminders !== undefined) {
         document.getElementById('reminder-toggle').checked = userData.automated_reminders;
+    }
+
+    if (userData.allow_recipient_decline !== undefined) {
+        document.getElementById('allow-recipient-decline-toggle').checked = userData.allow_recipient_decline;
     }
 
     if (userData.reminder_days !== undefined) {
@@ -254,6 +259,47 @@ async function initSettings() {
         }
     }
 }
+
+document.getElementById('allow-recipient-decline-toggle')?.addEventListener('change', async (e) => {
+        if (!checkTokenExp()) return;
+
+        const isEnabled =
+            e.target.checked;
+
+        try {
+            const response = await apiFetch(
+                '/api/auth/settings',
+                {
+                    method: 'PUT',
+                    body: {
+                        allow_recipient_decline:
+                            isEnabled
+                    }
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error();
+            }
+
+            showToast(
+                isEnabled
+                    ? 'Recipient declining enabled'
+                    : 'Recipient declining disabled',
+                'success'
+            );
+
+        } catch {
+            e.target.checked =
+                !isEnabled;
+
+            showToast(
+                'Failed to update setting.',
+                'error'
+            );
+        }
+    }
+);
 
 document.getElementById('save-branding-btn')?.addEventListener('click', async () => {
     if (!checkTokenExp()) return;

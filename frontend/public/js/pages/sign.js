@@ -1,4 +1,5 @@
 let currentRecipientFields = [];
+let canDeclineAgreement = false;
 
 function showUnavailableState(reason = null) {
     const unavailableScreen =
@@ -24,7 +25,12 @@ function showUnavailableState(reason = null) {
 
         unavailableMessage.textContent =
             'The sender has cancelled this agreement. No further action is required.';
+    } else if (reason === 'document_declined') {
+        unavailableTitle.textContent =
+            'This agreement has been declined';
 
+        unavailableMessage.textContent =
+            'This agreement is no longer available for signing.';
     } else if (reason === 'document_expired') {
         unavailableTitle.textContent =
             'This agreement has expired';
@@ -190,6 +196,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const data = await response.json();
 
+            canDeclineAgreement =
+                data.can_decline === true;
+
+            const moreActions =
+                document.getElementById('sign-more-actions');
+
+            if (moreActions) {
+                moreActions.classList.toggle(
+                    'hidden',
+                    !canDeclineAgreement
+                );
+            }
+
             currentRecipientFields =
                 Array.isArray(data.recipient_fields)
                     ? data.recipient_fields
@@ -312,6 +331,216 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     await checkAccess();
 });
+
+const signMoreActionsBtn = document.getElementById('sign-more-actions-btn');
+const signMoreActionsMenu = document.getElementById('sign-more-actions-menu');
+const declineToSignBtn = document.getElementById('decline-to-sign-btn');
+const declineSignModal = document.getElementById('decline-sign-modal');
+const declineReason = document.getElementById('decline-reason');
+const declineReasonError = document.getElementById('decline-reason-error');
+const declineReasonCount = document.getElementById('decline-reason-count');
+const keepSigningBtn = document.getElementById('keep-signing-btn');
+const confirmDeclineBtn = document.getElementById('confirm-decline-btn');
+
+function closeSignMoreActionsMenu() {
+    signMoreActionsMenu?.classList.add('hidden');
+}
+
+function openDeclineSignModal() {
+    closeSignMoreActionsMenu();
+
+    declineSignModal?.classList.remove('hidden');
+}
+
+function closeDeclineSignModal() {
+    declineSignModal?.classList.add('hidden');
+
+    if (declineReason) declineReason.value = '';
+    if (declineReasonCount) declineReasonCount.textContent = '0 / 500';
+
+    declineReasonError?.classList.add('hidden');
+}
+
+declineReason?.addEventListener('input', () => {
+    declineReasonCount.textContent =
+        `${declineReason.value.length} / 500`;
+
+    if (declineReason.value.trim()) {
+        declineReasonError?.classList.add('hidden');
+    }
+});
+
+signMoreActionsBtn?.addEventListener(
+    'click',
+    (event) => {
+        event.stopPropagation();
+
+        signMoreActionsMenu?.classList.toggle(
+            'hidden'
+        );
+    }
+);
+
+confirmDeclineBtn?.addEventListener('click', async () => {
+        const reason =
+            declineReason?.value.trim() || '';
+
+        if (!reason) {
+            declineReasonError?.classList.remove(
+                'hidden'
+            );
+
+            declineReason?.focus();
+            return;
+        }
+
+        if (!canDeclineAgreement) return;
+
+        const params =
+            new URLSearchParams(
+                window.location.search
+            );
+
+        const token =
+            params.get('token');
+
+        const signerId =
+            params.get('signer');
+
+        if (!token) return;
+
+        const originalText =
+            confirmDeclineBtn.textContent;
+
+        confirmDeclineBtn.textContent =
+            'Declining...';
+
+        confirmDeclineBtn.disabled = true;
+
+        try {
+            let path =
+                `/documents/${encodeURIComponent(token)}/decline`;
+
+            if (signerId) {
+                path +=
+                    `?signer=${encodeURIComponent(signerId)}`;
+            }
+
+            const response =
+                await apiFetch(
+                    path,
+                    {
+                        method: 'POST',
+                        body: {
+                            reason
+                        }
+                    }
+                );
+
+            const data =
+                await response
+                    .json()
+                    .catch(() => ({}));
+
+            if (!response.ok) {
+
+                if (
+                    data.detail === 'document_cancelled' ||
+                    data.detail === 'document_declined' ||
+                    data.detail === 'document_expired'
+                ) {
+                    closeDeclineSignModal();
+
+                    showUnavailableState(
+                        data.detail
+                    );
+
+                    return;
+                }
+
+                throw new Error(
+                    data.detail ||
+                    'Failed to decline agreement.'
+                );
+            }
+
+            closeDeclineSignModal();
+
+            canDeclineAgreement = false;
+
+            const moreActions =
+                document.getElementById(
+                    'sign-more-actions'
+                );
+
+            moreActions?.classList.add(
+                'hidden'
+            );
+
+            const mainContent =
+                document.getElementById(
+                    'main-signing-content'
+                );
+
+            mainContent.innerHTML = `
+                <div class="text-center py-12">
+                    <div class="w-20 h-20 bg-gray-100 text-gray-600 rounded-full flex items-center justify-center mx-auto mb-6">
+                        <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </div>
+
+                    <h1 class="text-3xl font-extrabold text-black mb-3">
+                        Agreement Declined
+                    </h1>
+
+                    <p class="text-gray-600 max-w-md mx-auto">
+                        You declined this agreement. The sender has been notified.
+                    </p>
+                </div>
+            `;
+
+        } catch (error) {
+            console.error(error);
+
+            alert(
+                error.message ||
+                'Failed to decline agreement.'
+            );
+
+        } finally {
+            confirmDeclineBtn.textContent =
+                originalText;
+
+            confirmDeclineBtn.disabled = false;
+        }
+    }
+);
+
+declineToSignBtn?.addEventListener(
+    'click',
+    () => {
+        if (!canDeclineAgreement) return;
+
+        openDeclineSignModal();
+    }
+);
+
+keepSigningBtn?.addEventListener(
+    'click',
+    closeDeclineSignModal
+);
+
+document.addEventListener(
+    'click',
+    (event) => {
+        if (
+            !event.target.closest('#sign-more-actions')
+        ) {
+            closeSignMoreActionsMenu();
+        }
+    }
+);
 
 function loadPdfIntoIframe(token, signerId) {
     let pdfUrl =
@@ -504,6 +733,7 @@ function startWaitingPoll(token, signerId) {
 
                 if (
                     errorData.detail === 'document_cancelled' ||
+                    errorData.detail === 'document_declined' ||
                     errorData.detail === 'document_expired'
                 ) {
                     clearInterval(waitingPollInterval);
@@ -949,6 +1179,7 @@ if (submitBtn) {
 
                 if (
                     errData.detail === 'document_cancelled' ||
+                    errData.detail === 'document_declined' ||
                     errData.detail === 'document_expired'
                 ) {
                     showUnavailableState(

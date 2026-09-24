@@ -122,6 +122,7 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "agreement_declined_notifications": getattr(current_user, "agreement_declined_notifications", True),
         "agreement_opened_notifications": getattr(current_user, "agreement_opened_notifications", False),
         "automated_reminders": getattr(current_user, "automated_reminders", True),
+        "allow_recipient_decline": getattr(current_user,"allow_recipient_decline",True),
         "reminder_days": getattr(current_user, 'reminder_days', 3),
         "company_name": current_user.company_name,
         "company_logo_url": current_user.company_logo_url
@@ -319,6 +320,8 @@ async def update_settings(settings_data: schemas.SettingsUpdate, db: Session = D
         current_user.agreement_declined_notifications = (settings_data.agreement_declined_notifications)
     if settings_data.agreement_opened_notifications is not None:
         current_user.agreement_opened_notifications = (settings_data.agreement_opened_notifications)
+    if settings_data.allow_recipient_decline is not None:
+        current_user.allow_recipient_decline = (settings_data.allow_recipient_decline)
     if settings_data.automated_reminders is not None:
         current_user.automated_reminders = settings_data.automated_reminders
     if settings_data.reminder_days is not None:

@@ -317,6 +317,46 @@
             </div>
 
             <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm mt-6">
+                <div class="flex items-center justify-between gap-6">
+                    <div>
+                        <h2 class="text-xl font-bold text-gray-900 mb-1">
+                            Signing Preferences
+                        </h2>
+
+                        <p class="text-sm text-gray-500">
+                            Control which actions recipients can take while signing.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="mt-6 pt-6 border-t border-gray-100 flex items-center justify-between gap-6">
+                    <div>
+                        <p class="text-sm font-semibold text-gray-800">
+                            Allow recipients to decline agreements
+                        </p>
+
+                        <p class="text-xs text-gray-400 mt-1">
+                            If disabled, recipients will not see the decline option.
+                        </p>
+                    </div>
+
+                    <div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in flex-shrink-0">
+                        <input
+                            type="checkbox"
+                            id="allow-recipient-decline-toggle"
+                            checked
+                            class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer transition-all duration-300 z-10"
+                        />
+
+                        <label
+                            for="allow-recipient-decline-toggle"
+                            class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer transition-colors duration-300">
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm mt-6">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                     <div>
                         <h2 class="text-xl font-bold text-gray-900 mb-1">Automated Reminders</h2>
