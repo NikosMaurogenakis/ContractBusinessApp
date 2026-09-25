@@ -9,19 +9,55 @@ from app.db.database import engine
 from app.core.config import settings
 from app.core.security import limiter
 from app.services.background_jobs import check_for_reminders, check_for_reminders_multi_signer, cleanup_deleted_documents
+from app.services.realtime import shutdown_realtime
 from app.routers import auth, documents, templates, billing, admin, support
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    models.Base.metadata.create_all(bind=engine)
-    asyncio.create_task(check_for_reminders())
-    asyncio.create_task(cleanup_deleted_documents())
-    asyncio.create_task(check_for_reminders_multi_signer())
-    print("Background reminder task started!")
-    yield
-    print("Shutting down FastSign...")
+    models.Base.metadata.create_all(
+        bind=engine
+    )
 
+    background_tasks = [
+        asyncio.create_task(
+            check_for_reminders(),
+            name="check_for_reminders"
+        ),
+        asyncio.create_task(
+            cleanup_deleted_documents(),
+            name="cleanup_deleted_documents"
+        ),
+        asyncio.create_task(
+            check_for_reminders_multi_signer(),
+            name="check_for_reminders_multi_signer"
+        )
+    ]
+
+    print(
+        "FastSign background tasks started!"
+    )
+
+    try:
+        yield
+
+    finally:
+        print(
+            "Shutting down FastSign..."
+        )
+
+        for task in background_tasks:
+            task.cancel()
+
+        await asyncio.gather(
+            *background_tasks,
+            return_exceptions=True
+        )
+
+        await shutdown_realtime()
+
+        print(
+            "FastSign shutdown complete."
+        )
 
 app = FastAPI(title="FastSign API", lifespan=lifespan)
 

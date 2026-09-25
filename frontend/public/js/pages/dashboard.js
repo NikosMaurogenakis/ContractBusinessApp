@@ -3394,11 +3394,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function getActivityLabel(eventType) {
         const labels = {
-            sent: 'Sent',
-            opened: 'Opened',
-            declined: 'Declined',
-            reminder_sent: 'Reminder sent',
-            signed: 'Signed'
+            sent: 'Sent to',
+            opened: 'Opened by',
+            declined: 'Declined by',
+            reminder_sent: 'Reminder sent to',
+            signed: 'Signed by'
         };
 
         return labels[eventType] || 'Activity';
@@ -3505,7 +3505,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    async function loadPreviewActivity() {
+    async function loadPreviewActivity(silent = false) {
         if (
             !currentPreviewToken ||
             currentPreviewActivityLoaded
@@ -3533,10 +3533,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 'preview-activity-list'
             );
 
-        loading.classList.remove('hidden');
-        error.classList.add('hidden');
-        empty.classList.add('hidden');
-        list.innerHTML = '';
+        if (!silent) {
+            loading.classList.remove('hidden');
+            error.classList.add('hidden');
+            empty.classList.add('hidden');
+            list.innerHTML = '';
+        }
 
         const requestedToken =
             currentPreviewToken;
@@ -3587,6 +3589,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         } finally {
             if (
+                !silent &&
                 currentPreviewToken === requestedToken
             ) {
                 loading.classList.add('hidden');
@@ -3594,6 +3597,16 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
+    window.refreshPreviewActivityFromSSE = async function (documentToken) {
+        if (!currentPreviewToken || String(currentPreviewToken) !== String(documentToken)) return;
+
+        currentPreviewActivityLoaded = false;
+
+        const activityPanel = document.getElementById('preview-activity-panel');
+        if (activityPanel && !activityPanel.classList.contains('hidden')) {
+            await loadPreviewActivity(true);
+        }
+    };
 
     window.setPreviewTab = async function (tab) {
         const documentTab =
@@ -4639,19 +4652,127 @@ loadRecentAgreements();
 
 let sseSource = null;
 
+const SSE_LIST_EVENTS = new Set([
+    'created',
+    'sent',
+    'reminder_sent',
+    'signed',
+    'completed',
+    'renamed',
+    'expiration_updated',
+    'cancelled',
+    'declined',
+    'deleted',
+    'restored'
+]);
+
+const SSE_ACTIVITY_EVENTS = new Set([
+    'sent',
+    'opened',
+    'reminder_sent',
+    'signer_signed',
+    'signed',
+    'declined'
+]);
+
+const SSE_SIGNER_EVENTS = new Set([
+    'signer_signed',
+    'reminder_sent'
+]);
+
+let sseListRefreshTimer = null;
+
+function scheduleDashboardSSERefresh() {
+    clearTimeout(sseListRefreshTimer);
+
+    sseListRefreshTimer = setTimeout(() => {
+        sseListRefreshTimer = null;
+
+        if (currentTab === 'agreements') {
+            loadRecentAgreements();
+        } else if (
+            currentTab === 'templates'
+        ) {
+            loadTemplates();
+        }
+    }, 150);
+}
+
 function startSSE() {
     if (localStorage.getItem('fastsign_logged_in') === 'true' && !sseSource) {
         sseSource = new EventSource(`${API_URL}/documents/stream`, { withCredentials: true });
         if (sseSource) {
-            sseSource.onmessage = () => {
-                if (currentTab === 'agreements') {
-                    if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
-                } else {
-                    if (typeof loadTemplates === 'function') loadTemplates();
+            sseSource.onmessage = (message) => {
+                let data;
+
+                try {
+                    data = JSON.parse(message.data);
+                } catch {
+                    return;
                 }
 
-                const signersModal = document.getElementById('manage-signers-modal');
-                if (signersModal && !signersModal.classList.contains('hidden') && currentSignersDocToken) {
+                // Backwards compatibility for any old/general
+                // realtime messages that may still exist.
+                if (
+                    !data ||
+                    data.type !== 'document_event'
+                ) {
+                    scheduleDashboardSSERefresh();
+
+                    const signersModal =
+                        document.getElementById(
+                            'manage-signers-modal'
+                        );
+
+                    if (
+                        signersModal &&
+                        !signersModal.classList.contains('hidden') &&
+                        currentSignersDocToken
+                    ) {
+                        loadSignersList();
+                    }
+
+                    return;
+                }
+
+                const documentToken =
+                    String(data.document_token || '');
+
+                const eventType =
+                    String(data.event || '');
+
+                // Refresh the agreement cards only when
+                // the event actually changes card data.
+                if (
+                    SSE_LIST_EVENTS.has(eventType) &&
+                    (
+                        currentTab === 'agreements' ||
+                        eventType === 'created'
+                    )
+                ) {
+                    scheduleDashboardSSERefresh();
+                }
+
+                // Live Activity only for the agreement
+                // currently opened by the owner.
+                if (SSE_ACTIVITY_EVENTS.has(eventType)) {
+                    window.refreshPreviewActivityFromSSE?.(documentToken);
+                }
+
+                // Refresh signer statuses only when the
+                // open Manage Signers modal is for this document.
+                const signersModal =
+                    document.getElementById(
+                        'manage-signers-modal'
+                    );
+
+                if (
+                    signersModal &&
+                    !signersModal.classList.contains('hidden') &&
+                    currentSignersDocToken &&
+                    documentToken === String(currentSignersDocToken) &&
+                    SSE_SIGNER_EVENTS.has(eventType)
+                ) {
                     loadSignersList();
                 }
             };
@@ -4672,7 +4793,7 @@ document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
         stopSSE();
     } else {
-        startSSE();
+        document.addEventListener("DOMContentLoaded", startSSE);
         if (currentTab === 'agreements') {
             if (typeof loadRecentAgreements === 'function') loadRecentAgreements();
         } else {

@@ -4,8 +4,7 @@ from datetime import datetime, timedelta, timezone
 from app.db import models
 from app.db.database import SessionLocal
 from app.services.email_service import send_reminder_email, send_multi_signer_reminder_email
-
-subscribers: dict[int, list[asyncio.Queue]] = {}
+from app.services.realtime import (notify_document_event)
 
 def _is_document_expired(document) -> bool:
     if document.status == "signed":
@@ -36,10 +35,6 @@ def _add_document_activity(
     )
 
     db.add(activity)
-
-async def notify_user(user_id: int, payload: dict):
-    for queue in subscribers.get(user_id, []):
-        await queue.put(payload)
 
 async def check_for_reminders():
     while True:
@@ -86,7 +81,11 @@ async def check_for_reminders():
 
                 db.commit()
 
-                await notify_user(doc.owner_id, {"type": "updated"})
+                await notify_document_event(
+                    doc.owner_id,
+                    doc.secure_token,
+                    "reminder_sent"
+                )
 
             db.close()
         except Exception as e:
@@ -150,7 +149,11 @@ async def check_for_reminders_multi_signer():
 
                 db.commit()
 
-                await notify_user(document.owner_id, {"type": "updated"})
+                await notify_document_event(
+                    document.owner_id,
+                    document.secure_token,
+                    "reminder_sent"
+                )
 
             db.close()
         except Exception as e:

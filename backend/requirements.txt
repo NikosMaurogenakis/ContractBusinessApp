@@ -19,3 +19,4 @@ stripe
 disposable-email-domains
 pyhanko
 cryptography
+redis==8.1.0

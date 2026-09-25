@@ -773,11 +773,11 @@ function escapeActivityText(value) {
 
 function getActivityLabel(eventType) {
     const labels = {
-        sent: 'Sent',
-        opened: 'Opened',
-        declined: 'Declined',
-        reminder_sent: 'Reminder sent',
-        signed: 'Signed'
+        sent: 'Sent to',
+        opened: 'Opened by',
+        declined: 'Declined by',
+        reminder_sent: 'Reminder sent to',
+        signed: 'Signed by'
     };
 
     return labels[eventType] || 'Activity';
@@ -882,7 +882,7 @@ function renderActivityTimeline(activities) {
         .join('');
 }
 
-async function loadPreviewActivity() {
+async function loadPreviewActivity(silent = false) {
     if (
         !currentPreviewToken ||
         currentPreviewActivityLoaded
@@ -910,10 +910,12 @@ async function loadPreviewActivity() {
             'preview-activity-list'
         );
 
-    loading.classList.remove('hidden');
-    error.classList.add('hidden');
-    empty.classList.add('hidden');
-    list.innerHTML = '';
+    if (!silent) {
+        loading.classList.remove('hidden');
+        error.classList.add('hidden');
+        empty.classList.add('hidden');
+        list.innerHTML = '';
+    }
 
     const requestedToken =
         currentPreviewToken;
@@ -964,6 +966,7 @@ async function loadPreviewActivity() {
 
     } finally {
         if (
+            !silent &&
             currentPreviewToken === requestedToken
         ) {
             loading.classList.add('hidden');
@@ -5137,16 +5140,138 @@ switchTab(initialTab);
 
 let sseSource = null;
 
+const SSE_LIST_EVENTS = new Set([
+    'created',
+    'sent',
+    'reminder_sent',
+    'signed',
+    'completed',
+    'renamed',
+    'expiration_updated',
+    'cancelled',
+    'declined'
+]);
+
+const SSE_ACTIVITY_EVENTS = new Set([
+    'sent',
+    'opened',
+    'reminder_sent',
+    'signer_signed',
+    'signed',
+    'declined'
+]);
+
+const SSE_SIGNER_EVENTS = new Set([
+    'signer_signed',
+    'reminder_sent'
+]);
+
+let sseListRefreshTimer = null;
+
+function scheduleAllDocumentsSSERefresh() {
+    clearTimeout(sseListRefreshTimer);
+
+    sseListRefreshTimer = setTimeout(() => {
+        sseListRefreshTimer = null;
+        refreshCurrentList();
+    }, 150);
+}
+
 function startSSE() {
     if (localStorage.getItem('fastsign_logged_in') === 'true' && !sseSource) {
         sseSource = new EventSource(`${API_URL}/documents/stream`, { withCredentials: true });
-        sseSource.onmessage = () => {
-            refreshCurrentList();
+        sseSource.onmessage = (message) => {
+            let data;
 
-            const signersModal = document.getElementById('manage-signers-modal');
-                if (signersModal && !signersModal.classList.contains('hidden') && currentSignersDocToken) {
+            try {
+                data = JSON.parse(message.data);
+            } catch {
+                return;
+            }
+
+            if (
+                !data ||
+                data.type !== 'document_event'
+            ) {
+                scheduleAllDocumentsSSERefresh();
+
+                const signersModal =
+                    document.getElementById(
+                        'manage-signers-modal'
+                    );
+
+                if (
+                    signersModal &&
+                    !signersModal.classList.contains('hidden') &&
+                    currentSignersDocToken
+                ) {
                     loadSignersList();
                 }
+
+                return;
+            }
+
+            const documentToken =
+                String(data.document_token || '');
+
+            const eventType =
+                String(data.event || '');
+
+            const shouldRefreshList =
+                (
+                    currentTab === 'agreements' &&
+                    SSE_LIST_EVENTS.has(eventType)
+                ) ||
+                (
+                    currentTab === 'trash' &&
+                    (
+                        eventType === 'deleted' ||
+                        eventType === 'restored'
+                    )
+                ) ||
+                (
+                    currentTab === 'templates' &&
+                    eventType === 'created'
+                );
+
+            if (shouldRefreshList) {
+                scheduleAllDocumentsSSERefresh();
+            }
+
+            if (
+                currentPreviewToken &&
+                documentToken === String(currentPreviewToken) &&
+                SSE_ACTIVITY_EVENTS.has(eventType)
+            ) {
+                currentPreviewActivityLoaded = false;
+
+                const activityPanel =
+                    document.getElementById(
+                        'preview-activity-panel'
+                    );
+
+                if (
+                    activityPanel &&
+                    !activityPanel.classList.contains('hidden')
+                ) {
+                    loadPreviewActivity(true);
+                }
+            }
+
+            const signersModal =
+                document.getElementById(
+                    'manage-signers-modal'
+                );
+
+            if (
+                signersModal &&
+                !signersModal.classList.contains('hidden') &&
+                currentSignersDocToken &&
+                documentToken === String(currentSignersDocToken) &&
+                SSE_SIGNER_EVENTS.has(eventType)
+            ) {
+                loadSignersList();
+            }
         };
     }
 }

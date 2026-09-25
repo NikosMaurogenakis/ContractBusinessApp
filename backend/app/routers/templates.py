@@ -9,7 +9,7 @@ from app.db.database import get_db
 from app.schemas import documents as schemas
 from app.core.config import settings
 from app.core.security import limiter, get_current_user
-from app.services.background_jobs import notify_user
+from app.services.realtime import notify_user
 
 router = APIRouter(prefix="/documents/templates", tags=["Templates"])
 

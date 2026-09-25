@@ -337,7 +337,6 @@ const signMoreActionsMenu = document.getElementById('sign-more-actions-menu');
 const declineToSignBtn = document.getElementById('decline-to-sign-btn');
 const declineSignModal = document.getElementById('decline-sign-modal');
 const declineReason = document.getElementById('decline-reason');
-const declineReasonError = document.getElementById('decline-reason-error');
 const declineReasonCount = document.getElementById('decline-reason-count');
 const keepSigningBtn = document.getElementById('keep-signing-btn');
 const confirmDeclineBtn = document.getElementById('confirm-decline-btn');
@@ -357,16 +356,12 @@ function closeDeclineSignModal() {
 
     if (declineReason) declineReason.value = '';
     if (declineReasonCount) declineReasonCount.textContent = '0 / 500';
-
-    declineReasonError?.classList.add('hidden');
 }
 
 declineReason?.addEventListener('input', () => {
-    declineReasonCount.textContent =
-        `${declineReason.value.length} / 500`;
-
-    if (declineReason.value.trim()) {
-        declineReasonError?.classList.add('hidden');
+    if (declineReasonCount) {
+        declineReasonCount.textContent =
+            `${declineReason.value.length} / 500`;
     }
 });
 
@@ -384,15 +379,6 @@ signMoreActionsBtn?.addEventListener(
 confirmDeclineBtn?.addEventListener('click', async () => {
         const reason =
             declineReason?.value.trim() || '';
-
-        if (!reason) {
-            declineReasonError?.classList.remove(
-                'hidden'
-            );
-
-            declineReason?.focus();
-            return;
-        }
 
         if (!canDeclineAgreement) return;
 

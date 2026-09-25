@@ -4,11 +4,11 @@ from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
 from app.db.models import Document, User, Template, ActivityLog, DocumentActivity, DocumentSignatureField, DocumentSigner, DocumentRecipientField, DocumentRecipientFieldValue, DocumentPdfField
 from app.db import models
-from app.db.database import get_db
+from app.db.database import get_db, SessionLocal
 from app.core.security import limiter, get_current_user
 from app.core.config import settings
 from app.functions import normalize_text
-from app.services.background_jobs import notify_user, subscribers
+from app.services.realtime import (notify_user, notify_document_event, subscribe_user, unsubscribe_user)
 from app.services.pdf_service import vectors_to_image, get_unicode_font_path, apply_digital_seal
 from app.services.email_service import send_multi_signer_reminder_email, send_reminder_email, create_signing_magic_token
 from app.schemas import documents as schemas
@@ -305,7 +305,7 @@ async def upload_document(
     if saved_as_template:
         db.refresh(new_template)
 
-    await notify_user(current_user.id, {"type": "created"})
+    await notify_document_event(current_user.id, new_doc.secure_token, "created")
 
     return {
         "message": "Document uploaded successfully",
@@ -330,36 +330,104 @@ def get_recent_documents(
     )
     return recent_docs
 
-@router.get("/stream")
-async def stream_documents(request: Request, db: Session = Depends(get_db)):
+def _get_sse_user_id(email: str):
+    db = SessionLocal()
 
-    token = request.cookies.get("fastsign_token")
-    if not token:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-    
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        return (
+            db.query(User.id)
+            .filter(User.email == email)
+            .scalar()
+        )
+    finally:
+        db.close()
+
+@router.get("/stream")
+async def stream_documents(
+    request: Request
+):
+    token = request.cookies.get(
+        "fastsign_token"
+    )
+
+    if not token:
+        raise HTTPException(
+            status_code=401,
+            detail="Not authenticated"
+        )
+
+    try:
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
+
         email = payload.get("sub")
+
     except JWTError:
-        raise HTTPException(status_code=401, detail="Invalid token")
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid token"
+        )
 
-    user = db.query(User).filter(User.email == email).first()
-    if not user:
-        raise HTTPException(status_code=401, detail="User not found")
+    user_id = await asyncio.to_thread(
+        _get_sse_user_id,
+        email
+    )
 
-    queue = asyncio.Queue()
-    subscribers.setdefault(user.id, []).append(queue)
+    if not user_id:
+        raise HTTPException(
+            status_code=401,
+            detail="User not found"
+        )
+
+    queue = await subscribe_user(
+        user_id
+    )
 
     async def event_generator():
         try:
+            # Tell EventSource to wait 5 seconds
+            # before reconnecting after a disconnect.
+            yield "retry: 5000\n\n"
+
             while True:
-                data = await queue.get()
-                yield f"data: {json.dumps(data)}\n\n"
+                try:
+                    data = await asyncio.wait_for(
+                        queue.get(),
+                        timeout=20
+                    )
+
+                    yield (
+                        f"data: "
+                        f"{json.dumps(data)}"
+                        f"\n\n"
+                    )
+
+                except asyncio.TimeoutError:
+                    # SSE heartbeat.
+                    # Keeps proxies/load balancers from
+                    # considering the connection idle.
+                    yield ": keep-alive\n\n"
+
         except asyncio.CancelledError:
-            subscribers[user.id].remove(queue)
             raise
 
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
+        finally:
+            unsubscribe_user(
+                user_id,
+                queue
+            )
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no"
+        }
+    )
 
 @router.get("/all")
 def get_all_documents(skip: int = 0, limit: int = 6, search: str = "", current_user = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -685,7 +753,11 @@ async def set_signer_email(
 
     db.commit()
     
-    await notify_user(current_user.id, {"type": "updated"})
+    await notify_document_event(
+        current_user.id,
+        document.secure_token,
+        "sent"
+    )
     
     magic_token = create_signing_magic_token(
         document.signer_email,
@@ -1482,7 +1554,11 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
 
     db.commit()
 
-    await notify_user(document.owner_id, {"type": "updated"})
+    await notify_document_event(
+        document.owner_id,
+        document.secure_token,
+        "signer_signed"
+    )
 
     all_signed = all(s.status == "signed" for s in document.signers)
 
@@ -1563,7 +1639,12 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
     )
 
     db.commit()
-    await notify_user(document.owner_id, {"type": "updated"})
+
+    await notify_document_event(
+        document.owner_id,
+        document.secure_token,
+        "completed"
+    )
 
     download_url = (
         f"http://localhost:8000"
@@ -1898,9 +1979,10 @@ async def sign_document(
 
     db.commit()
 
-    await notify_user(
+    await notify_document_event(
         document.owner_id,
-        {"type": "updated"}
+        document.secure_token,
+        "signed"
     )
 
     download_url = (
@@ -1973,7 +2055,7 @@ def view_signed_document(
     )
 
 @router.get("/{secure_token}/status")
-def get_document_status(secure_token: str, request: Request, signer: Optional[str] = None, db: Session = Depends(get_db)):
+async def get_document_status(secure_token: str, request: Request, signer: Optional[str] = None, db: Session = Depends(get_db)):
 
     document = db.query(Document).filter(
         Document.secure_token == secure_token,
@@ -2040,6 +2122,12 @@ def get_document_status(secure_token: str, request: Request, signer: Optional[st
 
             db.commit()
 
+            await notify_document_event(
+                document.owner_id,
+                document.secure_token,
+                "opened"
+            )
+            
             if (document.owner and document.owner.email_notifications and getattr(document.owner,"agreement_opened_notifications",False)):
                 document_url = (
                     f"http://localhost:8000"
@@ -2120,6 +2208,12 @@ def get_document_status(secure_token: str, request: Request, signer: Optional[st
 
         db.commit()
 
+        await notify_document_event(
+            document.owner_id,
+            document.secure_token,
+            "opened"
+        )
+        
         if (document.owner and document.owner.email_notifications and getattr(document.owner,"agreement_opened_notifications",False)):
             document_url = (
                 f"http://localhost:8000"
@@ -2232,7 +2326,11 @@ async def rename_document(
         
     document.title = data.new_title.strip()
     db.commit()
-    await notify_user(current_user.id, {"type": "updated"})
+    await notify_document_event(
+        current_user.id,
+        document.secure_token,
+        "renamed"
+    )
     return {"message": "Document renamed successfully"}
 
 @router.put("/{secure_token}/expiration")
@@ -2275,9 +2373,10 @@ async def set_document_expiration(
     document.expires_on = data.expires_on
     db.commit()
 
-    await notify_user(
+    await notify_document_event(
         current_user.id,
-        {"type": "updated"}
+        document.secure_token,
+        "expiration_updated"
     )
 
     return {
@@ -2329,9 +2428,10 @@ async def cancel_document(
 
     db.commit()
 
-    await notify_user(
+    await notify_document_event(
         current_user.id,
-        {"type": "updated"}
+        document.secure_token,
+        "cancelled"
     )
 
     return {
@@ -2381,15 +2481,9 @@ async def decline_document(
             detail="Declining this agreement is disabled by the sender"
         )
 
-    reason = (reason or "").strip()
+    reason = (reason or "").strip() or None
 
-    if not reason:
-        raise HTTPException(
-            status_code=400,
-            detail="Please provide a reason for declining."
-        )
-
-    if len(reason) > 500:
+    if reason and len(reason) > 500:
         raise HTTPException(
             status_code=400,
             detail="Decline reason must be 500 characters or fewer."
@@ -2469,9 +2563,10 @@ async def decline_document(
 
     db.commit()
 
-    await notify_user(
+    await notify_document_event(
         document.owner_id,
-        {"type": "updated"}
+        document.secure_token,
+        "declined"
     )
 
     if (
@@ -2492,7 +2587,9 @@ async def decline_document(
             f"Subject: Agreement declined: "
             f"{document.title}"
         )
-        print(f"Reason: {reason}")
+        if reason:
+            print(f"Reason: {reason}")
+
         print(f"Recipient: {actor_email}")
         print(f"Agreement: {document.title}")
         print(f"{'='*60}\n")
@@ -2521,7 +2618,11 @@ async def delete_document(
     document.deleted_at = datetime.now(timezone.utc)
     db.commit()
 
-    await notify_user(current_user.id, {"type": "updated"})
+    await notify_document_event(
+        current_user.id,
+        document.secure_token,
+        "deleted"
+    )
     return {"message": "Document moved to trash (will be permanently deleted in 7 days)"}
 
 @router.get("/trash")
@@ -2556,7 +2657,11 @@ async def restore_document(secure_token: str, db: Session = Depends(get_db), cur
     document.deleted_at = None
     db.commit()
 
-    await notify_user(current_user.id, {"type": "updated"})
+    await notify_document_event(
+        current_user.id,
+        document.secure_token,
+        "restored"
+    )
 
     return {"message": "Document restored successfully."}
 
@@ -2606,7 +2711,16 @@ async def send_reminder_now(secure_token: str, db: Session = Depends(get_db), cu
             )
 
         db.commit()
-        return {"message": f"Reminder sent to {len(pending_signers)} signer(s)"}
+
+        await notify_document_event(
+            document.owner_id,
+            document.secure_token,
+            "reminder_sent"
+        )
+
+        return {
+            "message": f"Reminder sent to {len(pending_signers)} signer(s)"
+        }
 
     if not document.signer_email:
         raise HTTPException(status_code=400, detail="No recipient set for this document")
@@ -2616,9 +2730,21 @@ async def send_reminder_now(secure_token: str, db: Session = Depends(get_db), cu
 
     send_reminder_email(document.signer_email, document.title, document.secure_token)
     document.reminder_sent = True
-    _add_document_activity(db, document, "reminder_sent", document.signer_email)
+
+    _add_document_activity(
+        db,
+        document,
+        "reminder_sent",
+        document.signer_email
+    )
 
     db.commit()
+
+    await notify_document_event(
+        document.owner_id,
+        document.secure_token,
+        "reminder_sent"
+    )
 
     return {"message": "Reminder sent"}
 
@@ -3256,4 +3382,12 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
 
     db.commit()
 
-    return {"message": f"Invitations sent to {len(new_signers)} signer(s)."}
+    await notify_document_event(
+        document.owner_id,
+        document.secure_token,
+        "sent"
+    )
+
+    return {
+        "message": f"Invitations sent to {len(new_signers)} signer(s)."
+    }
