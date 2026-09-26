@@ -62,7 +62,7 @@
             <div class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm">
                 <h2 class="text-xl font-bold text-gray-900 mb-1">Profile Information</h2>
                 <p class="text-sm text-gray-500 mb-6">Update your personal details here.</p>
-                <form id="profile-form" class="space-y-5">
+                <form id="profile-form" class="space-y-5 opacity-0 pointer-events-none transition-opacity duration-150">
                     <div>
                         <label class="block text-sm font-bold text-gray-900 mb-2">Full Name</label>
                         <input type="text" id="profile-name" autocomplete="name" maxlength="20" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-black outline-none transition font-medium">
@@ -375,7 +375,7 @@
                 </div>
             </div>
 
-            <div id="subscription" class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm">
+            <div id="subscription" class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm opacity-0 pointer-events-none transition-opacity duration-150">
                 <h2 class="text-xl font-bold text-gray-900 mb-1">Subscription & Billing</h2>
                 <p class="text-sm text-gray-500 mb-6">Manage your plan and payment methods.</p>
                 

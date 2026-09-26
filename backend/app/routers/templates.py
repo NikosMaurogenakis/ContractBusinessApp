@@ -151,7 +151,18 @@ async def use_template(request: Request, template_id: str, data: schemas.UseTemp
     db.commit()
     db.refresh(new_doc)
 
-    await notify_user(current_user.id, {"type": "created"})
+    await notify_user(
+        current_user.id,
+        {
+            "type": "document_event",
+            "document_token": str(new_doc.secure_token),
+            "event": "created",
+            "upload_limit_reached": (
+                current_user.subscription_plan != "pro"
+                and (current_user.total_uploads or 0) >= 5
+            )
+        }
+    )
 
     return {
         "message": "Document generated from template",

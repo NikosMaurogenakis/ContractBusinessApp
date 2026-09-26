@@ -56,15 +56,50 @@ window.copyToClipboard = function (text, btnElement) {
 function updateDashboardUI(userData) {
     const user = typeof userData === 'string' ? { full_name: userData, email: '' } : userData;
 
-    document.getElementById('welcome-message').textContent = `Welcome, ${user.full_name}`;
+    const welcome = document.getElementById('welcome-message');
+    const avatar = document.getElementById('avatar-btn');
 
-    const initials = getInitials(user.full_name);
-    document.getElementById('avatar-btn').textContent = initials;
+    welcome.textContent = `Welcome, ${user.full_name}`;
+    avatar.textContent = getInitials(user.full_name);
 
     document.getElementById('dropdown-name').textContent = user.full_name;
+
     if (user.email) {
         document.getElementById('dropdown-email').textContent = user.email;
     }
+
+    welcome.style.opacity = '1';
+    avatar.style.opacity = '1';
+    avatar.style.pointerEvents = '';
+}
+
+function showUploadLimitBanner() {
+    const banner = document.getElementById('limit-banner');
+    if (!banner || !banner.classList.contains('hidden')) return;
+
+    banner.classList.remove('hidden');
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    banner.animate(
+        [
+            { opacity: 0, transform: 'translateY(-4px)' },
+            { opacity: 1, transform: 'translateY(0)' }
+        ],
+        {
+            duration: 160,
+            easing: 'ease-out'
+        }
+    );
+}
+
+function activateUploadLimit() {
+    userDocCount = Math.max(userDocCount, 5);
+
+    const fileUpload = document.getElementById('file-upload');
+    if (fileUpload) fileUpload.disabled = true;
+
+    showUploadLimitBanner();
 }
 
 async function loadUserData() {
@@ -80,8 +115,7 @@ async function loadUserData() {
     userDocCount = userData.documents_count || 0;
 
     if (userPlan !== 'pro' && userDocCount >= 5) {
-        document.getElementById('file-upload').disabled = true;
-        document.getElementById('limit-banner').classList.remove('hidden');
+        activateUploadLimit();
     }
 
     updateDashboardUI(userData);
@@ -3869,8 +3903,9 @@ document.addEventListener("DOMContentLoaded", () => {
             if (templateCheckbox) templateCheckbox.checked = false;
 
             userDocCount++;
+
             if (userPlan !== 'pro' && userDocCount >= 5) {
-                document.getElementById('file-upload').disabled = true;
+                activateUploadLimit();
             }
 
             refreshCurrentList();
@@ -4113,32 +4148,101 @@ document.addEventListener('click', (e) => {
     }
 });
 
+let dashboardListLoadId = 0;
+let dashboardFirstListLoad = true;
+
+function beginDashboardListLoad(container, loadingText) {
+    const id = ++dashboardListLoadId;
+    const isInitial = dashboardFirstListLoad;
+    dashboardFirstListLoad = false;
+
+    container.style.transition = 'opacity 120ms ease';
+    container.style.pointerEvents = 'none';
+
+    const timer = setTimeout(() => {
+        if (id !== dashboardListLoadId) return;
+
+        container.classList.remove("flex", "flex-col", "items-center", "justify-center");
+        container.style.opacity = '0.65';
+        container.innerHTML = `<div class="p-6 text-center text-gray-400 font-medium">${loadingText}</div>`;
+    }, 180);
+
+    return { id, timer, isInitial };
+}
+
+function finishDashboardListLoad(container, state, html, centered = false) {
+    clearTimeout(state.timer);
+    if (state.id !== dashboardListLoadId) return;
+
+    if (state.isInitial) {
+        if (centered) container.classList.add("flex", "flex-col", "items-center", "justify-center");
+        else container.classList.remove("flex", "flex-col", "items-center", "justify-center");
+
+        container.style.transition = 'opacity 150ms ease';
+        container.style.opacity = '0';
+        container.innerHTML = html;
+
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                if (state.id !== dashboardListLoadId) return;
+                container.style.opacity = '1';
+                container.style.pointerEvents = '';
+            });
+        });
+
+        return;
+    }
+
+    container.style.opacity = '0';
+
+    setTimeout(() => {
+        if (state.id !== dashboardListLoadId) return;
+
+        if (centered) container.classList.add("flex", "flex-col", "items-center", "justify-center");
+        else container.classList.remove("flex", "flex-col", "items-center", "justify-center");
+
+        container.innerHTML = html;
+
+        requestAnimationFrame(() => {
+            if (state.id !== dashboardListLoadId) return;
+
+            container.style.opacity = '1';
+            container.style.pointerEvents = '';
+        });
+    }, 120);
+}
+
 async function loadRecentAgreements() {
     const listContainer = document.getElementById("agreements-list");
+    const loadState = beginDashboardListLoad(listContainer, 'Loading agreements...');
 
     try {
         const response = await apiFetch("/documents/recent");
 
         if (response.status === 401) {
+            clearTimeout(loadState.timer);
             await redirectToExpiredLogin(response);
             return;
         }
 
-        if (!response.ok) throw new Error("Failed to upload documents");
+        if (!response.ok) throw new Error("Failed to load documents");
 
         const documents = await response.json();
 
-        listContainer.innerHTML = "";
+        if (loadState.id !== dashboardListLoadId) return;
 
         if (documents.length === 0) {
-            listContainer.classList.add("flex", "flex-col", "items-center", "justify-center");
-            listContainer.innerHTML = `<div class="p-6 text-center text-gray-500 font-medium">There are no recent documents.</div>`;
+            finishDashboardListLoad(
+                listContainer,
+                loadState,
+                `<div class="p-6 text-center text-gray-500 font-medium">There are no recent documents.</div>`,
+                true
+            );
             return;
         }
 
-        listContainer.classList.remove("flex", "flex-col", "items-center", "justify-center");
-
         let finalHtml = "";
+
         documents.forEach((doc, index) => {
             finalHtml += generateAgreementHTML(
                 doc,
@@ -4146,11 +4250,18 @@ async function loadRecentAgreements() {
                 index === documents.length - 1
             );
         });
-        listContainer.innerHTML = finalHtml;
+
+        finishDashboardListLoad(listContainer, loadState, finalHtml);
 
     } catch (error) {
         console.error(error);
-        listContainer.innerHTML = `<div class="p-6 text-center text-red-500 font-medium">Error loading data. Try refreshing the page.</div>`;
+
+        finishDashboardListLoad(
+            listContainer,
+            loadState,
+            `<div class="p-6 text-center text-red-500 font-medium">Error loading data. Try refreshing the page.</div>`,
+            true
+        );
     }
 }
 
@@ -4741,6 +4852,12 @@ function startSSE() {
                 const eventType =
                     String(data.event || '');
 
+                if (
+                    eventType === 'created' &&
+                    data.upload_limit_reached === true
+                ) {
+                    activateUploadLimit();
+                }
                 // Refresh the agreement cards only when
                 // the event actually changes card data.
                 if (
@@ -4837,35 +4954,40 @@ function switchTab(tab) {
 
 async function loadTemplates() {
     const container = document.getElementById('agreements-list');
-
-    container.classList.remove("flex", "flex-col", "items-center", "justify-center");
-
-    container.innerHTML = `<div class="p-6 text-center text-gray-500 font-medium">Loading templates...</div>`;
+    const loadState = beginDashboardListLoad(container, 'Loading templates...');
 
     try {
         const response = await apiFetch('/documents/templates/all');
 
         if (response.status === 401) {
+            clearTimeout(loadState.timer);
             await redirectToExpiredLogin(response);
             return;
         }
 
-        if (!response.ok) return;
+        if (!response.ok) throw new Error("Failed to load templates");
         const templates = await response.json();
 
+        if (loadState.id !== dashboardListLoadId) return;
+
         if (templates.length === 0) {
-            container.innerHTML = `
-                <div class="p-10 text-center text-gray-500 flex flex-col items-center justify-center">
-                    <p class="font-bold text-gray-700">No templates yet</p>
-                    <p class="text-sm mt-2 max-w-xs">Check the "Save as template" box when uploading a new document to save it here.</p>
-                </div>
-            `;
+            finishDashboardListLoad(
+                container,
+                loadState,
+                `
+                    <div class="p-10 text-center text-gray-500">
+                        <p class="font-bold text-gray-700">No templates yet</p>
+                        <p class="text-sm mt-2 max-w-xs">Check the "Save as template" box when uploading a new document to save it here.</p>
+                    </div>
+                `,
+                true
+            );
             return;
         }
 
         const sliced = templates.slice(0, 4);
 
-        container.innerHTML = sliced.map((tpl, index) => {
+        const templatesHtml = sliced.map((tpl, index) => {
             const safeTitle = tpl.title.replace(/'/g, "\\'");
             const previewUrl = `${API_URL}/documents/templates/${tpl.id}/view`;
 
@@ -4924,8 +5046,16 @@ async function loadTemplates() {
                 </div>
             `;
         }).join('');
+        finishDashboardListLoad(container, loadState, templatesHtml);
     } catch (err) {
         console.error(err);
+
+        finishDashboardListLoad(
+            container,
+            loadState,
+            `<div class="p-6 text-center text-red-500 font-medium">Error loading templates. Try again.</div>`,
+            true
+        );
     }
 }
 
@@ -5047,8 +5177,9 @@ async function processTemplateUse(action) {
         }
 
         userDocCount++;
+
         if (userPlan !== 'pro' && userDocCount >= 5) {
-            document.getElementById('file-upload').disabled = true;
+            activateUploadLimit();
         }
 
         loadRecentAgreements();

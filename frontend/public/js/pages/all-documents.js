@@ -54,13 +54,41 @@ window.closeUpgradeModal = function () {
     document.getElementById('upgrade-modal').classList.add('hidden');
 };
 
+function showUploadLimitBanner() {
+    const banner = document.getElementById('limit-banner');
+    if (!banner || !banner.classList.contains('hidden')) return;
+
+    banner.classList.remove('hidden');
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    banner.animate(
+        [
+            { opacity: 0, transform: 'translateY(-4px)' },
+            { opacity: 1, transform: 'translateY(0)' }
+        ],
+        {
+            duration: 160,
+            easing: 'ease-out'
+        }
+    );
+}
+
 function updateUI(userData) {
-    document.getElementById('avatar-btn').textContent = getInitials(userData.full_name);
+    const avatar = document.getElementById('avatar-btn');
+
+    avatar.textContent = getInitials(userData.full_name);
     document.getElementById('dropdown-name').textContent = userData.full_name;
-    if (userData.email) document.getElementById('dropdown-email').textContent = userData.email;
+
+    if (userData.email) {
+        document.getElementById('dropdown-email').textContent = userData.email;
+    }
+
+    avatar.style.opacity = '1';
+    avatar.style.pointerEvents = '';
 
     if (userData.subscription_plan !== 'pro' && (userData.documents_count || 0) >= 5) {
-        document.getElementById('limit-banner').classList.remove('hidden');
+        showUploadLimitBanner();
     }
 }
 
@@ -4202,21 +4230,86 @@ nextBtn.addEventListener('click', () => {
     refreshCurrentList();
 });
 
+let allDocumentsLoadId = 0;
+let allDocumentsFirstLoad = true;
+
+function beginAllDocumentsLoad(container, loadingText) {
+    const id = ++allDocumentsLoadId;
+
+    const isInitial = allDocumentsFirstLoad;
+    allDocumentsFirstLoad = false;
+    container.style.transition = 'opacity 120ms ease';
+    container.style.pointerEvents = 'none';
+
+    const timer = setTimeout(() => {
+        if (id !== allDocumentsLoadId) return;
+
+        container.classList.remove("items-center", "justify-center");
+        container.style.opacity = '0.65';
+        container.innerHTML = `<div class="p-12 text-center text-gray-400 font-medium">${loadingText}</div>`;
+    }, 180);
+
+    return { id, timer, isInitial };
+}
+
+function finishAllDocumentsLoad(container, state, html, centered = false) {
+    clearTimeout(state.timer);
+    if (state.id !== allDocumentsLoadId) return;
+
+    if (state.isInitial) {
+        container.classList.toggle("items-center", centered);
+        container.classList.toggle("justify-center", centered);
+
+        container.style.transition = 'opacity 150ms ease';
+        container.style.opacity = '0';
+        container.innerHTML = html;
+
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                if (state.id !== allDocumentsLoadId) return;
+                container.style.opacity = '1';
+                container.style.pointerEvents = '';
+            });
+        });
+
+        return;
+    }
+
+    container.style.opacity = '0';
+
+    setTimeout(() => {
+        if (state.id !== allDocumentsLoadId) return;
+
+        container.classList.toggle("items-center", centered);
+        container.classList.toggle("justify-center", centered);
+        container.innerHTML = html;
+
+        requestAnimationFrame(() => {
+            if (state.id !== allDocumentsLoadId) return;
+            container.style.opacity = '1';
+            container.style.pointerEvents = '';
+        });
+    }, 120);
+}
+
 async function loadAllTemplates() {
     const currentReqPage = currentPage;
     const skip = (currentPage - 1) * limitPerPage;
-    listContainer.innerHTML = `<div class="p-12 text-center flex-grow flex items-center justify-center text-gray-500 font-medium">Loading templates...</div>`;
+    const loadState = beginAllDocumentsLoad(listContainer, 'Loading templates...');
 
     try {
         const response = await apiFetch('/documents/templates/all');
 
         if (response.status === 401) {
+            clearTimeout(loadState.timer);
             await redirectToExpiredLogin(response);
             return;
         }
 
-        if (!response.ok) return;
+        if (!response.ok) throw new Error("Failed to fetch templates");
         let templates = await response.json();
+
+        if (loadState.id !== allDocumentsLoadId) return;
 
         if (currentReqPage !== currentPage) return;
 
@@ -4246,19 +4339,20 @@ async function loadAllTemplates() {
                 return;
             }
 
-            listContainer.classList.add("items-center", "justify-center");
-            listContainer.innerHTML = `
+            const emptyHtml = `
                 <div class="p-12 text-center flex-grow flex flex-col justify-center text-gray-500 font-medium">
                     <svg class="w-12 h-12 text-gray-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                     ${searchQuery ? 'No results found for "' + searchQuery + '"' : 'No templates saved yet.'}
                 </div>`;
+
             paginationControls.classList.add("hidden");
+            finishAllDocumentsLoad(listContainer, loadState, emptyHtml, true);
             return;
         }
 
         listContainer.classList.remove("items-center", "justify-center");
 
-        listContainer.innerHTML = paginatedTemplates.map((tpl, index) => {
+        const templatesHtml = paginatedTemplates.map((tpl, index) => {
             const safeTitle = tpl.title.replace(/'/g, "\\'");
             const previewUrl = `${API_URL}/documents/templates/${tpl.id}/view`;
 
@@ -4325,7 +4419,7 @@ async function loadAllTemplates() {
                 </div>
             `;
         }).join('');
-
+        finishAllDocumentsLoad(listContainer, loadState, templatesHtml);
         paginationControls.classList.remove("hidden");
         pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
         prevBtn.disabled = currentPage === 1;
@@ -4335,7 +4429,12 @@ async function loadAllTemplates() {
 
     } catch (err) {
         console.error(err);
-        listContainer.innerHTML = `<div class="p-12 text-center text-red-500 font-medium">Σφάλμα κατά τη φόρτωση.</div>`;
+        finishAllDocumentsLoad(
+            listContainer,
+            loadState,
+            `<div class="p-12 text-center text-red-500 font-medium">Σφάλμα κατά τη φόρτωση.</div>`,
+            true
+        );
         paginationControls.classList.add("hidden");
     }
 }
@@ -4343,19 +4442,22 @@ async function loadAllTemplates() {
 async function loadTrash() {
     const currentReqPage = currentPage;
     const skip = (currentPage - 1) * limitPerPage;
-    listContainer.innerHTML = `<div class="p-12 text-center flex-grow flex items-center justify-center text-gray-500 font-medium">Loading trash...</div>`;
+    const loadState = beginAllDocumentsLoad(listContainer, 'Loading trash...');
 
     try {
         const response = await apiFetch('/documents/trash');
 
         if (response.status === 401) {
             await redirectToExpiredLogin(response);
+            clearTimeout(loadState.timer);
             return;
         }
 
         if (!response.ok) throw new Error("Failed to fetch trash");
 
         let trashedDocs = await response.json();
+
+        if (loadState.id !== allDocumentsLoadId) return;
 
         if (currentReqPage !== currentPage) return;
 
@@ -4386,24 +4488,23 @@ async function loadTrash() {
             }
 
             listContainer.classList.add("items-center", "justify-center");
-            listContainer.innerHTML = `
+            const emptyHtml = `
                 <div class="p-12 text-center flex-grow flex flex-col justify-center text-gray-500 font-medium">
                     <svg class="w-12 h-12 text-gray-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                     ${searchQuery ? 'No results found for "' + searchQuery + '"' : 'Trash is empty.'}
                 </div>`;
+
             paginationControls.classList.add("hidden");
+            finishAllDocumentsLoad(listContainer, loadState, emptyHtml, true);
             return;
         }
 
         listContainer.classList.remove("items-center", "justify-center");
-        listContainer.innerHTML = paginatedDocs
-            .map((doc, index) =>
-                generateTrashRow(
-                    doc,
-                    index === 0
-                )
-            )
+        const trashHtml = paginatedDocs
+            .map((doc, index) => generateTrashRow(doc, index === 0))
             .join('');
+
+        finishAllDocumentsLoad(listContainer, loadState, trashHtml);
 
         paginationControls.classList.remove("hidden");
         pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
@@ -4414,7 +4515,12 @@ async function loadTrash() {
 
     } catch (err) {
         console.error(err);
-        listContainer.innerHTML = `<div class="p-12 text-center text-red-500 font-medium">Σφάλμα κατά τη φόρτωση.</div>`;
+        finishAllDocumentsLoad(
+            listContainer,
+            loadState,
+            `<div class="p-12 text-center text-red-500 font-medium">Fail loading.</div>`,
+            true
+        );
         paginationControls.classList.add("hidden");
     }
 }
@@ -4842,7 +4948,7 @@ async function loadAllAgreements() {
     const currentReqPage = currentPage;
     const skip = (currentPage - 1) * limitPerPage;
 
-    listContainer.innerHTML = `<div class="p-12 text-center flex-grow flex items-center justify-center text-gray-500 font-medium">Loading agreements...</div>`;
+    const loadState = beginAllDocumentsLoad(listContainer, 'Loading agreements...');
 
     try {
         const path = `/documents/all?skip=${skip}&limit=${limitPerPage}&search=${encodeURIComponent(searchQuery)}`;
@@ -4850,12 +4956,15 @@ async function loadAllAgreements() {
 
         if (response.status === 401) {
             await redirectToExpiredLogin(response);
+            clearTimeout(loadState.timer);
             return;
         }
 
         if (!response.ok) throw new Error("Failed to fetch documents");
 
         const data = await response.json();
+
+        if (loadState.id !== allDocumentsLoadId) return;
 
         if (currentReqPage !== currentPage) return;
 
@@ -4869,8 +4978,6 @@ async function loadAllAgreements() {
             return;
         }
 
-        listContainer.innerHTML = "";
-
         if (documents.length === 0) {
             if (currentPage > 1) {
                 currentPage--;
@@ -4879,12 +4986,14 @@ async function loadAllAgreements() {
             }
 
             listContainer.classList.add("items-center", "justify-center");
-            listContainer.innerHTML = `
+            const emptyHtml = `
                 <div class="p-12 text-center flex-grow flex flex-col justify-center text-gray-500 font-medium">
                     <svg class="w-12 h-12 text-gray-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                     ${searchQuery ? 'No results found for "' + searchQuery + '"' : 'No agreements uploaded yet.'}
                 </div>`;
+
             paginationControls.classList.add("hidden");
+            finishAllDocumentsLoad(listContainer, loadState, emptyHtml, true);
             return;
         }
 
@@ -4899,7 +5008,7 @@ async function loadAllAgreements() {
             );
         });
 
-        listContainer.innerHTML = finalHtml;
+        finishAllDocumentsLoad(listContainer, loadState, finalHtml);
 
         paginationControls.classList.remove("hidden");
         pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
@@ -4911,7 +5020,12 @@ async function loadAllAgreements() {
 
     } catch (error) {
         console.error(error);
-        listContainer.innerHTML = `<div class="p-12 text-center text-red-500 font-medium">Σφάλμα κατά τη φόρτωση δεδομένων.</div>`;
+        finishAllDocumentsLoad(
+            listContainer,
+            loadState,
+            `<div class="p-12 text-center text-red-500 font-medium">Σφάλμα κατά τη φόρτωση δεδομένων.</div>`,
+            true
+        );
         paginationControls.classList.add("hidden");
     }
 }
@@ -4959,6 +5073,12 @@ function switchTab(tab) {
         toggleSelectionBtn.classList.remove('hidden');
         loadTrash();
     }
+    
+    requestAnimationFrame(() => {
+        document.getElementById('all-documents-toolbar').style.opacity = '1';
+        document.getElementById('all-documents-tabs').style.opacity = '1';
+    });
+
 }
 
 let currentSignersDocToken = null;
@@ -5149,7 +5269,9 @@ const SSE_LIST_EVENTS = new Set([
     'renamed',
     'expiration_updated',
     'cancelled',
-    'declined'
+    'declined',
+    'deleted',
+    'restored'
 ]);
 
 const SSE_ACTIVITY_EVENTS = new Set([
@@ -5216,6 +5338,13 @@ function startSSE() {
 
             const eventType =
                 String(data.event || '');
+
+            if (
+                eventType === 'created' &&
+                data.upload_limit_reached === true
+            ) {
+                showUploadLimitBanner();
+            }
 
             const shouldRefreshList =
                 (

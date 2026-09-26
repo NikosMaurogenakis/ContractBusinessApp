@@ -2,59 +2,40 @@ let currentRecipientFields = [];
 let canDeclineAgreement = false;
 
 function showUnavailableState(reason = null) {
-    const unavailableScreen =
-        document.getElementById('unavailable-screen');
-
-    const unavailableTitle =
-        document.getElementById('unavailable-title');
-
-    const unavailableMessage =
-        document.getElementById('unavailable-message');
-
-    const gate =
-        document.getElementById('security-gate');
-
-    const mainContent =
-        document.getElementById('main-signing-content');
+    const unavailableScreen = document.getElementById('unavailable-screen');
+    const unavailableTitle = document.getElementById('unavailable-title');
+    const unavailableMessage = document.getElementById('unavailable-message');
+    const gate = document.getElementById('security-gate');
+    const mainContent = document.getElementById('main-signing-content');
 
     if (!unavailableScreen) return;
 
+    let titleKey;
+    let messageKey;
+
     if (reason === 'document_cancelled') {
-        unavailableTitle.textContent =
-            'This agreement has been cancelled';
-
-        unavailableMessage.textContent =
-            'The sender has cancelled this agreement. No further action is required.';
+        titleKey = 'unavailableCancelledTitle';
+        messageKey = 'unavailableCancelledMessage';
     } else if (reason === 'document_declined') {
-        unavailableTitle.textContent =
-            'This agreement has been declined';
-
-        unavailableMessage.textContent =
-            'This agreement is no longer available for signing.';
+        titleKey = 'unavailableDeclinedTitle';
+        messageKey = 'unavailableSigningMessage';
     } else if (reason === 'document_expired') {
-        unavailableTitle.textContent =
-            'This agreement has expired';
-
-        unavailableMessage.textContent =
-            'This agreement is no longer available for signing.';
-
+        titleKey = 'unavailableExpiredTitle';
+        messageKey = 'unavailableSigningMessage';
     } else {
-        unavailableTitle.textContent =
-            'Link Unavailable';
-
-        unavailableMessage.textContent =
-            'This agreement is no longer accessible.';
+        titleKey = 'linkUnavailable';
+        messageKey = 'linkUnavailableMessage';
     }
+
+    unavailableTitle.dataset.i18n = titleKey;
+    unavailableMessage.dataset.i18n = messageKey;
+
+    unavailableTitle.textContent = signT(titleKey);
+    unavailableMessage.textContent = signT(messageKey);
 
     unavailableScreen.classList.remove('hidden');
-
-    if (gate) {
-        gate.classList.add('hidden');
-    }
-
-    if (mainContent) {
-        mainContent.classList.add('hidden');
-    }
+    gate?.classList.add('hidden');
+    mainContent?.classList.add('hidden');
 }
 
 async function establishSigningSession(
@@ -125,6 +106,7 @@ window.addEventListener('pageshow', function (event) {
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
+    await window.FastSignI18n?.ready;
     const urlParams = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(
         window.location.hash.substring(1)
@@ -227,8 +209,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return false;
             }
 
-            document.getElementById('document-title').textContent = data.title || "Secure Document";
-            document.getElementById('sender-name').textContent = data.sender_name || "Secure Sender";
+            const documentTitle = document.getElementById('document-title');
+            documentTitle.textContent = data.title || signT('secureDocument');
+            documentTitle.removeAttribute('data-i18n');
+            document.getElementById('sender-name').textContent = data.sender_name || signT('secureSender');
             document.getElementById('sender-email').textContent = data.sender_email ? `<${data.sender_email}>` : "";
 
             const brandEl = document.getElementById('sign-brand');
@@ -312,7 +296,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const nameInputForHint = document.getElementById('signer-name-input');
     if (nameInputForHint && !document.getElementById('signer-name-hint')) {
         nameInputForHint.insertAdjacentHTML('afterend', `
-            <p id="signer-name-hint" class="text-xs text-gray-400 mt-1">Letters only (any language) — spaces, hyphens and apostrophes allowed.</p>
+            <p id="signer-name-hint" data-i18n="nameHint" class="text-xs text-gray-400 mt-1">${signT('nameHint')}</p>
         `);
     }
 
@@ -398,8 +382,7 @@ confirmDeclineBtn?.addEventListener('click', async () => {
         const originalText =
             confirmDeclineBtn.textContent;
 
-        confirmDeclineBtn.textContent =
-            'Declining...';
+        confirmDeclineBtn.textContent = signT('declining');
 
         confirmDeclineBtn.disabled = true;
 
@@ -444,10 +427,7 @@ confirmDeclineBtn?.addEventListener('click', async () => {
                     return;
                 }
 
-                throw new Error(
-                    data.detail ||
-                    'Failed to decline agreement.'
-                );
+                throw new Error(signT('failedDecline'));
             }
 
             closeDeclineSignModal();
@@ -477,11 +457,11 @@ confirmDeclineBtn?.addEventListener('click', async () => {
                     </div>
 
                     <h1 class="text-3xl font-extrabold text-black mb-3">
-                        Agreement Declined
+                        ${signT('agreementDeclinedTitle')}
                     </h1>
 
                     <p class="text-gray-600 max-w-md mx-auto">
-                        You declined this agreement. The sender has been notified.
+                        ${signT('agreementDeclinedMessage')}
                     </p>
                 </div>
             `;
@@ -491,7 +471,7 @@ confirmDeclineBtn?.addEventListener('click', async () => {
 
             alert(
                 error.message ||
-                'Failed to decline agreement.'
+                signT('failedDecline')
             );
 
         } finally {
@@ -569,22 +549,44 @@ function goToSuccessPage(token, signerId = null, downloadUrl = null) {
 }
 
 function showPostSignState(allSigned, token, signerId) {
-    const mainContentEl = document.getElementById('main-signing-content');
-    document.getElementById('security-gate').classList.add('hidden');
-    document.getElementById('unavailable-screen').classList.add('hidden');
+    const mainContentEl =
+        document.getElementById('main-signing-content');
+
+    document
+        .getElementById('security-gate')
+        .classList.add('hidden');
+
+    document
+        .getElementById('unavailable-screen')
+        .classList.add('hidden');
+
     mainContentEl.classList.remove('hidden');
 
     if (allSigned) {
         mainContentEl.innerHTML = `
             <div class="text-center py-12">
                 <div class="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
-                    <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                    <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>
+                    </svg>
                 </div>
-                <h1 class="text-3xl font-extrabold text-black mb-3">Document Signed!</h1>
-                <p class="text-gray-600 max-w-md mx-auto mb-8">All signers have completed this agreement. A copy has been sent to your email.</p>
-                <a href="${API_URL}/documents/view-signed/${token}?signer=${signerId}" target="_blank" class="inline-flex items-center gap-2 bg-black text-white font-bold px-8 py-4 rounded-xl hover:bg-gray-800 transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                    Download Signed Document
+
+                <h1 class="text-3xl font-extrabold text-black mb-3">
+                    ${signT('documentSigned')}
+                </h1>
+
+                <p class="text-gray-600 max-w-md mx-auto mb-8">
+                    ${signT('allSignersCompleted')}
+                </p>
+
+                <a href="${API_URL}/documents/view-signed/${token}?signer=${signerId}"
+                   target="_blank"
+                   class="inline-flex items-center gap-2 bg-black text-white font-bold px-8 py-4 rounded-xl hover:bg-gray-800 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+
+                    ${signT('downloadSignedDocument')}
                 </a>
             </div>
         `;
@@ -592,12 +594,21 @@ function showPostSignState(allSigned, token, signerId) {
         mainContentEl.innerHTML = `
             <div class="text-center py-12">
                 <div class="w-20 h-20 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
-                    <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
                 </div>
-                <h1 class="text-3xl font-extrabold text-black mb-3">You've already signed</h1>
-                <p class="text-gray-600 max-w-md mx-auto">We're waiting for the other signer(s) to complete this agreement. You'll receive a copy by email once everyone has signed.</p>
+
+                <h1 class="text-3xl font-extrabold text-black mb-3">
+                    ${signT('alreadySigned')}
+                </h1>
+
+                <p class="text-gray-600 max-w-md mx-auto">
+                    ${signT('waitingOtherSigners')}
+                </p>
             </div>
         `;
+
         startWaitingPoll(token, signerId);
     }
 }
@@ -832,9 +843,7 @@ function renderRecipientFields(fields) {
             error.className =
                 'hidden text-xs text-red-600 font-semibold mt-2 ml-7';
 
-            error.textContent =
-                'Please check this box to continue.';
-
+            error.textContent = signT('checkboxRequired');
 
             input.setAttribute(
                 'aria-describedby',
@@ -1065,7 +1074,7 @@ if (submitBtn) {
         const emailValue = emailInput.value.trim();
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         const nonAsciiRegex = /[^\x00-\x7F]/;
-        const nameFormatRegex = /^[A-Za-zΑ-Ωα-ωΆ-Ώά-ώ\s'-]+$/;
+        const nameFormatRegex = /^[\p{L}\p{M}\s'-]+$/u;
 
         const isNameValid = nameValue.length >= 2 && nameFormatRegex.test(nameValue);
         const isEmailValid = emailRegex.test(emailValue) && !nonAsciiRegex.test(emailValue);
@@ -1084,13 +1093,16 @@ if (submitBtn) {
         if (isSignatureEmpty || !isChecked || !detailsValid) {
             let errors = [];
 
-            if (!isNameValid) errors.push("enter a valid full name (letters only)");
-            if (!isEmailValid) errors.push("enter a valid email address");
-            if (!recipientFieldsResult.valid) errors.push("complete all required recipient fields");
-            if (isSignatureEmpty) errors.push("draw your signature");
-            if (!isChecked) errors.push("agree to the legal terms");
+            if (!isNameValid) errors.push(signT('invalidFullName'));
+            if (!isEmailValid) errors.push(signT('invalidEmail'));
+            if (!recipientFieldsResult.valid) errors.push(signT('completeRequiredFields'));
+            if (isSignatureEmpty) errors.push(signT('drawSignatureError'));
+            if (!isChecked) errors.push(signT('agreeLegalTerms'));
 
-            signatureError.textContent = "Please " + errors.join(", ") + ".";
+            signatureError.textContent =
+                signT('validationPrefix') +
+                errors.join(signT('validationSeparator')) +
+                signT('validationSuffix');
             signatureError.classList.remove('hidden');
 
             submitBtn.classList.add('animate-pulse');
@@ -1101,13 +1113,20 @@ if (submitBtn) {
         signatureError.classList.add('hidden');
 
         const originalBtnText = submitBtn.innerHTML;
-        submitBtn.innerHTML = "Signing Document... <span class='animate-pulse'>⏳</span>";
+        submitBtn.innerHTML = `${signT('signingDocument')} <span class="animate-pulse">⏳</span>`;
         submitBtn.disabled = true;
         submitBtn.classList.add('opacity-80', 'cursor-not-allowed');
 
         const now = new Date();
         const timeZoneName = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        const localTimeString = now.toLocaleString('el-GR', {
+        const localeMap = {
+            en: 'en-US',
+            de: 'de-DE',
+            el: 'el-GR'
+        };
+
+        const signerLocale = localeMap[window.FastSignI18n?.getLanguage()] || 'en-US';
+        const localTimeString = now.toLocaleString(signerLocale, {
             year: 'numeric', month: '2-digit', day: '2-digit',
             hour: '2-digit', minute: '2-digit', second: '2-digit',
             hour12: false
@@ -1145,8 +1164,8 @@ if (submitBtn) {
                             <div class="w-20 h-20 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
                                 <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
                             </div>
-                            <h1 class="text-3xl font-extrabold text-black mb-3">Your signature was recorded!</h1>
-                            <p class="text-gray-600 max-w-md mx-auto">We're waiting for the other signer(s) to complete this agreement. You'll receive a copy by email once everyone has signed.</p>
+                            <h1 class="text-3xl font-extrabold text-black mb-3">${signT('signatureRecorded')}</h1>
+                            <p class="text-gray-600 max-w-md mx-auto">${signT('waitingOtherSigners')}</p>
                         </div>
                     `;
                     startWaitingPoll(currentToken, currentSignerId);
@@ -1183,7 +1202,7 @@ if (submitBtn) {
                 const allMessages = [...Object.values(fieldErrors)];
                 if (generalMessage) allMessages.push(generalMessage);
 
-                signatureError.textContent = allMessages.length > 0 ? allMessages.join(' ') : "Failed to sign document.";
+                signatureError.textContent = allMessages.length > 0 ? allMessages.join(' ') : signT('failedToSign');
                 signatureError.classList.remove('hidden');
 
                 submitBtn.disabled = false;
@@ -1192,7 +1211,7 @@ if (submitBtn) {
             }
         } catch (e) {
             console.error(e);
-            signatureError.textContent = "Network error. Please try again.";
+            signatureError.textContent = signT('networkError');
             signatureError.classList.remove('hidden');
             submitBtn.disabled = false;
             submitBtn.innerHTML = originalBtnText;

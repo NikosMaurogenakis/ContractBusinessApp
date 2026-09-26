@@ -35,12 +35,17 @@ async function redirectToExpiredLogin(response) {
 }
 
 async function checkAuthOptional() {
+    const navSection = document.getElementById('nav-auth-section');
     const isLoggedIn = localStorage.getItem('fastsign_logged_in');
-    if (isLoggedIn !== 'true') return null;
+
+    if (isLoggedIn !== 'true') {
+        document.documentElement.classList.remove('auth-pending');
+        navSection?.classList.remove('invisible', 'opacity-0');
+        return null;
+    }
 
     const cachedName = localStorage.getItem('fastsign_user_name') || 'User';
     const initials = getInitials(cachedName);
-    const navSection = document.getElementById('nav-auth-section');
 
     if (navSection) {
         navSection.innerHTML = `
@@ -79,6 +84,10 @@ async function checkAuthOptional() {
                 dropdown.classList.add('hidden');
             }
         });
+        
+        requestAnimationFrame(() => {
+            navSection.classList.remove('invisible', 'opacity-0');
+        });
 
         logoutBtn.addEventListener('click', () => logout());
     }
@@ -115,7 +124,12 @@ async function checkAuthOptional() {
             }
 
             localStorage.setItem('fastsign_user_name', user.full_name);
-            return user;                              
+
+            setTimeout(() => {
+                document.documentElement.classList.remove('auth-pending');
+            }, 0);
+
+            return user;                           
         } else {
             const errData = await response.json().catch(() => ({}));
             const reason = errData.detail === "session_max_age_exceeded" ? "max_age" : "inactive";

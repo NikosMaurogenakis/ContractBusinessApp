@@ -20,7 +20,8 @@
                 FastSign<span class="text-blue-600">.</span>
             </a>
             <div class="relative inline-block text-left">
-                <button id="avatar-btn" class="flex items-center justify-center w-10 h-10 rounded-full bg-black text-[#F5F2EB] font-bold text-sm focus:outline-none hover:ring-2 hover:ring-offset-2 hover:ring-black transition shadow-sm"></button>
+                <button id="avatar-btn" style="opacity:0; transition:opacity 120ms ease; pointer-events:none;" class="flex items-center justify-center w-10 h-10 rounded-full bg-black text-[#F5F2EB] font-bold text-sm focus:outline-none hover:ring-2 hover:ring-offset-2 hover:ring-black transition shadow-sm">
+                </button>
                 <div id="avatar-dropdown" class="hidden origin-top-right absolute right-0 mt-2 w-56 rounded-2xl shadow-lg bg-white border border-[#E8E4D9] ring-1 ring-black ring-opacity-5 focus:outline-none z-50 overflow-hidden transform transition-all">
                     <div class="px-4 py-3 bg-gray-50 border-b border-[#E8E4D9]">
                         <p id="dropdown-name" class="text-sm font-semibold text-[#1A1A1A] truncate"></p>
@@ -59,7 +60,7 @@
                 <h1 class="text-3xl font-extrabold text-[#1A1A1A] tracking-tight">All Agreements</h1>
             </div>
 
-            <div class="flex items-center gap-3 w-full md:w-auto">
+            <div id="all-documents-toolbar" style="opacity:0; transition:opacity 120ms ease;" class="flex items-center gap-3 w-full md:w-auto">
                 <div class="relative w-full md:w-72">
                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                         <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
@@ -72,7 +73,7 @@
             </div>
         </div>
 
-        <div class="flex items-center justify-between mb-4 border-b border-[#E8E4D9] pb-3">
+        <div id="all-documents-tabs" style="opacity:0; transition:opacity 120ms ease;" class="flex items-center justify-between mb-4 border-b border-[#E8E4D9] pb-3">
             <div class="flex space-x-6">
                 <button id="tab-agreements" onclick="switchTab('agreements')" class="text-xl font-bold text-[#1A1A1A] border-b-2 border-[#1A1A1A] pb-1 transition">
                     All Agreements
@@ -102,7 +103,7 @@
         <div class="bg-white rounded-2xl shadow-sm border border-gray-100 flex flex-col">
             <div id="all-agreements-list" class="bg-white rounded-t-2xl shadow-sm border border-gray-100 overflow-visible min-h-[200px] flex flex-col justify-center relative">
                 <div id="loading-state" class="p-12 text-center flex-grow flex items-center justify-center text-gray-500 font-medium">
-                    Loading agreements...
+                    Loading...
                 </div>
             </div>
             

@@ -272,16 +272,16 @@ async def notify_user(
 async def notify_document_event(
     user_id,
     document_token,
-    event: str
+    event: str,
+    **extra
 ):
     await notify_user(
         user_id,
         {
             "type": "document_event",
-            "document_token": str(
-                document_token
-            ),
-            "event": event
+            "document_token": str(document_token),
+            "event": event,
+            **extra
         }
     )
 

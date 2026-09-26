@@ -1,4 +1,5 @@
 document.addEventListener('DOMContentLoaded', async () => {
+    await window.FastSignI18n?.ready;
     const urlParams = new URLSearchParams(window.location.search);
 
     const token = urlParams.get('token');
@@ -79,7 +80,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // Document title
         if (titleEl) {
-            titleEl.textContent = data.title || 'your document';
+            if (data.title) {
+                titleEl.textContent = data.title;
+                titleEl.removeAttribute('data-i18n');
+            } else {
+                titleEl.textContent =
+                    window.FastSignI18n?.t('yourDocument') || 'your document';
+            }
         }
 
         // Company branding

@@ -231,12 +231,24 @@ btnAnnual.addEventListener('click', () => {
 
 async function initSettings() {
     const cachedName = localStorage.getItem('fastsign_user_name');
-    if (cachedName) updateUI({ full_name: cachedName, email: "Loading..." });
+
+    if (cachedName) {
+        document.getElementById('avatar-btn').textContent = getInitials(cachedName);
+        document.getElementById('dropdown-name').textContent = cachedName;
+    }
 
     const data = await requireAuth();
     if (!data) return;
 
     updateUI(data);
+
+    requestAnimationFrame(() => {
+        const profileForm = document.getElementById('profile-form');
+        const subscription = document.getElementById('subscription');
+
+        profileForm?.classList.remove('opacity-0', 'pointer-events-none');
+        subscription?.classList.remove('opacity-0', 'pointer-events-none');
+    });
 
     if (window.location.hash === '#subscription') {
         requestAnimationFrame(() => {
