@@ -32,11 +32,18 @@
 
             <select
                 id="sign-language-select"
+                data-i18n-aria-label="languageSelector"
                 aria-label="Language"
                 class="absolute right-6 bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-600 outline-none focus:ring-2 focus:ring-black cursor-pointer">
                 <option value="en">EN</option>
                 <option value="de">DE</option>
                 <option value="el">EL</option>
+                <option value="fr">FR</option>
+                <option value="es">ES</option>
+                <option value="it">IT</option>
+                <option value="pt">PT</option>
+                <option value="nl">NL</option>
+                <option value="pl">PL</option>
             </select>
         </div>
     </header>
@@ -58,7 +65,7 @@
                 <span data-i18n="successMessagePrefix">Your signature has been securely recorded and legally bound to </span><span id="success-document-title" data-i18n="yourDocument" class="font-semibold text-black">your document</span><span data-i18n="successMessageSuffix">. A copy has been automatically sent to the sender.</span>
             </p>
 
-            <a id="download-signed-btn" href="#" target="_blank" class="w-full bg-black text-[#F5F2EB] py-4 rounded-xl font-bold text-base hover:bg-gray-800 transition shadow-lg flex items-center justify-center mb-4">
+            <a id="download-signed-btn" href="#" target="_blank" rel="noopener noreferrer" class="w-full bg-black text-[#F5F2EB] py-4 rounded-xl font-bold text-base hover:bg-gray-800 transition shadow-lg flex items-center justify-center mb-4">
                 <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                         d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4">

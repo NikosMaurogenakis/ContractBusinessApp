@@ -81,11 +81,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Document title
         if (titleEl) {
             if (data.title) {
-                titleEl.textContent = data.title;
-                titleEl.removeAttribute('data-i18n');
-            } else {
                 titleEl.textContent =
-                    window.FastSignI18n?.t('yourDocument') || 'your document';
+                    data.title;
+
+                titleEl.removeAttribute(
+                    'data-i18n'
+                );
+            } else {
+                titleEl.dataset.i18n =
+                    'yourDocument';
+
+                titleEl.textContent =
+                    signT('yourDocument');
             }
         }
 
@@ -103,7 +110,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (data.company_logo_url) {
                 logo = document.createElement('img');
                 logo.src = data.company_logo_url;
-                logo.alt = data.company_name || 'Company';
+                logo.alt = data.company_name || signT('companyLogo');
+                if (!data.company_name) {
+                    logo.dataset.i18nAlt =
+                        'companyLogo';
+                }
                 logo.style.height = '28px';
                 logo.style.width = 'auto';
                 logo.style.maxWidth = '120px';

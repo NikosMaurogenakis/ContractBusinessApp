@@ -1,6 +1,103 @@
 let currentRecipientFields = [];
 let canDeclineAgreement = false;
 
+const SIGN_BACKEND_ERROR_KEYS = {
+    'Document not found': 'documentNotFound',
+    'Document not found.': 'documentNotFound',
+    'Invalid or missing signing session': 'invalidSigningSession',
+    'Missing signer identifier': 'invalidSigningSession',
+    'Signer not found': 'signerNotFound',
+    'Signer not found for this document': 'signerNotFound',
+
+    'You have already signed this document': 'alreadySigned',
+    'Document is already fully signed': 'alreadySigned',
+    'Document is already signed': 'alreadySigned',
+
+    'A signed agreement cannot be declined': 'cannotDeclineSigned',
+    'Declining this agreement is disabled by the sender': 'declineDisabled',
+    'Decline reason must be 500 characters or fewer.': 'declineReasonTooLong',
+    'A signer who has already signed cannot decline': 'cannotDeclineAfterSigning',
+    'Decline is only available to an assigned recipient': 'declineAssignedOnly',
+
+    'Signature cannot be empty': 'drawSignatureError',
+    'Name cannot be blank': 'invalidFullName',
+    'Name must contain only letters': 'invalidFullName',
+    'Email must contain only standard English characters': 'invalidEmail',
+
+    'Invalid recipient field': 'completeRequiredFields',
+    'Duplicate recipient field value': 'completeRequiredFields'
+};
+
+function translateSignerBackendError(detail, fallbackKey = 'failedToSign') {
+    if (!detail || typeof detail !== 'string') {
+        return signT(fallbackKey);
+    }
+
+    const exactKey = SIGN_BACKEND_ERROR_KEYS[detail];
+
+    if (exactKey) {
+        return signT(exactKey);
+    }
+
+    const dynamicPatterns = [
+        [/^(.+) is required$/, 'fieldRequired'],
+        [/^(.+) is too long$/, 'fieldTooLong'],
+        [/^(.+) must be a valid number$/, 'fieldInvalidNumber'],
+        [/^(.+) must be a valid date$/, 'fieldInvalidDate'],
+        [/^Invalid value for (.+)$/, 'fieldInvalidValue']
+    ];
+
+    for (const [pattern, key] of dynamicPatterns) {
+        const match = detail.match(pattern);
+
+        if (match) {
+            return `${match[1]}: ${signT(key)}`;
+        }
+    }
+
+    return signT(fallbackKey);
+}
+
+function translateSignValidationResponse(errData) {
+    const { fieldErrors, generalMessage } =
+        extractFieldErrors(errData);
+
+    const validationKeys = [];
+
+    Object.keys(fieldErrors).forEach(field => {
+        if (field === 'signer_name') {
+            validationKeys.push('invalidFullName');
+        } else if (field === 'signer_email') {
+            validationKeys.push('invalidEmail');
+        } else if (field === 'signature_data') {
+            validationKeys.push('drawSignatureError');
+        } else if (field === 'recipient_field_values') {
+            validationKeys.push('completeRequiredFields');
+        }
+    });
+
+    const uniqueKeys = [...new Set(validationKeys)];
+
+    if (uniqueKeys.length > 0) {
+        return (
+            signT('validationPrefix') +
+            uniqueKeys
+                .map(key => signT(key))
+                .join(signT('validationSeparator')) +
+            signT('validationSuffix')
+        );
+    }
+
+    if (generalMessage) {
+        return translateSignerBackendError(
+            generalMessage,
+            'failedToSign'
+        );
+    }
+
+    return signT('failedToSign');
+}
+
 function showUnavailableState(reason = null) {
     const unavailableScreen = document.getElementById('unavailable-screen');
     const unavailableTitle = document.getElementById('unavailable-title');
@@ -210,9 +307,38 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             const documentTitle = document.getElementById('document-title');
-            documentTitle.textContent = data.title || signT('secureDocument');
-            documentTitle.removeAttribute('data-i18n');
-            document.getElementById('sender-name').textContent = data.sender_name || signT('secureSender');
+
+            const senderName = document.getElementById('sender-name');
+
+            if (data.title) {
+                documentTitle.textContent =
+                    data.title;
+
+                documentTitle.removeAttribute(
+                    'data-i18n'
+                );
+            } else {
+                documentTitle.dataset.i18n =
+                    'secureDocument';
+
+                documentTitle.textContent =
+                    signT('secureDocument');
+            }
+
+            if (data.sender_name) {
+                senderName.textContent =
+                    data.sender_name;
+
+                senderName.removeAttribute(
+                    'data-i18n'
+                );
+            } else {
+                senderName.dataset.i18n =
+                    'secureSender';
+
+                senderName.textContent =
+                    signT('secureSender');
+            }
             document.getElementById('sender-email').textContent = data.sender_email ? `<${data.sender_email}>` : "";
 
             const brandEl = document.getElementById('sign-brand');
@@ -225,7 +351,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             <div style="display:flex; align-items:center; gap:8px;">
                                 <img
                                     src="${data.company_logo_url}"
-                                    alt="${data.company_name || 'Company'}"
+                                    alt="${data.company_name || signT('companyLogo')}"
                                     style="height:28px; width:auto; max-width:120px; object-fit:contain;"
                                 >
                                 ${data.company_name
@@ -244,6 +370,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
 
                 const logo = brandEl.querySelector('img');
+                if (logo && !data.company_name) {
+                    logo.dataset.i18nAlt =
+                        'companyLogo';
+
+                    logo.alt =
+                        signT('companyLogo');
+                }
 
                 const showBrand = () => {
                     requestAnimationFrame(() => {
@@ -427,7 +560,14 @@ confirmDeclineBtn?.addEventListener('click', async () => {
                     return;
                 }
 
-                throw new Error(signT('failedDecline'));
+                alert(
+                    translateSignerBackendError(
+                        data.detail,
+                        'failedDecline'
+                    )
+                );
+
+                return;
             }
 
             closeDeclineSignModal();
@@ -456,11 +596,13 @@ confirmDeclineBtn?.addEventListener('click', async () => {
                         </svg>
                     </div>
 
-                    <h1 class="text-3xl font-extrabold text-black mb-3">
+                    <h1 data-i18n="agreementDeclinedTitle"
+                        class="text-3xl font-extrabold text-black mb-3">
                         ${signT('agreementDeclinedTitle')}
                     </h1>
 
-                    <p class="text-gray-600 max-w-md mx-auto">
+                    <p data-i18n="agreementDeclinedMessage"
+                    class="text-gray-600 max-w-md mx-auto">
                         ${signT('agreementDeclinedMessage')}
                     </p>
                 </div>
@@ -468,11 +610,7 @@ confirmDeclineBtn?.addEventListener('click', async () => {
 
         } catch (error) {
             console.error(error);
-
-            alert(
-                error.message ||
-                signT('failedDecline')
-            );
+            alert(signT('networkError'));
 
         } finally {
             confirmDeclineBtn.textContent =
@@ -571,22 +709,27 @@ function showPostSignState(allSigned, token, signerId) {
                     </svg>
                 </div>
 
-                <h1 class="text-3xl font-extrabold text-black mb-3">
+                <h1 data-i18n="documentSigned"
+                    class="text-3xl font-extrabold text-black mb-3">
                     ${signT('documentSigned')}
                 </h1>
 
-                <p class="text-gray-600 max-w-md mx-auto mb-8">
+                <p data-i18n="allSignersCompleted"
+                class="text-gray-600 max-w-md mx-auto mb-8">
                     ${signT('allSignersCompleted')}
                 </p>
 
                 <a href="${API_URL}/documents/view-signed/${token}?signer=${signerId}"
                    target="_blank"
+                   rel="noopener noreferrer"
                    class="inline-flex items-center gap-2 bg-black text-white font-bold px-8 py-4 rounded-xl hover:bg-gray-800 transition">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
                     </svg>
 
-                    ${signT('downloadSignedDocument')}
+                    <span data-i18n="downloadSignedDocument">
+                        ${signT('downloadSignedDocument')}
+                    </span>
                 </a>
             </div>
         `;
@@ -599,11 +742,13 @@ function showPostSignState(allSigned, token, signerId) {
                     </svg>
                 </div>
 
-                <h1 class="text-3xl font-extrabold text-black mb-3">
+                <h1 data-i18n="alreadySigned"
+                    class="text-3xl font-extrabold text-black mb-3">
                     ${signT('alreadySigned')}
                 </h1>
 
-                <p class="text-gray-600 max-w-md mx-auto">
+                <p data-i18n="waitingOtherSigners"
+                class="text-gray-600 max-w-md mx-auto">
                     ${signT('waitingOtherSigners')}
                 </p>
             </div>
@@ -843,6 +988,7 @@ function renderRecipientFields(fields) {
             error.className =
                 'hidden text-xs text-red-600 font-semibold mt-2 ml-7';
 
+            error.dataset.i18n = 'checkboxRequired';
             error.textContent = signT('checkboxRequired');
 
             input.setAttribute(
@@ -1122,7 +1268,13 @@ if (submitBtn) {
         const localeMap = {
             en: 'en-US',
             de: 'de-DE',
-            el: 'el-GR'
+            el: 'el-GR',
+            fr: 'fr-FR',
+            es: 'es-ES',
+            it: 'it-IT',
+            pt: 'pt-PT',
+            nl: 'nl-NL',
+            pl: 'pl-PL'
         };
 
         const signerLocale = localeMap[window.FastSignI18n?.getLanguage()] || 'en-US';
@@ -1164,8 +1316,15 @@ if (submitBtn) {
                             <div class="w-20 h-20 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
                                 <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
                             </div>
-                            <h1 class="text-3xl font-extrabold text-black mb-3">${signT('signatureRecorded')}</h1>
-                            <p class="text-gray-600 max-w-md mx-auto">${signT('waitingOtherSigners')}</p>
+                            <h1 data-i18n="signatureRecorded"
+                                class="text-3xl font-extrabold text-black mb-3">
+                                ${signT('signatureRecorded')}
+                            </h1>
+
+                            <p data-i18n="waitingOtherSigners"
+                            class="text-gray-600 max-w-md mx-auto">
+                                ${signT('waitingOtherSigners')}
+                            </p>
                         </div>
                     `;
                     startWaitingPoll(currentToken, currentSignerId);
@@ -1194,20 +1353,17 @@ if (submitBtn) {
                     return;
                 }
 
-                const {
-                    fieldErrors,
-                    generalMessage
-                } = extractFieldErrors(errData);
+                signatureError.textContent =
+                    translateSignValidationResponse(errData);
 
-                const allMessages = [...Object.values(fieldErrors)];
-                if (generalMessage) allMessages.push(generalMessage);
-
-                signatureError.textContent = allMessages.length > 0 ? allMessages.join(' ') : signT('failedToSign');
                 signatureError.classList.remove('hidden');
 
                 submitBtn.disabled = false;
                 submitBtn.innerHTML = originalBtnText;
-                submitBtn.classList.remove('opacity-80', 'cursor-not-allowed');
+                submitBtn.classList.remove(
+                    'opacity-80',
+                    'cursor-not-allowed'
+                );
             }
         } catch (e) {
             console.error(e);

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-legal-page="privacy">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,20 +10,63 @@
     <style>
         body { font-family: 'Inter', sans-serif; }
     </style>
+    <style>
+        .legal-i18n-pending [data-legal-i18n],
+        .legal-i18n-pending [data-legal-i18n-html] {
+            visibility: hidden;
+        }
+    </style>
+
+    <script src="js/pages/legal-i18n.js"></script>
 </head>
 <body class="bg-[#F5F2EB] text-gray-900 antialiased selection:bg-black selection:text-white flex flex-col min-h-screen">
 
     <header class="border-b border-[#E8E4D9] bg-[#F5F2EB]">
         <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
             <a href="index.html" class="font-extrabold text-2xl tracking-tight hover:opacity-70 transition">FastSign<span class="text-blue-600">.</span></a>
-            <nav class="hidden md:flex space-x-8 text-sm font-medium text-gray-600 items-center">
-                <a href="index.html#features" class="hover:text-black transition">Features</a>
-                <a href="index.html#pricing" class="hover:text-black transition">Pricing</a>
-                
-                <div id="nav-auth-section" class="flex items-center space-x-4">
-                    <a href="login.html" class="hover:text-black transition font-semibold">Log in</a>
-                </div>
-            </nav>
+            <div class="flex items-center gap-5">
+                <nav class="hidden md:flex space-x-8 text-sm font-medium text-gray-600 items-center">
+                    <a
+                        href="index.html#features"
+                        data-legal-i18n="features"
+                        class="hover:text-black transition">
+                        Features
+                    </a>
+
+                    <a
+                        href="index.html#pricing"
+                        data-legal-i18n="pricing"
+                        class="hover:text-black transition">
+                        Pricing
+                    </a>
+
+                    <div
+                        id="nav-auth-section"
+                        class="flex items-center space-x-4">
+                        <a
+                            href="login.html"
+                            class="hover:text-black transition font-semibold">
+                            Log in
+                        </a>
+                    </div>
+                </nav>
+
+                <select
+                    id="legal-language-select"
+                    aria-label="Language"
+                    class="bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-600 outline-none focus:ring-2 focus:ring-black cursor-pointer">
+                    <option value="en">EN</option>
+                    <option value="de">DE</option>
+                    <option value="el">EL</option>
+                    <option value="fr">FR</option>
+                    <option value="es">ES</option>
+                    <option value="it">IT</option>
+                    <option value="pt">PT</option>
+                    <option value="nl">NL</option>
+                    <option value="pl">PL</option>
+                </select>
+
+            </div>
         </div>
     </header>
 
@@ -31,39 +74,39 @@
         <div class="max-w-3xl mx-auto">
             
             <div class="mb-12">
-                <h1 class="text-4xl font-extrabold tracking-tight text-[#1A1A1A] mb-4">Privacy Policy</h1>
-                <p class="text-[#8A857A] text-sm font-medium uppercase tracking-wider">Last updated: June 2026</p>
+                <h1 data-legal-i18n="privacyTitle" class="text-4xl font-extrabold tracking-tight text-[#1A1A1A] mb-4">Privacy Policy</h1>
+                <p data-legal-i18n="lastUpdated" class="text-[#8A857A] text-sm font-medium uppercase tracking-wider">Last updated: June 2026</p>
             </div>
 
             <div class="bg-white p-10 md:p-14 rounded-3xl border border-[#E8E4D9] shadow-sm prose prose-zinc max-w-none">
                 
-                <h2 class="text-2xl font-bold text-[#1A1A1A] mt-0 mb-4">1. Information We Collect</h2>
-                <p class="text-[#5C5952] leading-relaxed mb-8">
+                <h2 data-legal-i18n="privacy1Title" class="text-2xl font-bold text-[#1A1A1A] mt-0 mb-4">1. Information We Collect</h2>
+                <p data-legal-i18n-html="privacy1Body" class="text-[#5C5952] leading-relaxed mb-8">
                     When you use FastSign, we collect minimal data required to provide our electronic signature service. This includes account information (name and email) and document verification data (IP addresses, device timestamps, and signature images for legal audit trails).
                 </p>
 
-                <h2 class="text-2xl font-bold text-[#1A1A1A] mb-4">2. How We Use Your Data</h2>
-                <p class="text-[#5C5952] leading-relaxed mb-8">
+                <h2 data-legal-i18n="privacy2Title" class="text-2xl font-bold text-[#1A1A1A] mb-4">2. How We Use Your Data</h2>
+                <p data-legal-i18n-html="privacy2Body" class="text-[#5C5952] leading-relaxed mb-8">
                     Your data is strictly used to maintain your account, process payments via Stripe, and generate tamper-proof audit logs for signed PDF agreements. We never sell, rent, or monetize your data or your clients' uploaded documents.
                 </p>
 
-                <h2 class="text-2xl font-bold text-[#1A1A1A] mb-4">3. Document Storage & Our Role (GDPR)</h2>
-                <p class="text-[#5C5952] leading-relaxed mb-8">
+                <h2 data-legal-i18n="privacy3Title" class="text-2xl font-bold text-[#1A1A1A] mb-4">3. Document Storage & Our Role (GDPR)</h2>
+                <p data-legal-i18n-html="privacy3Body" class="text-[#5C5952] leading-relaxed mb-8">
                     Under the GDPR, FastSign acts exclusively as a <strong>Data Processor</strong> for the documents you upload, while you remain the Data Controller. All user data, PDF agreements, and signature logs are securely stored on cloud servers located strictly within the <strong>European Union (e.g., Germany)</strong>. All data is encrypted in transit (via SSL/HTTPS) and at rest. Access to signing links is restricted to unique, secure URLs generated for each document.
                 </p>
 
-                <h2 class="text-2xl font-bold text-[#1A1A1A] mt-8 mb-4">4. Data Retention & Deletion Policy</h2>
-                <p class="text-[#5C5952] leading-relaxed mb-8">
+                <h2 data-legal-i18n="privacy4Title" class="text-2xl font-bold text-[#1A1A1A] mt-8 mb-4">4. Data Retention & Deletion Policy</h2>
+                <p data-legal-i18n-html="privacy4Body" class="text-[#5C5952] leading-relaxed mb-8">
                     When you choose to delete a document from your dashboard, it is immediately hidden from your view and access is revoked (Soft Delete). To protect you against accidental data loss of critical legal agreements, deleted documents are securely retained on our servers for a grace period of <strong>7 days</strong>. Upon the expiration of this 7-day period, the document, its signature logs, and all associated personal data are permanently and irreversibly destroyed from our active servers and storage buckets (Hard Delete).
                 </p>
 
-                <h2 class="text-2xl font-bold text-[#1A1A1A] mb-4">5. Your Rights (GDPR)</h2>
-                <p class="text-[#5C5952] leading-relaxed mb-8">
+                <h2 data-legal-i18n="privacy5Title" class="text-2xl font-bold text-[#1A1A1A] mb-4">5. Your Rights (GDPR)</h2>
+                <p data-legal-i18n-html="privacy5Body" class="text-[#5C5952] leading-relaxed mb-8">
                     Under global privacy laws (including GDPR), you have the right to access, export, or request the deletion of your personal account data at any time through your dashboard or by contacting support.
                 </p>
 
-                <h2 class="text-2xl font-bold text-[#1A1A1A] mb-4">6. Essential Cookies</h2>
-                <p class="text-[#5C5952] leading-relaxed mb-8">
+                <h2 data-legal-i18n="privacy6Title" class="text-2xl font-bold text-[#1A1A1A] mb-4">6. Essential Cookies</h2>
+                <p data-legal-i18n-html="privacy6Body" class="text-[#5C5952] leading-relaxed mb-8">
                     FastSign does not use marketing or tracking cookies. We only use "strictly necessary" cookies required for the platform to function securely (such as keeping you logged in) and cookies set by our payment provider (Stripe) solely for fraud prevention and secure checkout purposes.
                 </p>
 
@@ -74,13 +117,24 @@
     <footer class="border-t border-[#E8E4D9] bg-[#F5F2EB] py-8 mt-auto">
         <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center text-[#8A857A] text-sm">
             <div class="mb-4 md:mb-0 font-semibold">
-                &copy; 2026 FastSign. All rights reserved.
+                &copy; 2026 FastSign.
+                <span data-legal-i18n="allRightsReserved">
+                    All rights reserved.
+                </span>
             </div>
             <div class="flex flex-wrap justify-center gap-6">
-                <a href="terms.html" class="hover:text-black transition">Terms of Service</a>
-                <a href="privacy.html" class="text-black font-bold transition">Privacy Policy</a>
-                <a href="dpa.html" class="hover:text-black transition">DPA</a>
-                <a href="support.html" class="hover:text-black transition font-semibold text-gray-700">Contact Support</a>
+                <a href="terms.html" data-legal-i18n="termsLink" class="hover:text-black transition">
+                    Terms of Service
+                </a>
+                <a href="privacy.html" data-legal-i18n="privacyLink" class="hover:text-black transition">
+                    Privacy Policy
+                </a>
+                <a href="dpa.html" class="hover:text-black transition">
+                    DPA
+                </a>
+                <a href="support.html" data-legal-i18n="contactSupport" class="hover:text-black transition font-semibold text-gray-700">
+                    Contact Support
+                </a>
             </div>
         </div>
     </footer>

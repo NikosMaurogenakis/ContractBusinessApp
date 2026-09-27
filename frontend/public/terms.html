@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-legal-page="terms">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,21 +10,64 @@
     <style>
         body { font-family: 'Inter', sans-serif; }
     </style>
+    <style>
+        .legal-i18n-pending [data-legal-i18n],
+        .legal-i18n-pending [data-legal-i18n-html] {
+            visibility: hidden;
+        }
+    </style>
+
+    <script src="js/pages/legal-i18n.js"></script>
 </head>
 <body class="bg-[#F5F2EB] text-gray-900 antialiased selection:bg-black selection:text-white flex flex-col min-h-screen">
 
     <header class="border-b border-[#E8E4D9] bg-[#F5F2EB]">
         <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
             <a href="index.html" class="font-extrabold text-2xl tracking-tight hover:opacity-70 transition">FastSign<span class="text-blue-600">.</span></a>
-            <nav class="hidden md:flex space-x-8 text-sm font-medium text-gray-600 items-center">
-                <a href="index.html#features" class="hover:text-black transition">Features</a>
-                <a href="index.html#pricing" class="hover:text-black transition">Pricing</a>
-                
-                <!-- ΕΔΩ ΜΠΑΙΝΕΙ ΤΟ ID ΓΙΑ ΝΑ ΤΟ ΒΡΕΙ Η JAVASCRIPT -->
-                <div id="nav-auth-section" class="flex items-center space-x-4">
-                    <a href="login.html" class="hover:text-black transition font-semibold">Log in</a>
-                </div>
-            </nav>
+            <div class="flex items-center gap-5">
+                <nav class="hidden md:flex space-x-8 text-sm font-medium text-gray-600 items-center">
+                    <a
+                        href="index.html#features"
+                        data-legal-i18n="features"
+                        class="hover:text-black transition">
+                        Features
+                    </a>
+
+                    <a
+                        href="index.html#pricing"
+                        data-legal-i18n="pricing"
+                        class="hover:text-black transition">
+                        Pricing
+                    </a>
+
+                    <div
+                        id="nav-auth-section"
+                        class="flex items-center space-x-4">
+                        <a
+                            href="login.html"
+                            class="hover:text-black transition font-semibold">
+                            Log in
+                        </a>
+                    </div>
+                </nav>
+
+                <select
+                    id="legal-language-select"
+                    data-legal-i18n-aria-label="languageSelector"
+                    aria-label="Language"
+                    class="bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-600 outline-none focus:ring-2 focus:ring-black cursor-pointer">
+                    <option value="en">EN</option>
+                    <option value="de">DE</option>
+                    <option value="el">EL</option>
+                    <option value="fr">FR</option>
+                    <option value="es">ES</option>
+                    <option value="it">IT</option>
+                    <option value="pt">PT</option>
+                    <option value="nl">NL</option>
+                    <option value="pl">PL</option>
+                </select>
+
+            </div>
         </div>
     </header>
 
@@ -32,39 +75,43 @@
         <div class="max-w-3xl mx-auto">
             
             <div class="mb-12">
-                <h1 class="text-4xl font-extrabold tracking-tight text-[#1A1A1A] mb-4">Terms of Service</h1>
-                <p class="text-[#8A857A] text-sm font-medium uppercase tracking-wider">Last updated: June 2026</p>
+                <h1 data-legal-i18n="termsTitle" class="text-4xl font-extrabold tracking-tight text-[#1A1A1A] mb-4">
+                    Terms of Service
+                </h1>
+                <p data-legal-i18n="lastUpdated" class="text-[#8A857A] text-sm font-medium uppercase tracking-wider">
+                    Last updated: June 2026
+                </p>
             </div>
 
             <div class="bg-white p-10 md:p-14 rounded-3xl border border-[#E8E4D9] shadow-sm prose prose-zinc max-w-none">
                 
-                <h2 class="text-2xl font-bold text-[#1A1A1A] mt-0 mb-4">1. Acceptance of Terms</h2>
-                <p class="text-[#5C5952] leading-relaxed mb-8">
+                <h2 data-legal-i18n="terms1Title" class="text-2xl font-bold text-[#1A1A1A] mt-0 mb-4">1. Acceptance of Terms</h2>
+                <p data-legal-i18n-html="terms1Body" class="text-[#5C5952] leading-relaxed mb-8">
                     By accessing and using FastSign, you agree to be bound by these Terms of Service. If you do not agree to these terms, please do not use our service. FastSign provides a minimal PDF signature tool designed for independent professionals.
                 </p>
 
-                <h2 class="text-2xl font-bold text-[#1A1A1A] mb-4">2. Description of Service</h2>
-                <p class="text-[#5C5952] leading-relaxed mb-8">
+                <h2 data-legal-i18n="terms2Title" class="text-2xl font-bold text-[#1A1A1A] mb-4">2. Description of Service</h2>
+                <p data-legal-i18n-html="terms2Body" class="text-[#5C5952] leading-relaxed mb-8">
                     FastSign allows users to upload PDF documents, generate secure links, and collect simple electronic signatures. We do not review, validate, or take legal responsibility for the contents of the documents you upload. While Pro accounts include unlimited total documents, all accounts are subject to automated rate-limiting and Fair Use policies (e.g., maximum 100 document operations per hour) to protect infrastructure stability and prevent automated abuse. <strong>Please note that documents manually deleted by users cannot be recovered after our standard 7-day secure retention period has passed.</strong>
                 </p>
 
-                <h2 class="text-2xl font-bold text-[#1A1A1A] mb-4">3. Subscriptions and Payments</h2>
-                <p class="text-[#5C5952] leading-relaxed mb-8">
+                <h2 data-legal-i18n="terms3Title" class="text-2xl font-bold text-[#1A1A1A] mb-4">3. Subscriptions and Payments</h2>
+                <p data-legal-i18n-html="terms3Body" class="text-[#5C5952] leading-relaxed mb-8">
                     Our service is billed on a subscription basis. You will be billed in advance on a recurring, periodic basis. All payments are securely processed via Stripe. You can cancel your subscription at any time through your dashboard. Please note that all payments are final and we do not offer refunds.
                 </p>
 
-                <h2 class="text-2xl font-bold text-[#1A1A1A] mb-4">4. Data Privacy</h2>
-                <p class="text-[#5C5952] leading-relaxed mb-8">
+                <h2 data-legal-i18n="terms4Title" class="text-2xl font-bold text-[#1A1A1A] mb-4">4. Data Privacy</h2>
+                <p data-legal-i18n-html="terms4Body" class="text-[#5C5952] leading-relaxed mb-8">
                     Your privacy is critically important to us. Please refer to our <a href="privacy.html" class="text-black font-semibold hover:underline">Privacy Policy</a> to understand how we collect, use, and store your data and your clients' data in compliance with global standards.
                 </p>
 
-                <h2 class="text-2xl font-bold text-[#1A1A1A] mb-4">5. Technology Provider & No Legal Advice</h2>
-                <p class="text-[#5C5952] leading-relaxed mb-8">
+                <h2 data-legal-i18n="terms5Title" class="text-2xl font-bold text-[#1A1A1A] mb-4">5. Technology Provider & No Legal Advice</h2>
+                <p data-legal-i18n-html="terms5Body" class="text-[#5C5952] leading-relaxed mb-8">
                     FastSign is a technology software provider and does not constitute a law firm, nor does it provide legal advice or legal services. The tools, templates, and signature features provided are for technological workflow facilitation only. Users and signers are solely responsible for ensuring the legal validity, enforceability, and compliance of any documents uploaded or signed through the service. It is the user's sole responsibility to determine whether simple electronic signatures provided by FastSign satisfy the legal requirements for their specific contracts or transactions under applicable local, national, or international laws (such as the EU eIDAS Regulation or US ESIGN Act).
                 </p>
 
-                <h2 class="text-2xl font-bold text-[#1A1A1A] mb-4">6. Intellectual Property & DMCA Policy</h2>
-                <p class="text-[#5C5952] leading-relaxed mb-8">
+                <h2 data-legal-i18n="terms6Title" class="text-2xl font-bold text-[#1A1A1A] mb-4">6. Intellectual Property & DMCA Policy</h2>
+                <p data-legal-i18n-html="terms6Body" class="text-[#5C5952] leading-relaxed mb-8">
                     FastSign respects the intellectual property rights of others and expects its users to do the same. All proprietary software, code, and designs associated with FastSign are our exclusive intellectual property. If you believe that your copyrighted work has been infringed upon, please send an official DMCA takedown notice exclusively to our designated legal team at <strong>legal@fastsign.com</strong>. FastSign reserves the right to counter-notice any false claims to our hosting providers.
                 </p>
 
@@ -75,13 +122,24 @@
     <footer class="border-t border-[#E8E4D9] bg-[#F5F2EB] py-8 mt-auto">
         <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center text-[#8A857A] text-sm">
             <div class="mb-4 md:mb-0 font-semibold">
-                &copy; 2026 FastSign. All rights reserved.
+                &copy; 2026 FastSign.
+                <span data-legal-i18n="allRightsReserved">
+                    All rights reserved.
+                </span>
             </div>
             <div class="flex flex-wrap justify-center gap-6">
-                <a href="terms.html" class="text-black font-bold transition">Terms of Service</a>
-                <a href="privacy.html" class="hover:text-black transition">Privacy Policy</a>
-                <a href="dpa.html" class="hover:text-black transition">DPA</a>
-                <a href="support.html" class="hover:text-black transition font-semibold text-gray-700">Contact Support</a>
+                <a href="terms.html" data-legal-i18n="termsLink" class="hover:text-black transition">
+                    Terms of Service
+                </a>
+                <a href="privacy.html" data-legal-i18n="privacyLink" class="hover:text-black transition">
+                    Privacy Policy
+                </a>
+                <a href="dpa.html" class="hover:text-black transition">
+                    DPA
+                </a>
+                <a href="support.html" data-legal-i18n="contactSupport" class="hover:text-black transition font-semibold text-gray-700">
+                    Contact Support
+                </a>
             </div>
         </div>
     </footer>

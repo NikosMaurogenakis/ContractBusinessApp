@@ -85,5 +85,27 @@ window.FastSignLocales.de = {
     successMessageSuffix: ' verknüpft. Eine Kopie wurde automatisch an den Absender gesendet.',
     yourDocument: 'Ihrem Dokument',
     downloadSignedPdf: 'Unterzeichnete PDF herunterladen',
-    safeClose: 'Sie können diesen Browser-Tab jetzt sicher schließen.'
+    safeClose: 'Sie können diesen Browser-Tab jetzt sicher schließen.',
+
+    documentNotFound: 'Dieses Dokument konnte nicht gefunden werden.',
+    invalidSigningSession: 'Ihre Signatursitzung ist ungültig oder abgelaufen.',
+    signerNotFound: 'Die Informationen des Unterzeichners konnten nicht gefunden werden.',
+
+    cannotDeclineSigned: 'Eine bereits unterzeichnete Vereinbarung kann nicht mehr abgelehnt werden.',
+    declineDisabled: 'Der Absender hat die Ablehnung dieser Vereinbarung deaktiviert.',
+    declineReasonTooLong: 'Der Ablehnungsgrund darf höchstens 500 Zeichen lang sein.',
+    cannotDeclineAfterSigning: 'Sie können diese Vereinbarung nach der Unterzeichnung nicht mehr ablehnen.',
+    declineAssignedOnly: 'Nur ein zugewiesener Empfänger kann diese Vereinbarung ablehnen.',
+
+    fieldRequired: 'Dieses Feld ist erforderlich.',
+    fieldTooLong: 'Dieser Wert ist zu lang.',
+    fieldInvalidNumber: 'Bitte geben Sie eine gültige Zahl ein.',
+    fieldInvalidDate: 'Bitte geben Sie ein gültiges Datum ein.',
+    fieldInvalidValue: 'Bitte geben Sie einen gültigen Wert ein.',
+    
+    languageSelector: 'Sprache',
+    documentPreview: 'Dokumentvorschau',
+    verifyEmailAria: 'E-Mail-Adresse zur Verifizierung',
+    signaturePad: 'Bereich zum Zeichnen der Unterschrift',
+    companyLogo: 'Firmenlogo',
 };

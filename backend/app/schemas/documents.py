@@ -1,7 +1,6 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import List, Optional, Any, Literal
 from datetime import date
-import re
 
 class AssignSignerRequest(BaseModel):
     signer_email: EmailStr
@@ -49,10 +48,18 @@ class SignDocumentRequest(BaseModel):
     @classmethod
     def name_must_look_like_a_name(cls, v):
         v = v.strip()
+
         if not v:
             raise ValueError('Name cannot be blank')
-        if not re.match(r'^[A-Za-zΑ-Ωα-ωΆ-Ώά-ώ\s\'-]+$', v):
+
+        if not all(
+            char.isalpha() or
+            char.isspace() or
+            char in "'-"
+            for char in v
+        ):
             raise ValueError('Name must contain only letters')
+
         return v
 
     @field_validator('signer_email')

@@ -38,11 +38,18 @@
 
                 <select
                     id="sign-language-select"
+                    data-i18n-aria-label="languageSelector"
                     aria-label="Language"
                     class="bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-600 outline-none focus:ring-2 focus:ring-black cursor-pointer">
                     <option value="en">EN</option>
                     <option value="de">DE</option>
                     <option value="el">EL</option>
+                    <option value="fr">FR</option>
+                    <option value="es">ES</option>
+                    <option value="it">IT</option>
+                    <option value="pt">PT</option>
+                    <option value="nl">NL</option>
+                    <option value="pl">PL</option>
                 </select>
             </div>
         </div>
@@ -77,7 +84,7 @@
             </p>
             
             <div class="max-w-md mx-auto space-y-3">
-                <input type="email" id="verify-email-input" data-i18n-placeholder="verifyEmailPlaceholder" placeholder="Enter your email" class="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black">
+                <input type="email" id="verify-email-input" data-i18n-placeholder="verifyEmailPlaceholder" data-i18n-aria-label="verifyEmailAria" placeholder="Enter your email" aria-label="Email address for verification" class="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black">
                 <button id="verify-email-btn" data-i18n="verifyButton" class="w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition">
                     Verify & Access Document
                 </button>
@@ -89,7 +96,7 @@
             
             <div id="sign-more-actions" class="hidden absolute top-5 right-5 z-20">
                 <div class="relative">
-                    <button id="sign-more-actions-btn" type="button" title="Other actions" data-i18n-title="otherActions" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors">
+                    <button id="sign-more-actions-btn" type="button" data-i18n-title="otherActions" data-i18n-aria-label="otherActions" title="Other actions" aria-label="Other actions" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors">
                         <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                             <circle cx="5" cy="12" r="1.8"></circle>
                             <circle cx="12" cy="12" r="1.8"></circle>
@@ -114,13 +121,13 @@
                 </h1>
                 <p class="text-[#5C5952] text-sm">
                 <span data-i18n="sentBy">This document was sent to you securely by</span><br/>
-                    <span id="sender-name" class="font-bold text-black text-base">Loading...</span> 
+                    <span id="sender-name" class="font-bold text-black text-base"></span>
                     <span id="sender-email" class="text-gray-400"></span>
                 </p>
             </div>
 
             <div id="pdf-container" class="bg-[#F9F8F6] border border-gray-200 rounded-2xl h-[60vh] mb-10 relative overflow-hidden">
-                <iframe id="pdf-iframe" class="w-full h-full border-0" src=""></iframe>
+                <iframe id="pdf-iframe" data-i18n-title="documentPreview" title="Document preview" class="w-full h-full border-0" src=""></iframe>
             </div>
 
             <div id="signer-details-container" class="hidden mb-8 space-y-4 bg-gray-50 p-6 rounded-2xl border border-gray-200">
@@ -130,11 +137,11 @@
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                        <label data-i18n="fullName" class="block text-xs font-bold text-gray-700 uppercase tracking-wide mb-1">Full Name *</label>
+                        <label for="signer-name-input" data-i18n="fullName" class="block text-xs font-bold text-gray-700 uppercase tracking-wide mb-1">Full Name *</label>
                         <input type="text" id="signer-name-input" data-i18n-placeholder="fullNamePlaceholder" placeholder="e.g. John Doe" class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-white outline-none focus:ring-2 focus:ring-black transition-all">
                     </div>
                     <div>
-                        <label data-i18n="emailAddress" class="block text-xs font-bold text-gray-700 uppercase tracking-wide mb-1">Email Address *</label>
+                        <label for="signer-email-input" data-i18n="emailAddress" class="block text-xs font-bold text-gray-700 uppercase tracking-wide mb-1">Email Address *</label>
                         <input type="email" id="signer-email-input" placeholder="john@example.com" class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-white outline-none focus:ring-2 focus:ring-black transition-all">
                     </div>
                 </div>
@@ -153,7 +160,7 @@
                     </button>
                 </div>
                 <div class="relative w-full h-48 md:h-64 bg-white border-2 border-dashed border-gray-300 rounded-2xl overflow-hidden hover:border-gray-400 transition-colors">
-                    <canvas id="signature-pad" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
+                    <canvas id="signature-pad" data-i18n-aria-label="signaturePad" aria-label="Signature drawing area" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
                     <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20">
                         <span data-i18n="drawSignature" class="text-2xl font-bold italic tracking-widest text-gray-300 select-none">Draw your signature</span>
                     </div>

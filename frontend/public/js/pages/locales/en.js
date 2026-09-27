@@ -85,5 +85,27 @@ window.FastSignLocales.en = {
     successMessageSuffix: '. A copy has been automatically sent to the sender.',
     yourDocument: 'your document',
     downloadSignedPdf: 'Download Signed PDF Copy',
-    safeClose: 'You can safely close this browser tab now.'
+    safeClose: 'You can safely close this browser tab now.',
+
+    documentNotFound: 'This document could not be found.',
+    invalidSigningSession: 'Your signing session is invalid or has expired.',
+    signerNotFound: 'Signer information could not be found.',
+
+    cannotDeclineSigned: 'A signed agreement can no longer be declined.',
+    declineDisabled: 'The sender has disabled declining for this agreement.',
+    declineReasonTooLong: 'The decline reason must be 500 characters or fewer.',
+    cannotDeclineAfterSigning: 'You cannot decline this agreement after signing it.',
+    declineAssignedOnly: 'Only an assigned recipient can decline this agreement.',
+
+    fieldRequired: 'This field is required.',
+    fieldTooLong: 'This value is too long.',
+    fieldInvalidNumber: 'Please enter a valid number.',
+    fieldInvalidDate: 'Please enter a valid date.',
+    fieldInvalidValue: 'Please enter a valid value.',
+    
+    languageSelector: 'Language',
+    documentPreview: 'Document preview',
+    verifyEmailAria: 'Email address for verification',
+    signaturePad: 'Signature drawing area',
+    companyLogo: 'Company logo',
 };
