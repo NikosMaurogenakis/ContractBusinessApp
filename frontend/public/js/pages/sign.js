@@ -1274,7 +1274,18 @@ if (submitBtn) {
             it: 'it-IT',
             pt: 'pt-PT',
             nl: 'nl-NL',
-            pl: 'pl-PL'
+            pl: 'pl-PL',
+            zh: 'zh-CN',
+            ja: 'ja-JP',
+            ko: 'ko-KR',
+            tr: 'tr-TR',
+            id: 'id-ID',
+            sv: 'sv-SE',
+            da: 'da-DK',
+            no: 'nb-NO',
+            cs: 'cs-CZ',
+            ro: 'ro-RO',
+            uk: 'uk-UA'
         };
 
         const signerLocale = localeMap[window.FastSignI18n?.getLanguage()] || 'en-US';

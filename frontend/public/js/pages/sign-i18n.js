@@ -1,4 +1,8 @@
-const SIGN_LANGUAGES = ['en', 'de', 'el', 'fr', 'es', 'it', 'pt', 'nl', 'pl'];
+const SIGN_LANGUAGES = [
+    'en', 'de', 'el', 'fr', 'es', 'it', 'pt', 'nl', 'pl',
+    'zh', 'ja', 'ko', 'tr', 'id', 'sv', 'da', 'no', 'cs', 'ro', 'uk'
+];
+
 const SIGN_LOCALE_PATH = 'js/pages/locales';
 
 window.FastSignLocales = window.FastSignLocales || {};
@@ -35,10 +39,12 @@ function getInitialSignerLanguage() {
         return saved;
     }
 
-    const browserLanguage =
-        (navigator.language || 'en')
-            .split('-')[0]
-            .toLowerCase();
+    let browserLanguage =
+        (navigator.language || 'en').split('-')[0].toLowerCase();
+
+    if (browserLanguage === 'nb' || browserLanguage === 'nn') {
+        browserLanguage = 'no';
+    }
 
     return SIGN_LANGUAGES.includes(
         browserLanguage

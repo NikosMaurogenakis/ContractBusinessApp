@@ -1,7 +1,6 @@
 const LEGAL_LANGUAGES = [
-    'en', 'de', 'el',
-    'fr', 'es', 'it',
-    'pt', 'nl', 'pl'
+    'en', 'de', 'el', 'fr', 'es', 'it', 'pt', 'nl', 'pl',
+    'zh', 'ja', 'ko', 'tr', 'id', 'sv', 'da', 'no', 'cs', 'ro', 'uk'
 ];
 
 const LEGAL_LOCALE_PATH =
@@ -42,10 +41,12 @@ function getInitialLegalLanguage() {
         return saved;
     }
 
-    const browserLanguage =
-        (navigator.language || 'en')
-            .split('-')[0]
-            .toLowerCase();
+    let browserLanguage =
+    (navigator.language || 'en').split('-')[0].toLowerCase();
+
+    if (browserLanguage === 'nb' || browserLanguage === 'nn') {
+        browserLanguage = 'no';
+    }
 
     return LEGAL_LANGUAGES.includes(
         browserLanguage
