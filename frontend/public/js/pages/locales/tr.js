@@ -18,6 +18,7 @@ window.FastSignLocales.tr = {
     fullName: 'Ad Soyad *',
     fullNamePlaceholder: 'örn. Ahmet Yılmaz',
     emailAddress: 'E-posta Adresi *',
+    emailPlaceholder: 'mehmet@example.com',
 
     signBelow: 'Aşağıya İmzalayın',
     clear: 'Temizle',

@@ -18,6 +18,7 @@ window.FastSignLocales.ja = {
     fullName: '氏名 *',
     fullNamePlaceholder: '例：山田 太郎',
     emailAddress: 'メールアドレス *',
+    emailPlaceholder: 'taro@example.com',
 
     signBelow: '以下に署名',
     clear: 'クリア',

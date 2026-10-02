@@ -17,6 +17,7 @@
         }
     </style>
 
+    <script src="js/pages/languages.js"></script>
     <script src="js/pages/legal-i18n.js"></script>
 </head>
 <body class="bg-[#F5F2EB] text-gray-900 antialiased selection:bg-black selection:text-white flex flex-col min-h-screen">
@@ -50,34 +51,10 @@
                         </a>
                     </div>
                 </nav>
-
-                <select
-                    id="legal-language-select"
-                    data-legal-i18n-aria-label="languageSelector"
-                    aria-label="Language"
-                    class="bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-600 outline-none focus:ring-2 focus:ring-black cursor-pointer">
-                    <option value="en">EN</option>
-                    <option value="de">DE</option>
-                    <option value="el">EL</option>
-                    <option value="fr">FR</option>
-                    <option value="es">ES</option>
-                    <option value="it">IT</option>
-                    <option value="pt">PT</option>
-                    <option value="nl">NL</option>
-                    <option value="pl">PL</option>
-                    <option value="zh">中文</option>
-                    <option value="ja">日本語</option>
-                    <option value="ko">한국어</option>
-                    <option value="tr">Türkçe</option>
-                    <option value="id">Bahasa Indonesia</option>
-                    <option value="sv">Svenska</option>
-                    <option value="da">Dansk</option>
-                    <option value="no">Norsk</option>
-                    <option value="cs">Čeština</option>
-                    <option value="ro">Română</option>
-                    <option value="uk">Українська</option>
-                </select>
-
+                <div
+                    data-language-dropdown
+                    data-language-mode="legal"
+                ></div>
             </div>
         </div>
     </header>
@@ -159,5 +136,6 @@
     <script src="js/toast.js"></script>
     <script src="js/auth.js"></script>
     <script src="js/pages/legal-page.js"></script>
+    <script src="js/pages/language-dropdown.js"></script>
 </body>
 </html>

@@ -18,6 +18,7 @@ window.FastSignLocales.uk = {
     fullName: 'Повне ім’я *',
     fullNamePlaceholder: 'наприклад, Іван Петренко',
     emailAddress: 'Електронна адреса *',
+    emailPlaceholder: 'ivan@example.com',
 
     signBelow: 'Підпишіть нижче',
     clear: 'Очистити',

@@ -18,6 +18,7 @@ window.FastSignLocales.sv = {
     fullName: 'Fullständigt namn *',
     fullNamePlaceholder: 't.ex. Erik Andersson',
     emailAddress: 'E-postadress *',
+    emailPlaceholder: 'erik@example.com',
 
     signBelow: 'Signera nedan',
     clear: 'Rensa',

@@ -18,6 +18,7 @@ window.FastSignLocales.no = {
     fullName: 'Fullt navn *',
     fullNamePlaceholder: 'f.eks. Ola Nordmann',
     emailAddress: 'E-postadresse *',
+    emailPlaceholder: 'ola@example.com',
 
     signBelow: 'Signer nedenfor',
     clear: 'Tøm',

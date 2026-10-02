@@ -18,6 +18,7 @@ window.FastSignLocales.nl = {
     fullName: 'Volledige naam *',
     fullNamePlaceholder: 'bijv. Jan de Vries',
     emailAddress: 'E-mailadres *',
+    emailPlaceholder: 'jan@example.com',
 
     signBelow: 'Onderteken hieronder',
     clear: 'Wissen',

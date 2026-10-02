@@ -1,7 +1,6 @@
-const LEGAL_LANGUAGES = [
-    'en', 'de', 'el', 'fr', 'es', 'it', 'pt', 'nl', 'pl',
-    'zh', 'ja', 'ko', 'tr', 'id', 'sv', 'da', 'no', 'cs', 'ro', 'uk'
-];
+const LEGAL_LANGUAGES = window.FastSignLanguages.map(
+    language => language.code
+);
 
 const LEGAL_LOCALE_PATH =
     'js/pages/legal-locales';
@@ -235,15 +234,6 @@ function applyLegalLanguage(language) {
             }
         });
 
-    const selector =
-        document.getElementById(
-            'legal-language-select'
-        );
-
-    if (selector) {
-        selector.value = lang;
-    }
-
     document.documentElement
         .classList.remove(
             'legal-i18n-pending'
@@ -331,19 +321,6 @@ async function initializeLegalI18n() {
         await Promise.all(loaders);
 
         applyLegalLanguage(language);
-
-        document
-            .getElementById(
-                'legal-language-select'
-            )
-            ?.addEventListener(
-                'change',
-                event => {
-                    setLegalLanguage(
-                        event.target.value
-                    );
-                }
-            );
 
     } catch (error) {
         console.error(error);

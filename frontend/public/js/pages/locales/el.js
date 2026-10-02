@@ -18,6 +18,7 @@ window.FastSignLocales.el = {
     fullName: 'Ονοματεπώνυμο *',
     fullNamePlaceholder: 'π.χ. Γιώργος Παπαδόπουλος',
     emailAddress: 'Διεύθυνση Email *',
+    emailPlaceholder: 'nikos@example.com',
 
     signBelow: 'Υπογράψτε Παρακάτω',
     clear: 'Καθαρισμός',

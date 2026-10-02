@@ -18,6 +18,7 @@ window.FastSignLocales.ko = {
     fullName: '성명 *',
     fullNamePlaceholder: '예: 홍길동',
     emailAddress: '이메일 주소 *',
+    emailPlaceholder: 'minsu@example.com',
 
     signBelow: '아래에 서명',
     clear: '지우기',

@@ -18,6 +18,7 @@ window.FastSignLocales.pl = {
     fullName: 'Imię i nazwisko *',
     fullNamePlaceholder: 'np. Jan Kowalski',
     emailAddress: 'Adres e-mail *',
+    emailPlaceholder: 'piotr@example.com',
 
     signBelow: 'Podpisz poniżej',
     clear: 'Wyczyść',

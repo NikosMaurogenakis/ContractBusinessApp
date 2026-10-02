@@ -18,6 +18,7 @@ window.FastSignLocales.id = {
     fullName: 'Nama Lengkap *',
     fullNamePlaceholder: 'contoh: Budi Santoso',
     emailAddress: 'Alamat Email *',
+    emailPlaceholder: 'budi@example.com',
 
     signBelow: 'Tanda Tangan di Bawah',
     clear: 'Hapus',

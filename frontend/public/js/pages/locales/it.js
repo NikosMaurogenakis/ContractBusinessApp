@@ -18,6 +18,7 @@ window.FastSignLocales.it = {
     fullName: 'Nome completo *',
     fullNamePlaceholder: 'es. Mario Rossi',
     emailAddress: 'Indirizzo e-mail *',
+    emailPlaceholder: 'marco@example.com',
 
     signBelow: 'Firma qui sotto',
     clear: 'Cancella',

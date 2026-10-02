@@ -18,6 +18,7 @@ window.FastSignLocales.da = {
     fullName: 'Fulde navn *',
     fullNamePlaceholder: 'f.eks. Lars Jensen',
     emailAddress: 'E-mailadresse *',
+    emailPlaceholder: 'lars@example.com',
 
     signBelow: 'Underskriv nedenfor',
     clear: 'Ryd',

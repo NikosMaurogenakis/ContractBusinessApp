@@ -18,6 +18,7 @@ window.FastSignLocales.zh = {
     fullName: '姓名 *',
     fullNamePlaceholder: '例如：张伟',
     emailAddress: '电子邮箱地址 *',
+    emailPlaceholder: 'wei@example.com',
 
     signBelow: '在下方签名',
     clear: '清除',

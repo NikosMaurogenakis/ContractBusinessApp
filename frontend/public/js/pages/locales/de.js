@@ -18,6 +18,7 @@ window.FastSignLocales.de = {
     fullName: 'Vollständiger Name *',
     fullNamePlaceholder: 'z. B. Max Mustermann',
     emailAddress: 'E-Mail-Adresse *',
+    emailPlaceholder: 'max@example.com',
 
     signBelow: 'Hier unterschreiben',
     clear: 'Löschen',

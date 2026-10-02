@@ -18,6 +18,7 @@ window.FastSignLocales.en = {
     fullName: 'Full Name *',
     fullNamePlaceholder: 'e.g. John Doe',
     emailAddress: 'Email Address *',
+    emailPlaceholder: 'john@example.com',
 
     signBelow: 'Sign Below',
     clear: 'Clear',

@@ -18,6 +18,7 @@ window.FastSignLocales.ro = {
     fullName: 'Nume complet *',
     fullNamePlaceholder: 'ex. Andrei Popescu',
     emailAddress: 'Adresă de e-mail *',
+    emailPlaceholder: 'andrei@example.com',
 
     signBelow: 'Semnați mai jos',
     clear: 'Șterge',

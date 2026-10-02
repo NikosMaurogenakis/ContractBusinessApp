@@ -18,6 +18,7 @@ window.FastSignLocales.cs = {
     fullName: 'Celé jméno *',
     fullNamePlaceholder: 'např. Jan Novák',
     emailAddress: 'E-mailová adresa *',
+    emailPlaceholder: 'jan.novak@example.com',
 
     signBelow: 'Podepište se níže',
     clear: 'Vymazat',

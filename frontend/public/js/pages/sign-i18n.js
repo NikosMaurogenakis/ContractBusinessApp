@@ -1,7 +1,6 @@
-const SIGN_LANGUAGES = [
-    'en', 'de', 'el', 'fr', 'es', 'it', 'pt', 'nl', 'pl',
-    'zh', 'ja', 'ko', 'tr', 'id', 'sv', 'da', 'no', 'cs', 'ro', 'uk'
-];
+const SIGN_LANGUAGES = window.FastSignLanguages.map(
+    language => language.code
+);
 
 const SIGN_LOCALE_PATH = 'js/pages/locales';
 
@@ -266,15 +265,6 @@ function applySignerLanguage(language) {
             }
         });
 
-    const selector =
-        document.getElementById(
-            'sign-language-select'
-        );
-
-    if (selector) {
-        selector.value = lang;
-    }
-
     document.documentElement
         .classList.remove(
             'i18n-pending'
@@ -351,19 +341,6 @@ async function initializeSignerI18n() {
         await Promise.all(loaders);
 
         applySignerLanguage(language);
-
-        document
-            .getElementById(
-                'sign-language-select'
-            )
-            ?.addEventListener(
-                'change',
-                event => {
-                    setSignerLanguage(
-                        event.target.value
-                    );
-                }
-            );
 
         return language;
 
