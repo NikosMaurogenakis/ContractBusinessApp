@@ -732,9 +732,58 @@
                                 class="hidden mt-4 border border-gray-200 rounded-xl p-4 bg-gray-50">
 
                                 <div class="mb-4">
-                                    <label id="recipient-field-label-title" class="block text-xs font-bold text-gray-600 mb-1.5">
-                                        Field label
-                                    </label>
+                                    <div class="flex items-center gap-1.5 mb-1.5">
+                                        <label
+                                            id="recipient-field-label-title"
+                                            for="recipient-field-label"
+                                            class="text-xs font-bold text-gray-600"
+                                        >
+                                            Field label
+                                        </label>
+
+                                        <div class="relative group flex items-center">
+                                            <button
+                                                type="button"
+                                                class="w-5 h-5 flex items-center justify-center text-gray-400 hover:text-gray-700 transition"
+                                                aria-label="About recipient field language"
+                                            >
+                                                <svg
+                                                    class="w-4 h-4"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    viewBox="0 0 24 24"
+                                                    aria-hidden="true"
+                                                >
+                                                    <circle
+                                                        cx="12"
+                                                        cy="12"
+                                                        r="9"
+                                                        stroke-width="2"
+                                                    ></circle>
+
+                                                    <path
+                                                        stroke-linecap="round"
+                                                        stroke-width="2"
+                                                        d="M12 11v5"
+                                                    ></path>
+
+                                                    <circle
+                                                        cx="12"
+                                                        cy="8"
+                                                        r="1"
+                                                        fill="currentColor"
+                                                        stroke="none"
+                                                    ></circle>
+                                                </svg>
+                                            </button>
+
+                                            <div
+                                                class="pointer-events-none absolute left-0 bottom-full mb-2 w-72 bg-gray-900 text-white text-xs leading-relaxed rounded-lg px-3 py-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition z-50 shadow-lg"
+                                            >
+                                                Field labels and confirmation statements are shown to recipients exactly as entered and are not translated automatically. Use the recipient's language when needed.
+                                            </div>
+                                        </div>
+                                    </div>
 
                                     <input
                                         id="recipient-field-label"

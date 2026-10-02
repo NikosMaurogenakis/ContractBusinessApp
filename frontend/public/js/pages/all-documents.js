@@ -779,13 +779,14 @@ function formatActivityDate(value) {
     }
 
     return date.toLocaleString(
-        undefined,
+        'en-US',
         {
             month: 'short',
             day: 'numeric',
             year: 'numeric',
             hour: '2-digit',
-            minute: '2-digit'
+            minute: '2-digit',
+            hour12: true
         }
     );
 }
@@ -4362,7 +4363,11 @@ async function loadAllTemplates() {
                 if (!dateStr.endsWith('Z') && !dateStr.includes('+')) dateStr += 'Z';
                 const dateObj = new Date(dateStr);
                 if (!isNaN(dateObj)) {
-                    dateString = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    dateString = dateObj.toLocaleDateString('en-US') + ' ' + dateObj.toLocaleTimeString('en-US', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: true
+                    });
                 }
             }
 
@@ -4552,7 +4557,11 @@ function generateTrashRow(doc, isFirst = false) {
     if (doc.deleted_at) {
         const dateObj = new Date(doc.deleted_at);
         if (!isNaN(dateObj)) {
-            dateString = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            dateString = dateObj.toLocaleDateString('en-US') + ' ' + dateObj.toLocaleTimeString('en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true
+            });
         }
     }
 
@@ -4766,7 +4775,7 @@ function getExpirationHtml(expiresOn, isSigned) {
 
     const formattedDate =
         displayDate.toLocaleDateString(
-            undefined,
+            'en-US',
             {
                 month: 'short',
                 day: 'numeric',
@@ -4821,7 +4830,11 @@ function generateAgreementRow(docData, isFirst = false) {
         if (!dateStr.endsWith('Z') && !dateStr.includes('+')) dateStr += 'Z';
         const dateObj = new Date(dateStr);
         if (!isNaN(dateObj)) {
-            dateString = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            dateString = dateObj.toLocaleDateString('en-US') + ' ' + dateObj.toLocaleTimeString('en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true
+            });
         }
     }
 
@@ -4903,11 +4916,7 @@ function generateAgreementRow(docData, isFirst = false) {
 
                     ${expirationHtml}
 
-                    ${docData.signer_email ? `
-                        <span class="text-xs text-gray-400">
-                            (${docData.signer_email})
-                        </span>
-                    ` : ''}
+                    ${docData.signer_email ? `<span class="text-xs text-gray-400">(Sent to ${docData.signer_email})</span>` : ''}
 
                     ${!isSigned && !isInactive && docData.reminder_sent ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 select-none uppercase tracking-wider">🔔 Reminder Sent</span>` : ''}
                 </div>

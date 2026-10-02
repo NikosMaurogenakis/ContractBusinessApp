@@ -3406,13 +3406,14 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         return date.toLocaleString(
-            undefined,
+            'en-US',
             {
                 month: 'short',
                 day: 'numeric',
                 year: 'numeric',
                 hour: '2-digit',
-                minute: '2-digit'
+                minute: '2-digit',
+                hour12: true
             }
         );
     }
@@ -3979,7 +3980,7 @@ function getExpirationHtml(expiresOn, isSigned) {
 
     const formattedDate =
         displayDate.toLocaleDateString(
-            undefined,
+            'en-US',
             {
                 month: 'short',
                 day: 'numeric',
@@ -4033,7 +4034,11 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
         if (!dateStr.endsWith('Z') && !dateStr.includes('+')) dateStr += 'Z';
         const dateObj = new Date(dateStr);
         if (!isNaN(dateObj)) {
-            dateString = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            dateString = dateObj.toLocaleDateString('en-US') + ' ' + dateObj.toLocaleTimeString('en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true
+            });
         }
     }
 
@@ -4109,7 +4114,7 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
 
                     ${docData.signer_email ? `
                         <span class="text-xs text-gray-400">
-                            (${docData.signer_email})
+                            (Sent to ${docData.signer_email})
                         </span>
                     ` : ''}
 
@@ -4997,7 +5002,11 @@ async function loadTemplates() {
                 if (!dateStr.endsWith('Z') && !dateStr.includes('+')) dateStr += 'Z';
                 const dateObj = new Date(dateStr);
                 if (!isNaN(dateObj)) {
-                    dateString = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    dateString = dateObj.toLocaleDateString('en-US') + ' ' + dateObj.toLocaleTimeString('en-US', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: true
+                    });
                 }
             }
 

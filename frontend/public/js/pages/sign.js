@@ -1053,7 +1053,7 @@ function renderRecipientFields(fields) {
         const label = document.createElement('label');
 
         label.className =
-            'block text-xs font-bold text-gray-700 uppercase tracking-wide mb-1';
+            'block text-xs font-bold text-gray-700 tracking-wide mb-1';
 
         label.textContent =
             `${field.label}${requiredMark}`;
