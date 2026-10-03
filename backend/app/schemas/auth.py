@@ -2,14 +2,34 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Optional
 
 class UserCreate(BaseModel):
-    full_name: str
+    full_name: str = Field(
+        ...,
+        min_length=2,
+        max_length=20
+    )
+
     email: EmailStr
-    password: str
-    recaptcha_token: str
+
+    password: str = Field(
+        ...,
+        min_length=8,
+        max_length=128
+    )
+
+    recaptcha_token: str = Field(
+        ...,
+        min_length=1,
+        max_length=4096
+    )
 
 class UserLogin(BaseModel):
     email: EmailStr
-    password: str
+
+    password: str = Field(
+        ...,
+        min_length=1,
+        max_length=256
+    )
 
 class UserResponse(BaseModel):
     id: int
@@ -23,8 +43,17 @@ class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 
 class ResetPasswordRequest(BaseModel):
-    token: str
-    new_password: str
+    token: str = Field(
+        ...,
+        min_length=1,
+        max_length=4096
+    )
+
+    new_password: str = Field(
+        ...,
+        min_length=8,
+        max_length=128
+    )
 
 class ResendVerificationRequest(BaseModel):
     email: EmailStr
@@ -51,5 +80,14 @@ class SettingsUpdate(BaseModel):
         return v
 
 class PasswordUpdateRequest(BaseModel):
-    current_password: str
-    new_password: str
+    current_password: str = Field(
+        ...,
+        min_length=1,
+        max_length=256
+    )
+
+    new_password: str = Field(
+        ...,
+        min_length=8,
+        max_length=128
+    )

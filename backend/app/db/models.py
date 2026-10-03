@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Boolean, Float, Date
+from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Boolean, Float, Date, Index
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from datetime import datetime, timezone
@@ -24,6 +24,7 @@ class User(Base):
     company_name = Column(String, nullable=True)
     company_logo_url = Column(String, nullable=True)
     reset_token_version = Column(Integer, default=0)
+    session_version = Column(Integer, default=0, nullable=False)
     stripe_customer_id = Column(String, unique=True, index=True, nullable=True)
     subscription_plan = Column(String, default="free")
     subscription_end_date = Column(DateTime(timezone=True), nullable=True)
@@ -120,6 +121,113 @@ class ActivityLog(Base):
 
     user = relationship("User")
 
+class OutboundEmailEvent(Base):
+    __tablename__ = "outbound_email_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    user_id = Column(String,ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    document_id = Column(String,ForeignKey("documents.id", ondelete="SET NULL"), nullable=True)
+    recipient_hash = Column(String(64), nullable=False)
+    email_type = Column(String(32), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    __table_args__ = (
+        Index(
+            "ix_outbound_email_user_created",
+            "user_id",
+            "created_at"
+        ),
+        Index(
+            "ix_outbound_email_user_recipient_created",
+            "user_id",
+            "recipient_hash",
+            "created_at"
+        ),
+        Index(
+            "ix_outbound_email_document_recipient_type_created",
+            "document_id",
+            "recipient_hash",
+            "email_type",
+            "created_at"
+        ),
+    )
+
+class AccountCreationEvent(Base):
+    __tablename__ = "account_creation_events"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    user_id = Column(
+        String,
+        ForeignKey(
+            "users.id",
+            ondelete="CASCADE"
+        ),
+        nullable=False
+    )
+
+    operation_type = Column(
+        String(32),
+        nullable=False
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+
+    __table_args__ = (
+        Index(
+            "ix_account_creation_user_created",
+            "user_id",
+            "created_at"
+        ),
+    )
+
+class AuthSecurityEvent(Base):
+    __tablename__ = "auth_security_events"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    subject_hash = Column(
+        String(64),
+        nullable=False
+    )
+
+    event_type = Column(
+        String(40),
+        nullable=False
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+
+    __table_args__ = (
+        Index(
+            "ix_auth_security_subject_type_created",
+            "subject_hash",
+            "event_type",
+            "created_at"
+        ),
+        Index(
+            "ix_auth_security_type_created",
+            "event_type",
+            "created_at"
+        ),
+    )
+    
 class TemplateSignatureField(Base):
     __tablename__ = "template_signature_fields"
 

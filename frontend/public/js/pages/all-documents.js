@@ -622,6 +622,45 @@ async function sendReminderNow(token) {
     }
 }
 
+async function resendInvitationEmail(token) {
+    if (!checkTokenExp()) return;
+
+    try {
+        const res = await apiFetch(
+            `/documents/${token}/resend-invitation`,
+            {
+                method: 'POST'
+            }
+        );
+
+        if (res.status === 401) {
+            await redirectToExpiredLogin(res);
+            return;
+        }
+
+        const data = await res.json().catch(() => ({}));
+
+        if (res.ok) {
+            showToast(
+                data.message || 'Invitation resent!',
+                'success'
+            );
+        } else {
+            showToast(
+                data.detail || 'Failed to resend invitation.',
+                'error'
+            );
+        }
+    } catch (error) {
+        console.error(error);
+
+        showToast(
+            'Network error.',
+            'error'
+        );
+    }
+}
+
 function permanentlyDeleteDocument(token) {
     if (!checkTokenExp()) return;
     isBulkDelete = false;
@@ -803,6 +842,7 @@ function escapeActivityText(value) {
 function getActivityLabel(eventType) {
     const labels = {
         sent: 'Sent to',
+        invitation_resent: 'Invitation resent to',
         opened: 'Opened by',
         declined: 'Declined by',
         reminder_sent: 'Reminder sent to',
@@ -4550,8 +4590,22 @@ function formatTimeRemaining(deletedAtIso) {
 }
 
 function generateTrashRow(doc, isFirst = false) {
-    const statusColor = doc.status === 'signed' ? 'bg-green-500' : 'bg-orange-400';
-    const statusTextColor = doc.status === 'signed' ? 'text-green-600' : 'text-orange-500';
+    const isSigned = doc.status === 'signed';
+    const isCancelled = doc.status === 'cancelled';
+    const isDeclined = doc.status === 'declined';
+    const isInactive = isCancelled || isDeclined;
+
+    const statusColor = isSigned
+        ? 'bg-green-500'
+        : isInactive
+            ? 'bg-gray-400'
+            : 'bg-orange-400';
+
+    const statusTextColor = isSigned
+        ? 'text-green-600'
+        : isInactive
+            ? 'text-gray-500'
+            : 'text-orange-500';
 
     let dateString = "Unknown date";
     if (doc.deleted_at) {
@@ -4677,6 +4731,16 @@ async function processTemplateUse(action) {
             body: {}
         });
 
+        if (res.status === 429) {
+            const errorData = await res.json().catch(() => ({}));
+
+            showToast(errorData.detail || "Account safety limit reached. Please try again later.", "error");
+
+            throw new Error(
+                "Limit_Reached"
+            );
+        }
+
         if (!res.ok) throw new Error("Failed to create document.");
         const data = await res.json();
         const secureToken = data.secure_token;
@@ -4690,12 +4754,31 @@ async function processTemplateUse(action) {
         }
 
         if (action === 'email') {
-            await apiFetch(`/documents/set-signer/${secureToken}`, {
-                method: 'POST',
-                body: { signer_email: emailInput }
-            });
+            const sendResponse = await apiFetch(`/documents/set-signer/${secureToken}`, {
+                    method: 'POST',
+                    body: {
+                        signer_email: emailInput
+                    }
+                }
+            );
+
+            if (!sendResponse.ok) {
+                const errorData =
+                    await sendResponse
+                        .json()
+                        .catch(() => ({}));
+
+                throw new Error(
+                    errorData.detail ||
+                    'Agreement created, but the invitation email could not be sent.'
+                );
+            }
+
             closeUseTemplateModal();
-            showInteractiveToast("Agreement created & sent! <u class='font-bold ml-1 text-blue-300'>View in Agreements &rarr;</u>");
+
+            showInteractiveToast(
+                "Agreement created & sent! <u class='font-bold ml-1 text-blue-300'>View in Agreements &rarr;</u>"
+            );
         } else {
             await navigator.clipboard.writeText(signUrl);
             closeUseTemplateModal();
@@ -4706,7 +4789,10 @@ async function processTemplateUse(action) {
 
     } catch (e) {
         console.error(e);
-        alert("Error processing template.");
+
+        if (e.message !== "Limit_Reached") {
+            showToast(e.message || "Error processing template.", "error");
+        }
     } finally {
         sendBtn.innerHTML = originalSendHtml;
         copyBtn.innerHTML = originalCopyHtml;
@@ -4802,7 +4888,8 @@ function generateAgreementRow(docData, isFirst = false) {
     const isCancelled = docData.status === 'cancelled';
     const isDeclined = docData.status === 'declined';
     const isInactive = isCancelled || isDeclined;
-
+    const isExpired = !!docData.expires_on && new Date().toISOString().slice(0, 10) > docData.expires_on;
+    
     const expirationHtml = getExpirationHtml(docData.expires_on, isSigned || isInactive);
 
     const localToken = localStorage.getItem('fastsign_logged_in');
@@ -4890,6 +4977,7 @@ function generateAgreementRow(docData, isFirst = false) {
             <div id="${moreMenuId}" class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[200px] py-1">
                 ${!isSigned && !isInactive ? `<button onclick="closeMoreMenu('${moreMenuId}'); openExpirationModal('${docData.secure_token}', '${docData.expires_on || ''}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3M5 11h14M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z"></path></svg> Set Expiration </button>` : ''}
                 ${!isSigned && !isInactive ? `<button onclick="closeMoreMenu('${moreMenuId}'); sendReminderNow('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>Send Reminder Now</button>` : ''}
+                ${!isSigned && !isInactive ? `<button onclick="closeMoreMenu('${moreMenuId}'); resendInvitationEmail('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 whitespace-nowrap"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 002 2v10a2 2 0 002 2z"></path></svg>Resend Invitation Email</button>` : ''}
                 <button onclick="closeMoreMenu('${moreMenuId}'); renameDocument('${docData.secure_token}', '${safeTitle}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>Rename</button>
                 ${!isSigned && !isInactive ? `<button onclick="closeMoreMenu('${moreMenuId}'); openCancelAgreementModal('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 whitespace-nowrap"><svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg><span>Cancel Agreement</span></button>` : ''}
                 <div class="border-t border-gray-100 my-1"></div>
@@ -5082,12 +5170,9 @@ function switchTab(tab) {
         toggleSelectionBtn.classList.remove('hidden');
         loadTrash();
     }
-    
-    requestAnimationFrame(() => {
-        document.getElementById('all-documents-toolbar').style.opacity = '1';
-        document.getElementById('all-documents-tabs').style.opacity = '1';
-    });
 
+    document.getElementById('all-documents-toolbar').style.opacity = '1';
+    
 }
 
 let currentSignersDocToken = null;
@@ -5285,6 +5370,7 @@ const SSE_LIST_EVENTS = new Set([
 
 const SSE_ACTIVITY_EVENTS = new Set([
     'sent',
+    'invitation_resent',
     'opened',
     'reminder_sent',
     'signer_signed',

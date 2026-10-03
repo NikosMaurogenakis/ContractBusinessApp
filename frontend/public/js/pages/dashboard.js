@@ -204,11 +204,30 @@ uploadSendEmailBtn.addEventListener('click', async function () {
         }
 
         if (response.status === 429) {
-            uploadSendEmailBtn.innerHTML = btnOriginalText;
-            uploadSendEmailBtn.disabled = false;
-            uploadSendEmailBtn.classList.remove('opacity-80', 'cursor-not-allowed');
-            errorMsg.textContent = "Security limit triggered (500/day) to prevent account abuse. Please try again tomorrow or contact support.";
-            errorMsg.classList.remove('hidden');
+            const data =
+                await response
+                    .json()
+                    .catch(() => ({}));
+
+            uploadSendEmailBtn.innerHTML =
+                btnOriginalText;
+
+            uploadSendEmailBtn.disabled =
+                false;
+
+            uploadSendEmailBtn.classList.remove(
+                'opacity-80',
+                'cursor-not-allowed'
+            );
+
+            errorMsg.textContent =
+                data.detail ||
+                'Email safety limit reached. Please try again later.';
+
+            errorMsg.classList.remove(
+                'hidden'
+            );
+
             return;
         }
 
@@ -320,10 +339,30 @@ sendEmailBtn.addEventListener('click', async function () {
         sendEmailBtn.disabled = true;
         sendEmailBtn.classList.add('opacity-80', 'cursor-not-allowed');
 
-        await apiFetch(`/documents/set-signer/${secureToken}`, {
-            method: 'POST',
-            body: { signer_email: emailInput }
-        });
+        const response = await apiFetch(`/documents/set-signer/${secureToken}`, {
+                method: 'POST',
+                body: {
+                    signer_email: emailInput
+                }
+            }
+        );
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+            return;
+        }
+
+        if (!response.ok) {
+            const data =
+                await response
+                    .json()
+                    .catch(() => ({}));
+
+            throw new Error(
+                data.detail ||
+                'Failed to send document.'
+            );
+        }
 
         sendEmailBtn.innerHTML = "Sent! ✓";
         sendEmailBtn.classList.remove('bg-black');
@@ -348,7 +387,7 @@ sendEmailBtn.addEventListener('click', async function () {
         sendEmailBtn.innerHTML = btnOriginalText;
         sendEmailBtn.disabled = false;
         sendEmailBtn.classList.remove('opacity-80', 'cursor-not-allowed');
-        errorMsg.textContent = "Failed to send document. Please try again.";
+        errorMsg.textContent = e.message || "Failed to send document. Please try again.";
         errorMsg.classList.remove('hidden');
     }
 });
@@ -3430,6 +3469,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function getActivityLabel(eventType) {
         const labels = {
             sent: 'Sent to',
+            invitation_resent: 'Invitation resent to',
             opened: 'Opened by',
             declined: 'Declined by',
             reminder_sent: 'Reminder sent to',
@@ -3867,7 +3907,10 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             if (response.status === 429) {
-                showToast("Hourly limit reached (100 documents/hour) for security. Please wait a few minutes before uploading again.", "error");
+                const data = await response.json().catch(() => ({}));
+
+                showToast(data.detail || "Account safety limit reached. Please try again later.", "error");
+
                 throw new Error("Limit_Reached");
             }
 
@@ -4007,6 +4050,7 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
     const isCancelled = docData.status === 'cancelled';
     const isDeclined = docData.status === 'declined';
     const isInactive = isCancelled || isDeclined;
+    const isExpired = !!docData.expires_on && new Date().toISOString().slice(0, 10) > docData.expires_on;
 
     const expirationHtml = getExpirationHtml(docData.expires_on, isSigned || isInactive);
 
@@ -4094,6 +4138,7 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
             <div id="${moreMenuId}" class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[200px] py-1">
                 ${!isSigned && !isInactive ? `<button onclick="closeMoreMenu('${moreMenuId}'); openExpirationModal('${docData.secure_token}', '${docData.expires_on || ''}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3M5 11h14M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z"></path></svg> Set Expiration </button>` : ''}
                 ${!isSigned && !isInactive ? `<button onclick="closeMoreMenu('${moreMenuId}'); sendReminderNow('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>Send Reminder Now</button>` : ''}
+                ${!isSigned && !isInactive ? `<button onclick="closeMoreMenu('${moreMenuId}'); resendInvitationEmail('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 whitespace-nowrap"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>Resend Invitation Email</button>` : ''}
                 <button onclick="closeMoreMenu('${moreMenuId}'); renameDocument('${docData.secure_token}', '${safeTitle}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>Rename</button>
                 ${!isSigned && !isInactive ? `<button onclick="closeMoreMenu('${moreMenuId}'); openCancelAgreementModal('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 whitespace-nowrap"><svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg><span>Cancel Agreement</span></button>` : ''}
                 <div class="border-t border-gray-100 my-1"></div>
@@ -4297,9 +4342,9 @@ function closeCancelAgreementModal() {
 }
 
 function refreshCurrentList() {
-    if (typeof loadRecentAgreements === 'function') {
-        loadRecentAgreements();
-    } else if (typeof loadRecentAgreements === 'function') {
+    if (currentTab === 'templates') {
+        loadTemplates();
+    } else {
         loadRecentAgreements();
     }
 }
@@ -4695,6 +4740,45 @@ async function sendReminderNow(token) {
     }
 }
 
+async function resendInvitationEmail(token) {
+    if (!checkTokenExp()) return;
+
+    try {
+        const res = await apiFetch(
+            `/documents/${token}/resend-invitation`,
+            {
+                method: 'POST'
+            }
+        );
+
+        if (res.status === 401) {
+            await redirectToExpiredLogin(res);
+            return;
+        }
+
+        const data = await res.json().catch(() => ({}));
+
+        if (res.ok) {
+            showToast(
+                data.message || 'Invitation resent!',
+                'success'
+            );
+        } else {
+            showToast(
+                data.detail || 'Failed to resend invitation.',
+                'error'
+            );
+        }
+    } catch (error) {
+        console.error(error);
+
+        showToast(
+            'Network error.',
+            'error'
+        );
+    }
+}
+
 function closeDeleteModal() {
     if (!checkTokenExp()) return;
     currentTokenToDelete = null;
@@ -4764,8 +4848,6 @@ document.getElementById('confirm-delete-btn').addEventListener('click', async fu
     }
 });
 
-loadRecentAgreements();
-
 let sseSource = null;
 
 const SSE_LIST_EVENTS = new Set([
@@ -4784,6 +4866,7 @@ const SSE_LIST_EVENTS = new Set([
 
 const SSE_ACTIVITY_EVENTS = new Set([
     'sent',
+    'invitation_resent',
     'opened',
     'reminder_sent',
     'signer_signed',
@@ -4932,23 +5015,40 @@ let currentTab = 'agreements';
 
 function switchTab(tab) {
     if (!checkTokenExp()) return;
+
+    if (!['agreements', 'templates'].includes(tab)) {
+        tab = 'agreements';
+    }
+
     currentTab = tab;
+
+    const newUrl = new URL(window.location);
+    newUrl.searchParams.set('tab', tab);
+    window.history.replaceState({}, '', newUrl);
+
     const agreementsTab = document.getElementById('tab-agreements');
     const templatesTab = document.getElementById('tab-templates');
     const viewAllAgreements = document.getElementById('view-all-container');
     const viewAllTemplates = document.getElementById('view-all-templates-container');
 
+    const activeClass =
+        "text-xl font-bold text-[#1A1A1A] border-b-2 border-[#1A1A1A] pb-1 transition";
+
+    const inactiveClass =
+        "text-xl font-bold text-gray-400 hover:text-[#1A1A1A] border-b-2 border-transparent pb-1 transition";
+
+    agreementsTab.className = inactiveClass;
+    templatesTab.className = inactiveClass;
+
     if (tab === 'agreements') {
-        agreementsTab.className = "text-xl font-bold text-[#1A1A1A] border-b-2 border-[#1A1A1A] pb-1 transition";
-        templatesTab.className = "text-xl font-bold text-gray-400 hover:text-[#1A1A1A] border-b-2 border-transparent pb-1 transition";
+        agreementsTab.className = activeClass;
 
         if (viewAllAgreements) viewAllAgreements.classList.remove('hidden');
         if (viewAllTemplates) viewAllTemplates.classList.add('hidden');
 
         loadRecentAgreements();
     } else {
-        templatesTab.className = "text-xl font-bold text-[#1A1A1A] border-b-2 border-[#1A1A1A] pb-1 transition";
-        agreementsTab.className = "text-xl font-bold text-gray-400 hover:text-[#1A1A1A] border-b-2 border-transparent pb-1 transition";
+        templatesTab.className = activeClass;
 
         if (viewAllAgreements) viewAllAgreements.classList.add('hidden');
         if (viewAllTemplates) viewAllTemplates.classList.remove('hidden');
@@ -4956,6 +5056,17 @@ function switchTab(tab) {
         loadTemplates();
     }
 }
+
+const dashboardUrlParams = new URLSearchParams(window.location.search);
+
+const dashboardInitialTab =
+    ['agreements', 'templates'].includes(
+        dashboardUrlParams.get('tab')
+    )
+        ? dashboardUrlParams.get('tab')
+        : 'agreements';
+
+switchTab(dashboardInitialTab);
 
 async function loadTemplates() {
     const container = document.getElementById('agreements-list');
@@ -5153,6 +5264,23 @@ async function processTemplateUse(action) {
             method: 'POST',
             body: {}
         });
+        
+        if (res.status === 429) {
+            const errorData =
+                await res
+                    .json()
+                    .catch(() => ({}));
+
+            showToast(
+                errorData.detail ||
+                "Account safety limit reached. Please try again later.",
+                "error"
+            );
+
+            throw new Error(
+                "Limit_Reached"
+            );
+        }
 
         if (res.status === 403) {
             closeUseTemplateModal();
@@ -5173,12 +5301,31 @@ async function processTemplateUse(action) {
         }
 
         if (action === 'email') {
-            await apiFetch(`/documents/set-signer/${secureToken}`, {
-                method: 'POST',
-                body: { signer_email: emailInput }
-            });
+            const sendResponse = await apiFetch(`/documents/set-signer/${secureToken}`, {
+                    method: 'POST',
+                    body: {
+                        signer_email: emailInput
+                    }
+                }
+            );
+
+            if (!sendResponse.ok) {
+                const errorData =
+                    await sendResponse
+                        .json()
+                        .catch(() => ({}));
+
+                throw new Error(
+                    errorData.detail ||
+                    'Agreement created, but the invitation email could not be sent.'
+                );
+            }
+
             closeUseTemplateModal();
-            showInteractiveToast("Agreement created & sent! <u class='font-bold ml-1 text-blue-300'>View in Agreements &rarr;</u>");
+
+            showInteractiveToast(
+                "Agreement created & sent! <u class='font-bold ml-1 text-blue-300'>View in Agreements &rarr;</u>"
+            );
         } else {
             await navigator.clipboard.writeText(signUrl);
             closeUseTemplateModal();
@@ -5191,11 +5338,13 @@ async function processTemplateUse(action) {
             activateUploadLimit();
         }
 
-        loadRecentAgreements();
+        refreshCurrentList();
 
     } catch (e) {
         console.error(e);
-        alert("Error processing template.");
+        if (e.message !== "Limit_Reached") {
+            showToast(e.message || "Error processing template.", "error");
+        }
     } finally {
         sendBtn.innerHTML = originalSendHtml;
         copyBtn.innerHTML = originalCopyHtml;

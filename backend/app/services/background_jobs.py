@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from app.db import models
 from app.db.database import SessionLocal
 from app.services.email_service import send_reminder_email, send_multi_signer_reminder_email
+from app.services.email_abuse import (OutboundEmailLimitExceeded, reserve_outbound_emails)
 from app.services.realtime import (notify_document_event)
 
 def _is_document_expired(document) -> bool:
@@ -64,6 +65,21 @@ async def check_for_reminders():
             ]
 
             for doc in pending_docs:
+
+                try:
+                    reserve_outbound_emails(
+                        db,
+                        doc.owner_id,
+                        [{
+                            "document_id": doc.id,
+                            "recipient_email": doc.signer_email,
+                            "email_type": "reminder"
+                        }]
+                    )
+
+                except OutboundEmailLimitExceeded:
+                    continue
+
                 send_reminder_email(
                     doc.signer_email,
                     doc.title,
@@ -129,6 +145,19 @@ async def check_for_reminders_multi_signer():
             for signer in pending_signers:
                 document = db.query(models.Document).filter(models.Document.id == signer.document_id).first()
                 if not document:
+                    continue
+                try:
+                    reserve_outbound_emails(
+                        db,
+                        document.owner_id,
+                        [{
+                            "document_id": document.id,
+                            "recipient_email": signer.email,
+                            "email_type": "reminder"
+                        }]
+                    )
+
+                except OutboundEmailLimitExceeded:
                     continue
 
                 send_multi_signer_reminder_email(
@@ -212,6 +241,19 @@ async def cleanup_deleted_documents():
 
             seven_days_ago = datetime.now(timezone.utc) - timedelta(days=7)
 
+            deleted_creation_events = (
+                db.query(
+                    models.AccountCreationEvent
+                )
+                .filter(
+                    models.AccountCreationEvent.created_at
+                    < seven_days_ago
+                )
+                .delete(
+                    synchronize_session=False
+                )
+            )
+            
             expired_docs = db.query(models.Document).filter(
                 models.Document.is_deleted == True,
                 models.Document.deleted_at <= seven_days_ago
@@ -232,9 +274,47 @@ async def cleanup_deleted_documents():
 
                 db.delete(doc)
 
-            if expired_docs:
+            email_event_cutoff = (
+                datetime.now(timezone.utc)
+                - timedelta(days=30)
+            )
+
+            deleted_email_events = (
+                db.query(models.OutboundEmailEvent)
+                .filter(
+                    models.OutboundEmailEvent.created_at
+                    < email_event_cutoff
+                )
+                .delete(
+                    synchronize_session=False
+                )
+            )
+
+            auth_event_cutoff = (
+                datetime.now(timezone.utc)
+                - timedelta(days=7)
+            )
+
+            deleted_auth_events = (
+                db.query(
+                    models.AuthSecurityEvent
+                )
+                .filter(
+                    models.AuthSecurityEvent.created_at
+                    < auth_event_cutoff
+                )
+                .delete(
+                    synchronize_session=False
+                )
+            )
+            if (expired_docs or deleted_email_events or deleted_creation_events or deleted_auth_events):
                 db.commit()
-                print(f"Cleanup Task: Permanently deleted {len(expired_docs)} documents.")
+
+                if expired_docs:
+                    print(
+                        f"Cleanup Task: Permanently deleted "
+                        f"{len(expired_docs)} documents."
+                    )
 
             db.close()
 

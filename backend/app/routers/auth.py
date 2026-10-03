@@ -1,26 +1,93 @@
 from datetime import timedelta, datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Response, File, UploadFile
 from fastapi.responses import RedirectResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 from jose import jwt, JWTError, ExpiredSignatureError
-import httpx, os, re, stripe, uuid
+import httpx, os, stripe, uuid
 from disposable_email_domains import blocklist
 from app.db import models
 from app.db.database import get_db
 from app.schemas import auth as schemas
 from app.core.config import settings
 from app.core.security import (
-    limiter, pwd_context, verify_password, hash_password,
-    create_access_token, get_current_user
+    limiter, verify_password, hash_password,
+    create_access_token, get_current_user,normalize_email,
+    DUMMY_PASSWORD_HASH
+)
+from app.services.auth_abuse import (
+    AuthLimitExceeded,
+    reserve_auth_action,
+    clear_auth_events
+)
+from app.services.email_abuse import (
+    OutboundEmailLimitExceeded,
+    reserve_outbound_emails
 )
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
 
+def _reserve_auth_or_429(
+    db: Session,
+    subject: str,
+    event_type: str
+):
+    try:
+        reserve_auth_action(
+            db,
+            subject,
+            event_type
+        )
+
+    except AuthLimitExceeded as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={
+                "Retry-After":
+                    str(exc.retry_after)
+            }
+        )
+
+def _reserve_auth_email_or_429(
+    db: Session,
+    user: models.User,
+    email_type: str
+):
+    try:
+        reserve_outbound_emails(
+            db,
+            user.id,
+            [{
+                "document_id": None,
+                "recipient_email": user.email,
+                "email_type": email_type
+            }]
+        )
+
+    except OutboundEmailLimitExceeded as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc)
+        )
+
+def _registration_response(
+    email: str
+):
+    return {
+        "message": (
+            "If verification is required, "
+            "instructions will be sent."
+        ),
+        "pending_email": email
+    }
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 @limiter.limit("3/hour")
 async def register_user(request: Request, user: schemas.UserCreate, db: Session = Depends(get_db)):
-    domain = user.email.split('@')[-1].lower()
+    email = normalize_email(user.email)
+    domain = email.split("@")[-1]
     if domain in blocklist:
         raise HTTPException(status_code=400, detail="Please use a valid email address (Gmail, Outlook, or a work email).")
 
@@ -31,18 +98,33 @@ async def register_user(request: Request, user: schemas.UserCreate, db: Session 
                 data={"secret": settings.RECAPTCHA_SECRET_KEY, "response": user.recaptcha_token}
             )
             result = response.json()
-            if not result.get("success") or result.get("score", 0) < 0.5:
+            if (not result.get("success") or result.get("score", 0) < 0.5 or result.get("action") != "register"):
                 raise HTTPException(status_code=400, detail="Security verification failed (Bot activity detected).")
+    
+    _reserve_auth_or_429(
+        db,
+        email,
+        "register_request"
+    )
+    
+    existing_user = (db.query(models.User).filter(func.lower(models.User.email) == email).first())
 
-    existing_user = db.query(models.User).filter(models.User.email == user.email).first()
     if existing_user:
-        raise HTTPException(status_code=400, detail="Email already registered")
+        return _registration_response(email)
 
-    hashed_pwd = pwd_context.hash(user.password[:72])
+    hashed_pwd = hash_password(user.password)
 
-    new_user = models.User(full_name=user.full_name, email=user.email, hashed_password=hashed_pwd)
+    new_user = models.User(full_name=user.full_name.strip(), email=email, hashed_password=hashed_pwd)
     db.add(new_user)
-    db.commit()
+    try:
+        db.commit()
+
+    except IntegrityError:
+        db.rollback()
+
+        return _registration_response(
+            email
+        )
     db.refresh(new_user)
 
     client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
@@ -50,6 +132,12 @@ async def register_user(request: Request, user: schemas.UserCreate, db: Session 
     db.add(new_log)
     db.commit()
 
+    _reserve_auth_email_or_429(
+        db,
+        new_user,
+        "verification"
+    )
+    
     verification_token = create_access_token(data={"sub": new_user.email, "type": "verify_email"}, expires_delta=timedelta(minutes=30))
     verify_url = f"{settings.BACKEND_URL}/api/auth/verify?token={verification_token}"
 
@@ -59,20 +147,44 @@ async def register_user(request: Request, user: schemas.UserCreate, db: Session 
     print(f"Link: {verify_url}", flush=True)
     print(f"-----------------------------\n", flush=True)
 
-    return {"message": "User created successfully. Please check your email to verify.", "pending_email": new_user.email}
+    return _registration_response(email)
 
 @router.post("/login")
 @limiter.limit("5/minute")
 def login(request: Request, response: Response, user_credentials: schemas.UserLogin, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.email == user_credentials.email).first()
+    email = normalize_email(user_credentials.email)
+    user = (db.query(models.User).filter(func.lower(models.User.email) == email).first())
+    password_hash = (user.hashed_password if user else DUMMY_PASSWORD_HASH)
 
-    if not user or not verify_password(user_credentials.password, user.hashed_password):
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    password_valid = verify_password(
+        user_credentials.password,
+        password_hash
+    )
+
+    if not user or not password_valid:
+        _reserve_auth_or_429(
+            db,
+            email,
+            "login_failure"
+        )
+
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password."
+        )
 
     if not user.is_verified:
-        raise HTTPException(status_code=403, detail="Please verify your email to log in. Check your inbox.")
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Please verify your email to log in. "
+                "Check your inbox."
+            )
+        )
 
-    access_token = create_access_token(data={"sub": user.email, "type": "session"}, expires_delta=timedelta(days=7))
+    clear_auth_events(db, email, "login_failure")
+
+    access_token = create_access_token(data={"sub": user.email, "type": "session", "sv": user.session_version or 0}, expires_delta=timedelta(days=7))
 
     client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
     new_log = models.ActivityLog(user_id=user.id, action="LOGIN", details="User logged in", ip_address=client_ip)
@@ -161,29 +273,36 @@ def verify_email(token: str, db: Session = Depends(get_db)):
     db.commit()
     return RedirectResponse(url=f"{settings.FRONTEND_URL}/email_success.html")
 
-
-@router.get("/check-status")
-@limiter.limit("20/minute")
-def check_status(request: Request, email: str, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.email == email).first()
-    if user and user.is_verified:
-        return {"verified": True}
-    return {"verified": False}
-
-
 @router.post("/forgot-password")
 @limiter.limit("3/15minutes")
 def forgot_password(request: Request, body: schemas.ForgotPasswordRequest, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.email == body.email).first()
+    email = normalize_email(body.email)
+
+    _reserve_auth_or_429(
+        db,
+        email,
+        "password_reset_request"
+    )
+
+    user = (db.query(models.User).filter(func.lower(models.User.email) == email).first())
     if not user:
         return {"message": "If an account exists, a reset link has been sent."}
 
-    user.reset_token_version += 1
-    db.commit()
-
     reset_token = create_access_token(
-        data={"sub": user.email, "version": user.reset_token_version, "type": "password_reset"},
-        expires_delta=timedelta(minutes=15)
+        data={
+            "sub": user.email,
+            "version":
+                user.reset_token_version or 0,
+            "type": "password_reset"
+        },
+        expires_delta=timedelta(
+            minutes=15
+        )
+    )
+    _reserve_auth_email_or_429(
+        db,
+        user,
+        "password_reset"
     )
     reset_url = f"{settings.BACKEND_URL}/api/auth/reset-password/verify?token={reset_token}"
 
@@ -198,31 +317,44 @@ def forgot_password(request: Request, body: schemas.ForgotPasswordRequest, db: S
 
 @router.put("/password")
 def update_password(data: schemas.PasswordUpdateRequest, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    if not pwd_context.verify(data.current_password, current_user.hashed_password):
-        raise HTTPException(status_code=400, detail="Incorrect current password")
+    if not verify_password(data.current_password, current_user.hashed_password):
+        raise HTTPException(
+            status_code=400,
+            detail="Incorrect current password"
+        )
 
-    if data.current_password == data.new_password:
-        raise HTTPException(status_code=400, detail="New password cannot be the same as the current password")
+    if verify_password(
+        data.new_password,
+        current_user.hashed_password
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "New password cannot be the "
+                "same as the current password"
+            )
+        )
 
-    new_pwd = data.new_password
-    if len(new_pwd) < 8:
-        raise HTTPException(status_code=400, detail="Password must be at least 8 characters long")
-    if not re.search(r"[A-ZΆΈΉΊΌΎΏΑ-Ω]", new_pwd):
-        raise HTTPException(status_code=400, detail="Password must contain at least one uppercase letter")
-    if not re.search(r"[0-9]", new_pwd):
-        raise HTTPException(status_code=400, detail="Password must contain at least one number")
-    if not re.search(r"[^A-Za-z0-9Ά-Ωά-ωάέήίόύώΆΈΉΊΌΎΏ]", new_pwd):
-        raise HTTPException(status_code=400, detail="Password must contain at least one special character")
+    current_user.hashed_password = (
+        hash_password(
+            data.new_password
+        )
+    )
 
-    current_user.hashed_password = pwd_context.hash(new_pwd)
+    current_user.session_version = (current_user.session_version or 0) + 1
+
     db.commit()
-    return {"message": "Password updated successfully"}
 
+    return {
+        "message":
+            "Password updated successfully"
+    }
 
 @router.post("/reset-password")
-def reset_password(request: schemas.ResetPasswordRequest, db: Session = Depends(get_db)):
+@limiter.limit("10/15minutes")
+def reset_password(request: Request, data: schemas.ResetPasswordRequest, db: Session = Depends(get_db)):
     try:
-        payload = jwt.decode(request.token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        payload = jwt.decode(data.token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         email: str = payload.get("sub")
         token_version: int = payload.get("version")
         token_type: str = payload.get("type")
@@ -231,15 +363,20 @@ def reset_password(request: schemas.ResetPasswordRequest, db: Session = Depends(
     except (JWTError, Exception):
         raise HTTPException(status_code=400, detail="The reset link has expired or is invalid.")
 
-    user = db.query(models.User).filter(models.User.email == email).first()
+    user = (db.query(models.User).filter(func.lower(models.User.email) == normalize_email(email)).first())
     if not user or token_version != user.reset_token_version:
         raise HTTPException(status_code=400, detail="The reset link has expired or is invalid.")
+    if verify_password(data.new_password, user.hashed_password):
+        raise HTTPException(
+            status_code=400,
+            detail=("New password cannot be the same as the current password")
+        )
+    user.hashed_password = hash_password(data.new_password)
+    user.reset_token_version = (user.reset_token_version or 0) + 1
+    user.session_version = (user.session_version or 0) + 1
 
-    user.hashed_password = hash_password(request.new_password)
-    user.reset_token_version += 1
     db.commit()
     return {"message": "Password has been reset successfully."}
-
 
 @router.get("/reset-password/verify")
 def verify_reset_link(token: str, db: Session = Depends(get_db)):
@@ -265,8 +402,21 @@ def verify_reset_link(token: str, db: Session = Depends(get_db)):
 @router.post("/resend-verification")
 @limiter.limit("3/15minutes")
 def resend_verification(request: Request, body: schemas.ResendVerificationRequest, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.email == body.email).first()
+    email = normalize_email(body.email)
+
+    _reserve_auth_or_429(
+        db,
+        email,
+        "verification_resend"
+    )
+
+    user = (db.query(models.User).filter(func.lower(models.User.email) == email).first())
     if user and not user.is_verified:
+        _reserve_auth_email_or_429(
+            db,
+            user,
+            "verification"
+        )
         verification_token = create_access_token(data={"sub": user.email, "type": "verify_email"}, expires_delta=timedelta(minutes=30))
         verify_url = f"{settings.BACKEND_URL}/api/auth/verify?token={verification_token}"
 

@@ -51,13 +51,36 @@ function renderTable(usersArray) {
         } else {
             docsHtml = `<div class="grid grid-cols-1 gap-2">`;
             userDocs.forEach(doc => {
-                const docStatus = doc.status === 'signed'
-                    ? `<span class="text-green-600 bg-green-50 px-2 py-1 rounded font-bold text-xs">SIGNED</span>`
-                    : `<span class="text-orange-500 bg-orange-50 px-2 py-1 rounded font-bold text-xs">PENDING</span>`;
+                let docStatus;
+
+                if (doc.status === 'signed') {
+                    docStatus = `
+                        <span class="text-green-600 bg-green-50 px-2 py-1 rounded font-bold text-xs">
+                            SIGNED
+                        </span>
+                    `;
+                } else if (doc.status === 'cancelled') {
+                    docStatus = `
+                        <span class="text-gray-500 bg-gray-100 px-2 py-1 rounded font-bold text-xs">
+                            CANCELLED
+                        </span>
+                    `;
+                } else if (doc.status === 'declined') {
+                    docStatus = `
+                        <span class="text-gray-500 bg-gray-100 px-2 py-1 rounded font-bold text-xs">
+                            DECLINED
+                        </span>
+                    `;
+                } else {
+                    docStatus = `
+                        <span class="text-orange-500 bg-orange-50 px-2 py-1 rounded font-bold text-xs">
+                            PENDING
+                        </span>
+                    `;
+                }
 
                 const dateObj = new Date(doc.created_at);
-                const dateStr = !isNaN(dateObj) ? dateObj.toLocaleDateString() : 'Unknown date';
-
+                const dateStr = !isNaN(dateObj) ? dateObj.toLocaleDateString('en-US') : 'Unknown date';
                 docsHtml += `
                     <div class="flex justify-between items-center bg-gray-50 p-3 rounded-xl border border-gray-100 hover:border-gray-300 transition">
                         <div>

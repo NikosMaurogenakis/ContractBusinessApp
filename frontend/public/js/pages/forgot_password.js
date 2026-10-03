@@ -58,18 +58,22 @@ form.addEventListener('submit', async (e) => {
     submitBtn.disabled = true;
 
     try {
-        const response = await fetch('/api/auth/forgot-password', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: emailInput })
-        });
+        const response = await apiFetch('/api/auth/forgot-password',
+            {
+                method: 'POST',
+                body: {
+                    email: emailInput
+                }
+            }
+        );
 
         if (response.ok) {
             document.getElementById('displaySentEmail').textContent = emailInput;
             formState.classList.add('hidden');
             successState.classList.remove('hidden');
         } else if (response.status === 429) {
-            showError("Too many requests. Please wait a bit and try again.");
+            const data = await response.json().catch(() => ({}));
+            showError(data.detail || "Too many requests. Please try again later.");
             submitBtn.textContent = originalText;
             submitBtn.disabled = false;
         } else {

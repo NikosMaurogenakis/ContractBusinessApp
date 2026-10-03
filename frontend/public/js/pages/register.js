@@ -48,7 +48,7 @@ const rules = {
     length: { regex: /.{8,}/, element: document.getElementById('rule-length') },
     upper: { regex: /[A-ZΆΈΉΊΌΎΏΑ-Ω]/, element: document.getElementById('rule-upper') },
     number: { regex: /[0-9]/, element: document.getElementById('rule-number') },
-    special: { regex: /[^A-Za-z0-9]/, element: document.getElementById('rule-special') }
+    special: { regex: /[\p{P}\p{S}]/u, element: document.getElementById('rule-special') }
 };
 
 function updateRuleUI(element, isValid) {

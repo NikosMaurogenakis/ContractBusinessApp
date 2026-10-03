@@ -1,6 +1,14 @@
 const urlParams = new URLSearchParams(window.location.search);
 const token = urlParams.get('token');
 
+if (token) {
+    window.history.replaceState(
+        {},
+        document.title,
+        window.location.pathname
+    );
+}
+
 const invalidTokenState = document.getElementById('invalidTokenState');
 const resetFormState = document.getElementById('resetFormState');
 const successState = document.getElementById('successState');
@@ -28,7 +36,7 @@ const rules = {
     length: { regex: /.{8,}/, element: document.getElementById('rule-length') },
     upper: { regex: /[A-ZΆΈΉΊΌΎΏΑ-Ω]/, element: document.getElementById('rule-upper') },
     number: { regex: /[0-9]/, element: document.getElementById('rule-number') },
-    special: { regex: /[^A-Za-z0-9]/, element: document.getElementById('rule-special') }
+    special: { regex: /[\p{P}\p{S}]/u, element: document.getElementById('rule-special') }
 };
 
 function updateRuleUI(element, isValid) {
@@ -79,11 +87,16 @@ form.addEventListener('submit', async (e) => {
     errorContainer.classList.add('hidden');
 
     try {
-        const response = await fetch('/api/auth/reset-password', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ token: token, new_password: passwordVal })
-        });
+        const response = await apiFetch('/api/auth/reset-password',
+            {
+                method: 'POST',
+                body: {
+                    token,
+                    new_password:
+                        passwordVal
+                }
+            }
+        );
 
         if (response.ok) {
             resetFormState.classList.add('hidden');

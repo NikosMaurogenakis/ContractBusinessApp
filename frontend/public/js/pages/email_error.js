@@ -53,12 +53,14 @@ resendForm.addEventListener('submit', async (e) => {
     submitBtn.disabled = true;
 
     try {
-        const response = await fetch('/api/auth/resend-verification', {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: typedEmail })
-        });
+        const response = await apiFetch('/api/auth/resend-verification',
+            {
+                method: 'POST',
+                body: {
+                    email: typedEmail
+                }
+            }
+        );
 
         if (response.ok) {
             document.getElementById('sentEmailDisplay').textContent = typedEmail;
@@ -68,7 +70,8 @@ resendForm.addEventListener('submit', async (e) => {
             submitBtn.textContent = 'Resend Verification Link';
             submitBtn.disabled = false;
         } else if (response.status === 429) {
-            showError("Too many requests. Please wait a bit and try again.");
+            const data = await response.json().catch(() => ({}));
+            showError(data.detail || "Too many requests. Please try again later.");
             submitBtn.textContent = 'Resend Verification Link';
             submitBtn.disabled = false;
         } else {

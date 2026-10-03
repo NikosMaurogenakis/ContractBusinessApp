@@ -4,17 +4,40 @@ from sqlalchemy.orm import Session
 from urllib.parse import quote
 import pymupdf as fitz
 import os, uuid, shutil
-from app.db.models import Document, Template, ActivityLog, TemplateSignatureField, DocumentSignatureField, TemplateRecipientField, DocumentRecipientField, TemplatePdfField, DocumentPdfField
+from app.db.models import Document, User, Template, ActivityLog, TemplateSignatureField, DocumentSignatureField, TemplateRecipientField, DocumentRecipientField, TemplatePdfField, DocumentPdfField
 from app.db.database import get_db
 from app.schemas import documents as schemas
 from app.core.config import settings
 from app.core.security import limiter, get_current_user
 from app.services.realtime import notify_user
+from app.services.account_abuse import (AccountCreationLimitExceeded, reserve_account_creations)
 
 router = APIRouter(prefix="/documents/templates", tags=["Templates"])
 
 UPLOAD_DIR = "uploads"
 TEMPLATE_DIR = "templates_storage"
+
+def _reserve_creation_or_429(
+    db: Session,
+    current_user,
+    operations: list[str]
+):
+    try:
+        reserve_account_creations(
+            db,
+            current_user.id,
+            operations
+        )
+
+    except AccountCreationLimitExceeded as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={
+                "Retry-After":
+                    str(exc.retry_after)
+            }
+        )
 
 @router.get("/all")
 def get_user_templates(db: Session = Depends(get_db), current_user = Depends(get_current_user)):
@@ -38,6 +61,14 @@ async def upload_template(request: Request, file: UploadFile = File(...), db: Se
     if not file_bytes.startswith(b"%PDF-"):
         raise HTTPException(status_code=400, detail="Security Alert: Invalid PDF signature (Magic bytes mismatch).")
 
+    _reserve_creation_or_429(
+        db,
+        current_user,
+        [
+            "template_upload"
+        ]
+    )
+    
     try:
         pdf_check = fitz.open(stream=file_bytes, filetype="pdf")
         pdf_check.close()
@@ -77,6 +108,28 @@ async def use_template(request: Request, template_id: str, data: schemas.UseTemp
     if not template or not os.path.exists(template.file_path):
         raise HTTPException(status_code=404, detail="Template not found.")
 
+    _reserve_creation_or_429(
+        db,
+        current_user,
+        [
+            "template_use"
+        ]
+    )
+
+    locked_user = (db.query(User).filter(User.id == current_user.id).with_for_update().first())
+
+    if not locked_user:
+        raise HTTPException(
+            status_code=401,
+            detail="User not found"
+        )
+
+    if (locked_user.subscription_plan != "pro" and (locked_user.total_uploads or 0) >= 5):
+        raise HTTPException(
+            status_code=403,
+            detail="You have reached the limit of 5 free documents. Please upgrade to Pro for unlimited access."
+        )
+    
     new_filename = f"{uuid.uuid4()}_from_template.pdf"
     new_file_path = os.path.join(UPLOAD_DIR, new_filename)
     shutil.copyfile(template.file_path, new_file_path)
@@ -145,8 +198,8 @@ async def use_template(request: Request, template_id: str, data: schemas.UseTemp
     new_log = ActivityLog(user_id=current_user.id, action="USE_TEMPLATE", details=f"Generated document from template: {template.title}", ip_address=client_ip)
     db.add(new_log)
 
-    if current_user.subscription_plan != "pro":
-        current_user.total_uploads = (current_user.total_uploads or 0) + 1
+    if locked_user.subscription_plan != "pro":
+        locked_user.total_uploads = (locked_user.total_uploads or 0) + 1
 
     db.commit()
     db.refresh(new_doc)

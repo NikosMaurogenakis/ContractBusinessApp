@@ -82,11 +82,7 @@ async def add_security_headers(request: Request, call_next):
 
 
 async def custom_rate_limit_handler(request: Request, exc: RateLimitExceeded):
-    return JSONResponse(
-        status_code=429,
-        content={"detail": "You've reached our hourly safety limit to prevent spam. Please try again in an hour, or contact support if you need high-volume automated sending."}
-    )
-
+    return JSONResponse(status_code=429, content={"detail": ("Too many requests. Please wait and try again.")})
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, custom_rate_limit_handler)

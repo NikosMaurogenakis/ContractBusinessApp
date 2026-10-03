@@ -73,19 +73,44 @@
             </div>
         </div>
 
-        <div id="all-documents-tabs" style="opacity:0; transition:opacity 120ms ease;" class="flex items-center justify-between mb-4 border-b border-[#E8E4D9] pb-3">
+        <div id="all-documents-tabs" class="flex items-center justify-between mb-4 border-b border-[#E8E4D9] pb-3">
             <div class="flex space-x-6">
-                <button id="tab-agreements" onclick="switchTab('agreements')" class="text-xl font-bold text-[#1A1A1A] border-b-2 border-[#1A1A1A] pb-1 transition">
+                <button id="tab-agreements" onclick="switchTab('agreements')" class="text-xl font-bold text-gray-400 hover:text-[#1A1A1A] border-b-2 border-transparent pb-1 transition">
                     All Agreements
                 </button>
+
                 <button id="tab-templates" onclick="switchTab('templates')" class="text-xl font-bold text-gray-400 hover:text-[#1A1A1A] border-b-2 border-transparent pb-1 transition">
                     All Templates
                 </button>
+
                 <button id="tab-trash" onclick="switchTab('trash')" class="text-xl font-bold text-gray-400 hover:text-[#1A1A1A] border-b-2 border-transparent pb-1 transition">
                     Trash
                 </button>
             </div>
         </div>
+
+        <script>
+            (() => {
+                const params = new URLSearchParams(window.location.search);
+
+                const tab =
+                    ['agreements', 'templates', 'trash'].includes(params.get('tab'))
+                        ? params.get('tab')
+                        : 'agreements';
+
+                const activeClass =
+                    'text-xl font-bold text-[#1A1A1A] border-b-2 border-[#1A1A1A] pb-1 transition';
+
+                const inactiveClass =
+                    'text-xl font-bold text-gray-400 hover:text-[#1A1A1A] border-b-2 border-transparent pb-1 transition';
+
+                document.getElementById('tab-agreements').className = inactiveClass;
+                document.getElementById('tab-templates').className = inactiveClass;
+                document.getElementById('tab-trash').className = inactiveClass;
+
+                document.getElementById(`tab-${tab}`).className = activeClass;
+            })();
+        </script>
 
         <div id="bulk-actions-bar" class="hidden flex flex-col sm:flex-row sm:items-center justify-between bg-white border border-gray-200 p-4 rounded-2xl mb-4 shadow-sm gap-4">
             <div class="flex items-center gap-4">

@@ -94,15 +94,18 @@
         <h2 class="text-xl font-bold text-[#1A1A1A] mb-2">Check your inbox!</h2>
         
         <p class="text-[#5C5952] text-sm mb-6 leading-relaxed">
-            We've sent a verification link to <br>
+            If verification is required, a link will be sent to <br>
             <span id="displaySentEmail" class="font-bold text-black text-base"></span><br>
-            Please verify to continue.
+            Please check your inbox to continue.
         </p>
 
         <div class="border-t border-gray-100 pt-5 mt-2">
             <p class="text-xs text-gray-500 font-medium">
-                Typo in your email? 
-                <a href="javascript:void(0)" onclick="location.reload()" class="text-black font-bold hover:underline transition">Register again</a>
+                Didn't receive a link?
+                <a href="email_error.html"
+                class="text-black font-bold hover:underline transition">
+                    Resend verification
+                </a>
             </p>
         </div>
     </div>

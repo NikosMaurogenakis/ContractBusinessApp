@@ -82,9 +82,10 @@ form.addEventListener('submit', async (e) => {
             window.location.href = 'dashboard.html';
         } else {
             if (response.status === 429) {
-                showLoginError("Too many unsuccessful attempts. Please try again in 1 minute.");
+                const errorData =await response.json().catch(() => ({}));
+                showLoginError(errorData.detail || "Too many attempts. Please try again later.");
             } else {
-                const errorData = await response.json();
+                const errorData = await response.json().catch(() => ({}));
                 showLoginError(errorData.detail || "Login failed. Please try again.");
             }
 

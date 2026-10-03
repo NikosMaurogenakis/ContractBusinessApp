@@ -11,6 +11,8 @@ from app.functions import normalize_text
 from app.services.realtime import (notify_user, notify_document_event, subscribe_user, unsubscribe_user)
 from app.services.pdf_service import vectors_to_image, get_unicode_font_path, apply_digital_seal
 from app.services.email_service import send_multi_signer_reminder_email, send_reminder_email, create_signing_magic_token
+from app.services.email_abuse import (OutboundEmailLimitExceeded, reserve_outbound_emails)
+from app.services.account_abuse import (AccountCreationLimitExceeded, reserve_account_creations)
 from app.schemas import documents as schemas
 from urllib.parse import quote
 from typing import Optional
@@ -31,6 +33,46 @@ FRONTEND_URL = settings.FRONTEND_URL
 SECRET_KEY = settings.SECRET_KEY
 ALGORITHM = settings.ALGORITHM
 
+def _reserve_emails_or_429(
+    db: Session,
+    current_user,
+    items: list[dict]
+):
+    try:
+        reserve_outbound_emails(
+            db,
+            current_user.id,
+            items
+        )
+
+    except OutboundEmailLimitExceeded as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc)
+        )
+
+def _reserve_creation_or_429(
+    db: Session,
+    current_user,
+    operations: list[str]
+):
+    try:
+        reserve_account_creations(
+            db,
+            current_user.id,
+            operations
+        )
+
+    except AccountCreationLimitExceeded as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={
+                "Retry-After":
+                    str(exc.retry_after)
+            }
+        )
+     
 def _document_activity_exists(
     db: Session,
     document: Document,
@@ -239,6 +281,23 @@ async def upload_document(
     if not file_bytes.startswith(b"%PDF-"):
         raise HTTPException(status_code=400, detail="Security Alert: Invalid PDF signature (Magic bytes mismatch).")
 
+    save_as_template_requested = (bool(is_template)and is_template.lower() in {"true", "1", "yes"})
+
+    creation_operations = [
+        "document_upload"
+    ]
+
+    if save_as_template_requested:
+        creation_operations.append(
+            "template_upload"
+        )
+
+    _reserve_creation_or_429(
+        db,
+        current_user,
+        creation_operations
+    )
+
     try:
         pdf_doc = fitz.open(stream=file_bytes, filetype="pdf")
         
@@ -277,7 +336,7 @@ async def upload_document(
     db.add(new_doc)
     
     saved_as_template = False
-    if is_template and is_template.lower() in ["true", "1", "yes"]:
+    if save_as_template_requested:
         template_filename = f"{uuid.uuid4()}_{file.filename}"
         template_path = os.path.join(TEMPLATE_DIR, template_filename)
         shutil.copyfile(file_path, template_path)
@@ -748,11 +807,27 @@ async def set_signer_email(
     if document.signers:
         raise HTTPException(status_code=400, detail="This document already has multiple signers set up. Remove them first if you want to send it to a single recipient instead.")
 
+    recipient_email = (
+        data.signer_email
+        .lower()
+        .strip()
+    )
+
+    _reserve_emails_or_429(
+        db,
+        current_user,
+        [{
+            "document_id": document.id,
+            "recipient_email": recipient_email,
+            "email_type": "invitation"
+        }]
+    )
+    
     client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
     new_log = ActivityLog(user_id=current_user.id, action="SEND_EMAIL", details=f"Sent document '{document.title}' to {data.signer_email.lower().strip()}", ip_address=client_ip)
     db.add(new_log)
 
-    document.signer_email = data.signer_email.lower().strip()
+    document.signer_email = recipient_email
     document.email_sent_at = datetime.now(timezone.utc)
 
     _add_document_activity(
@@ -2708,7 +2783,19 @@ async def send_reminder_now(secure_token: str, db: Session = Depends(get_db), cu
             raise HTTPException(status_code=400, detail="A reminder has already been sent to all pending signers")
         if not pending_signers:
             raise HTTPException(status_code=400, detail="All signers have already signed")
-
+        
+        _reserve_emails_or_429(
+            db,
+            current_user,
+            [
+                {
+                    "document_id": document.id,
+                    "recipient_email": signer.email,
+                    "email_type": "reminder"
+                }
+                for signer in pending_signers
+            ]
+        )
         for signer in pending_signers:
             send_multi_signer_reminder_email(signer.email, document.title, document.secure_token, signer.id)
 
@@ -2739,6 +2826,15 @@ async def send_reminder_now(secure_token: str, db: Session = Depends(get_db), cu
     if document.reminder_sent:
         raise HTTPException(status_code=400, detail="A reminder has already been sent to this client")
 
+    _reserve_emails_or_429(
+        db,
+        current_user,
+        [{
+            "document_id": document.id,
+            "recipient_email": document.signer_email,
+            "email_type": "reminder"
+        }]
+    )
     send_reminder_email(document.signer_email, document.title, document.secure_token)
     document.reminder_sent = True
 
@@ -2758,6 +2854,119 @@ async def send_reminder_now(secure_token: str, db: Session = Depends(get_db), cu
     )
 
     return {"message": "Reminder sent"}
+
+@router.post("/{secure_token}/resend-invitation")
+async def resend_invitation_email(
+    request: Request,
+    secure_token: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    document = db.query(Document).filter(
+        Document.secure_token == secure_token,
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).first()
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    if document.status == "signed":
+        raise HTTPException(
+            status_code=400,
+            detail="Document is already signed"
+        )
+
+    _raise_if_document_cancelled(document)
+    _raise_if_document_declined(document)
+    _raise_if_document_expired(document)
+
+    # Single-recipient resend only for now.
+    if document.signers:
+        raise HTTPException(
+            status_code=400,
+            detail="Resend invitations for multi-signer agreements from Manage Signers."
+        )
+
+    if not document.signer_email:
+        raise HTTPException(
+            status_code=400,
+            detail="No recipient set for this document"
+        )
+
+    now = datetime.now(timezone.utc)
+
+    _reserve_emails_or_429(
+        db,
+        current_user,
+        [{
+            "document_id": document.id,
+            "recipient_email": document.signer_email,
+            "email_type": "resend"
+        }]
+    )
+    
+    magic_token = create_signing_magic_token(
+        document.signer_email,
+        document.secure_token
+    )
+
+    magic_link = (
+        f"{FRONTEND_URL}/sign.html"
+        f"?token={document.secure_token}"
+        f"#magic={magic_token}"
+    )
+
+    print(f"\n{'='*60}")
+    print(f"📧 [SIMULATED EMAIL - RESEND] SENT TO: {document.signer_email}")
+    print(f"Subject: {current_user.full_name} sent you a document to sign")
+    print(f"Link: {magic_link}")
+    print(f"{'='*60}\n")
+
+    document.email_sent_at = now
+
+    # A resend starts a fresh reminder cycle.
+    document.reminder_sent = False
+
+    client_ip = (
+        request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if request.headers.get("x-forwarded-for")
+        else request.client.host
+    )
+
+    db.add(
+        ActivityLog(
+            user_id=current_user.id,
+            action="RESEND_EMAIL",
+            details=(
+                f"Resent document '{document.title}' "
+                f"to {document.signer_email}"
+            ),
+            ip_address=client_ip
+        )
+    )
+
+    _add_document_activity(
+        db,
+        document,
+        "invitation_resent",
+        document.signer_email
+    )
+
+    db.commit()
+
+    await notify_document_event(
+        document.owner_id,
+        document.secure_token,
+        "invitation_resent"
+    )
+
+    return {
+        "message": f"Invitation resent to {document.signer_email}"
+    }
 
 @router.delete("/{secure_token}/permanent")
 async def permanently_delete_document(secure_token: str, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
@@ -3362,6 +3571,18 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
     if not new_signers:
         return {"message": "All signers have already been notified."}
 
+    _reserve_emails_or_429(
+        db,
+        current_user,
+        [
+            {
+                "document_id": document.id,
+                "recipient_email": signer.email,
+                "email_type": "invitation"
+            }
+            for signer in new_signers
+        ]
+    )
     for signer in new_signers:
         magic_token = create_signing_magic_token(
             signer.email,
