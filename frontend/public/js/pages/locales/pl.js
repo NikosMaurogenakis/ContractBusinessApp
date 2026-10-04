@@ -27,6 +27,14 @@ window.FastSignLocales.pl = {
     legalAgreement: 'Zgadzam się, że mój podpis elektroniczny na tym dokumencie ma taką samą moc prawną jak podpis odręczny zgodnie z eIDAS oraz obowiązującymi przepisami dotyczącymi podpisów elektronicznych. Zapoznaj się z naszym <a href="terms.html" class="underline hover:text-black">Regulaminem</a> oraz <a href="privacy.html" class="underline hover:text-black">Polityką prywatności.</a>',
 
     signButton: 'Akceptuję i podpisuję dokument',
+    signAndPayButton: 'Podpisz i zapłać',
+    paymentRequiredAfterSigning: 'Płatność wymagana po podpisaniu',
+    signatureCompletePaymentPending: 'Podpis został złożony',
+    paymentStillRequired: 'Twój podpis został złożony. Wymagana płatność nadal oczekuje na realizację.',
+    paymentCancelled: 'Płatność została anulowana. Twój podpis został zapisany, a wymagana płatność nadal oczekuje na realizację.',
+    continueToPayment: 'Przejdź do płatności',
+    startingPayment: 'Otwieranie bezpiecznej płatności...',
+    paymentStartFailed: 'Twój podpis został zapisany, ale nie udało się otworzyć strony płatności. Spróbuj ponownie.',
     protectedBy: 'Chronione 256-bitowym szyfrowaniem SSL i rejestrowaniem aktywności',
     poweredBy: 'Bezpieczne podpisy elektroniczne obsługiwane przez <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 

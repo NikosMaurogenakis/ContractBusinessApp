@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request, Header, Query, Form, Response, Body
 from fastapi.responses import FileResponse, StreamingResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from datetime import datetime, timedelta, timezone
 from app.db.models import Document, User, Template, ActivityLog, DocumentActivity, DocumentSignatureField, DocumentSigner, DocumentRecipientField, DocumentRecipientFieldValue, DocumentPdfField
 from app.db import models
@@ -177,7 +177,8 @@ def _get_signing_session(
 
     if payload.get("type") != "signing_session":
         return None
-
+    if (payload.get("exp") is None or payload.get("iat") is None):
+        return None
     if payload.get("doc") != document.secure_token:
         return None
 
@@ -385,6 +386,37 @@ async def upload_document(
         "template_id": new_template.id if saved_as_template else None
     }
 
+def _document_list_item(
+    document: Document
+):
+    data = {
+        column.name:
+            getattr(document, column.name)
+        for column
+        in Document.__table__.columns
+    }
+
+    payment = document.payment
+
+    data["payment"] = (
+        {
+            "id": payment.id,
+            "amount_cents":
+                payment.amount_cents,
+            "currency":
+                payment.currency.upper(),
+            "status":
+                payment.status
+        }
+        if payment
+        else None
+    )
+
+    data["has_signers"] = bool(
+        document.signers
+    )
+
+    return data
 
 @router.get("/recent")
 def get_recent_documents(
@@ -393,12 +425,24 @@ def get_recent_documents(
 ):
     recent_docs = (
         db.query(Document)
-        .filter(Document.owner_id == current_user.id, Document.is_deleted == False)
+        .options(
+            selectinload(Document.payment),
+            selectinload(Document.signers)
+        )
+        .filter(
+            Document.owner_id
+            == current_user.id,
+            Document.is_deleted == False
+        )
         .order_by(Document.created_at.desc())
         .limit(4)
         .all()
     )
-    return recent_docs
+
+    return [
+        _document_list_item(document)
+        for document in recent_docs
+    ]
 
 def _get_sse_user_id(email: str):
     db = SessionLocal()
@@ -502,10 +546,20 @@ async def stream_documents(
 @router.get("/all")
 def get_all_documents(skip: int = 0, limit: int = 6, search: str = "", current_user = Depends(get_current_user), db: Session = Depends(get_db)):
     
-    all_docs = db.query(Document).filter(
-        Document.owner_id == current_user.id,
-        Document.is_deleted == False
-    ).order_by(Document.created_at.desc()).all()
+    all_docs = (
+        db.query(Document)
+        .options(
+            selectinload(Document.payment),
+            selectinload(Document.signers)
+        )
+        .filter(
+            Document.owner_id
+            == current_user.id,
+            Document.is_deleted == False
+        )
+        .order_by(Document.created_at.desc())
+        .all()
+    )
 
     if search:
         normalized_search = normalize_text(search)
@@ -520,7 +574,13 @@ def get_all_documents(skip: int = 0, limit: int = 6, search: str = "", current_u
     total_docs = len(filtered_docs)
     paginated_docs = filtered_docs[skip : skip + limit]
 
-    return {"total": total_docs, "items": paginated_docs}
+    return {
+        "total": total_docs,
+        "items": [
+            _document_list_item(document)
+            for document in paginated_docs
+        ]
+    }
 
 @router.get("/view/{secure_token}")
 def view_document(
@@ -604,6 +664,7 @@ def get_document_info(
     if not is_authorized:
         _raise_if_document_cancelled(document)
         _raise_if_document_declined(document)
+        _raise_if_document_expired(document)
 
     if not is_authorized:
         if document.signers or document.signer_email:
@@ -638,8 +699,10 @@ def get_document_info(
     }
 
 @router.post("/{secure_token}/signing-session")
+@limiter.limit("30/minute")
 def create_signing_session(
     secure_token: str,
+    request: Request,
     response: Response,
     magic: str = Body(...),
     signer: Optional[str] = Body(None),
@@ -658,7 +721,20 @@ def create_signing_session(
 
     _raise_if_document_cancelled(document)
     _raise_if_document_declined(document)
-    _raise_if_document_expired(document)
+
+    can_continue_payment = bool(
+        document.status == "signed"
+        and document.payment
+        and document.payment.status
+            in {
+                "unpaid",
+                "failed",
+                "processing"
+            }
+    )
+
+    if not can_continue_payment:
+        _raise_if_document_expired(document)
 
     try:
         magic_payload = jwt.decode(
@@ -667,6 +743,12 @@ def create_signing_session(
             algorithms=[ALGORITHM]
         )
     except JWTError:
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid or expired signing link"
+        )
+    
+    if (magic_payload.get("type") != "signing_magic"):
         raise HTTPException(
             status_code=403,
             detail="Invalid signing link"
@@ -699,7 +781,14 @@ def create_signing_session(
                 status_code=404,
                 detail="Signer not found"
             )
-
+        if current_signer.status == "signed":
+            raise HTTPException(
+                status_code=410,
+                detail=(
+                    "This signing link is "
+                    "no longer active"
+                )
+            )
         if document.status == "signed":
             raise HTTPException(
                 status_code=410,
@@ -729,10 +818,13 @@ def create_signing_session(
                 detail="This document does not require a signing session"
             )
 
-        if document.status == "signed":
+        if (document.status == "signed" and not can_continue_payment):
             raise HTTPException(
                 status_code=410,
-                detail="This signing link is no longer active"
+                detail=(
+                    "This signing link is "
+                    "no longer active"
+                )
             )
 
         token_email = str(
@@ -751,11 +843,26 @@ def create_signing_session(
         session_email = document.signer_email
         session_signer_id = None
 
+    session_now = datetime.now(
+        timezone.utc
+    )
+
+    session_expires_at = (
+        session_now
+        + timedelta(hours=12)
+    )
+
     session_payload = {
         "type": "signing_session",
         "doc": secure_token,
-        "sub": session_email.lower().strip(),
-        "signer": session_signer_id
+        "sub": (
+            session_email
+            .lower()
+            .strip()
+        ),
+        "signer": session_signer_id,
+        "iat": session_now,
+        "exp": session_expires_at
     }
 
     session_token = jwt.encode(
@@ -773,7 +880,8 @@ def create_signing_session(
         httponly=True,
         secure=True,
         samesite="strict",
-        path="/"
+        path="/",
+        max_age=12 * 60 * 60
     )
 
     return {
@@ -2162,7 +2270,20 @@ async def get_document_status(secure_token: str, request: Request, signer: Optio
     if not is_owner:
         _raise_if_document_cancelled(document)
         _raise_if_document_declined(document)
-        _raise_if_document_expired(document)
+
+        can_continue_payment = bool(
+            document.status == "signed"
+            and document.payment
+            and document.payment.status
+                in {
+                    "unpaid",
+                    "failed",
+                    "processing"
+                }
+        )
+
+        if not can_continue_payment:
+            _raise_if_document_expired(document)
 
     if (
         not is_owner
@@ -2346,6 +2467,20 @@ async def get_document_status(secure_token: str, request: Request, signer: Optio
                 "allow_recipient_decline",
                 True
             )
+        ),
+        "payment": (
+            {
+                "amount_cents":
+                    document.payment.amount_cents,
+                "currency":
+                    document.payment.currency.upper(),
+                "description":
+                    document.payment.description,
+                "status":
+                    document.payment.status
+            }
+            if document.payment
+            else None
         ),
         "recipient_fields": recipient_fields
     }
@@ -3476,6 +3611,14 @@ async def add_document_signers(secure_token: str, data: schemas.AddSignersReques
 
     if document.status == "signed":
         raise HTTPException(status_code=400, detail="Cannot add signers to an already-signed document")
+
+    if document.payment:
+        raise HTTPException(status_code=400, detail=(
+                "Remove the payment request before "
+                "switching this agreement to "
+                "multiple signers."
+            )
+        )
 
     if document.signer_email:
         raise HTTPException(status_code=400, detail="This document was already sent to a single recipient via email. Multiple signers can't be added to the same document.")

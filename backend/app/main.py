@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.core.security import limiter
 from app.services.background_jobs import check_for_reminders, check_for_reminders_multi_signer, cleanup_deleted_documents
 from app.services.realtime import shutdown_realtime
-from app.routers import auth, documents, templates, billing, admin, support
+from app.routers import auth, documents, templates, billing, admin, support, payments
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -91,5 +91,6 @@ app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(templates.router)
 app.include_router(billing.router)
+app.include_router(payments.router)
 app.include_router(admin.router)
 app.include_router(support.router)

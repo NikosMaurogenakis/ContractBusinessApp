@@ -27,6 +27,14 @@ window.FastSignLocales.en = {
     legalAgreement: 'I legally agree that my electronic signature on this document is as valid as a handwritten signature pursuant to eIDAS and global e-signature regulations. Read our <a href="terms.html" class="underline hover:text-black">Terms of Service</a> & <a href="privacy.html" class="underline hover:text-black">Privacy Policy.</a>',
 
     signButton: 'Agree & Sign Document',
+    signAndPayButton: 'Sign & Pay',
+    paymentRequiredAfterSigning: 'Payment required after signing',
+    signatureCompletePaymentPending: 'Signature complete',
+    paymentStillRequired: 'Your signature is complete. The requested payment is still due.',
+    paymentCancelled: 'Payment was cancelled. Your signature is saved and the requested payment is still due.',
+    continueToPayment: 'Continue to Payment',
+    startingPayment: 'Opening secure payment...',
+    paymentStartFailed: 'Your signature is saved, but the payment page could not be opened. Please try again.',
     protectedBy: 'Protected by 256-bit SSL encryption & audit logging',
     poweredBy: 'Secure electronic signatures powered by <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 

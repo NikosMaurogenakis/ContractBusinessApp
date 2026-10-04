@@ -90,6 +90,12 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
 
     if event['type'] == 'checkout.session.completed':
         session = event['data']['object']
+
+        if session.mode != "subscription":
+            return {
+                "status": "ignored"
+            }
+
         user_id = session.client_reference_id
         stripe_customer_id = session.customer
 

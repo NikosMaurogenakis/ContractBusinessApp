@@ -27,6 +27,14 @@ window.FastSignLocales.sv = {
     legalAgreement: 'Jag godkänner juridiskt att min elektroniska signatur på detta dokument är lika giltig som en handskriven signatur enligt eIDAS och globala regler för elektroniska signaturer. Läs våra <a href="terms.html" class="underline hover:text-black">användarvillkor</a> och vår <a href="privacy.html" class="underline hover:text-black">integritetspolicy.</a>',
 
     signButton: 'Godkänn och signera dokumentet',
+    signAndPayButton: 'Signera och betala',
+    paymentRequiredAfterSigning: 'Betalning krävs efter signering',
+    signatureCompletePaymentPending: 'Signeringen är klar',
+    paymentStillRequired: 'Din signering är klar. Den begärda betalningen återstår.',
+    paymentCancelled: 'Betalningen avbröts. Din signering har sparats och den begärda betalningen återstår.',
+    continueToPayment: 'Fortsätt till betalning',
+    startingPayment: 'Öppnar säker betalning...',
+    paymentStartFailed: 'Din signering har sparats, men betalningssidan kunde inte öppnas. Försök igen.',
     protectedBy: 'Skyddat med 256-bitars SSL-kryptering och revisionsloggning',
     poweredBy: 'Säkra elektroniska signaturer från <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 

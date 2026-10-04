@@ -27,6 +27,14 @@ window.FastSignLocales.no = {
     legalAgreement: 'Jeg godtar juridisk at min elektroniske signatur på dette dokumentet er like gyldig som en håndskrevet signatur i henhold til eIDAS og globale regler for elektroniske signaturer. Les våre <a href="terms.html" class="underline hover:text-black">tjenestevilkår</a> og vår <a href="privacy.html" class="underline hover:text-black">personvernerklæring.</a>',
 
     signButton: 'Godta og signer dokumentet',
+    signAndPayButton: 'Signer og betal',
+    paymentRequiredAfterSigning: 'Betaling kreves etter signering',
+    signatureCompletePaymentPending: 'Signeringen er fullført',
+    paymentStillRequired: 'Signeringen din er fullført. Den forespurte betalingen gjenstår.',
+    paymentCancelled: 'Betalingen ble avbrutt. Signeringen din er lagret, og den forespurte betalingen gjenstår.',
+    continueToPayment: 'Fortsett til betaling',
+    startingPayment: 'Åpner sikker betaling...',
+    paymentStartFailed: 'Signeringen din er lagret, men betalingssiden kunne ikke åpnes. Prøv igjen.',
     protectedBy: 'Beskyttet med 256-biters SSL-kryptering og revisjonslogging',
     poweredBy: 'Sikre elektroniske signaturer levert av <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 

@@ -27,6 +27,14 @@ window.FastSignLocales.pt = {
     legalAgreement: 'Aceito que a minha assinatura eletrónica neste documento tenha a mesma validade que uma assinatura manuscrita, de acordo com o eIDAS e a legislação aplicável às assinaturas eletrónicas. Consulte os nossos <a href="terms.html" class="underline hover:text-black">Termos de Serviço</a> e a nossa <a href="privacy.html" class="underline hover:text-black">Política de Privacidade.</a>',
 
     signButton: 'Aceitar e assinar documento',
+    signAndPayButton: 'Assinar e pagar',
+    paymentRequiredAfterSigning: 'Pagamento necessário após a assinatura',
+    signatureCompletePaymentPending: 'Assinatura concluída',
+    paymentStillRequired: 'A sua assinatura foi concluída. O pagamento solicitado continua pendente.',
+    paymentCancelled: 'O pagamento foi cancelado. A sua assinatura foi guardada e o pagamento solicitado continua pendente.',
+    continueToPayment: 'Continuar para o pagamento',
+    startingPayment: 'A abrir pagamento seguro...',
+    paymentStartFailed: 'A sua assinatura foi guardada, mas não foi possível abrir a página de pagamento. Tente novamente.',
     protectedBy: 'Protegido por encriptação SSL de 256 bits e registo de atividades',
     poweredBy: 'Assinaturas eletrónicas seguras fornecidas por <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 

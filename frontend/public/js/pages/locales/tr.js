@@ -27,6 +27,14 @@ window.FastSignLocales.tr = {
     legalAgreement: 'Bu belgedeki elektronik imzamın eIDAS ve küresel elektronik imza düzenlemeleri uyarınca el yazısıyla atılmış imza kadar geçerli olduğunu yasal olarak kabul ediyorum. <a href="terms.html" class="underline hover:text-black">Hizmet Şartlarımızı</a> ve <a href="privacy.html" class="underline hover:text-black">Gizlilik Politikamızı</a> okuyun.',
 
     signButton: 'Kabul Et ve Belgeyi İmzala',
+    signAndPayButton: 'İmzala ve Öde',
+    paymentRequiredAfterSigning: 'İmzadan sonra ödeme gereklidir',
+    signatureCompletePaymentPending: 'İmza tamamlandı',
+    paymentStillRequired: 'İmzanız tamamlandı. Talep edilen ödeme hâlâ bekliyor.',
+    paymentCancelled: 'Ödeme iptal edildi. İmzanız kaydedildi ve talep edilen ödeme hâlâ bekliyor.',
+    continueToPayment: 'Ödemeye Devam Et',
+    startingPayment: 'Güvenli ödeme açılıyor...',
+    paymentStartFailed: 'İmzanız kaydedildi ancak ödeme sayfası açılamadı. Lütfen tekrar deneyin.',
     protectedBy: '256 bit SSL şifreleme ve denetim kayıtlarıyla korunmaktadır',
     poweredBy: '<a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a> tarafından sağlanan güvenli elektronik imzalar',
 

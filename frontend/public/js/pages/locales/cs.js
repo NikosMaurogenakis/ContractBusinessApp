@@ -27,6 +27,14 @@ window.FastSignLocales.cs = {
     legalAgreement: 'Právně souhlasím s tím, že můj elektronický podpis na tomto dokumentu má stejnou platnost jako vlastnoruční podpis podle nařízení eIDAS a celosvětových předpisů o elektronických podpisech. Přečtěte si naše <a href="terms.html" class="underline hover:text-black">Podmínky služby</a> a <a href="privacy.html" class="underline hover:text-black">Zásady ochrany osobních údajů.</a>',
 
     signButton: 'Souhlasit a podepsat dokument',
+    signAndPayButton: 'Podepsat a zaplatit',
+    paymentRequiredAfterSigning: 'Po podpisu je vyžadována platba',
+    signatureCompletePaymentPending: 'Podpis byl dokončen',
+    paymentStillRequired: 'Váš podpis byl dokončen. Požadovaná platba stále čeká na uhrazení.',
+    paymentCancelled: 'Platba byla zrušena. Váš podpis byl uložen a požadovaná platba stále čeká na uhrazení.',
+    continueToPayment: 'Pokračovat k platbě',
+    startingPayment: 'Otevírání zabezpečené platby...',
+    paymentStartFailed: 'Váš podpis byl uložen, ale platební stránku se nepodařilo otevřít. Zkuste to znovu.',
     protectedBy: 'Chráněno 256bitovým SSL šifrováním a protokolováním auditu',
     poweredBy: 'Bezpečné elektronické podpisy poskytuje <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 

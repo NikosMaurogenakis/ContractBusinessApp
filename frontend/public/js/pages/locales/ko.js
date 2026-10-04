@@ -27,6 +27,14 @@ window.FastSignLocales.ko = {
     legalAgreement: '본인은 이 문서에 작성한 전자 서명이 eIDAS 및 전 세계 전자 서명 규정에 따라 자필 서명과 동일한 효력을 가짐에 법적으로 동의합니다. <a href="terms.html" class="underline hover:text-black">서비스 이용약관</a> 및 <a href="privacy.html" class="underline hover:text-black">개인정보 처리방침</a>을 확인해 주세요.',
 
     signButton: '동의하고 문서 서명',
+    signAndPayButton: '서명 및 결제',
+    paymentRequiredAfterSigning: '서명 후 결제가 필요합니다',
+    signatureCompletePaymentPending: '서명이 완료되었습니다',
+    paymentStillRequired: '서명이 완료되었습니다. 요청된 결제가 아직 남아 있습니다.',
+    paymentCancelled: '결제가 취소되었습니다. 서명은 저장되었으며 요청된 결제가 아직 남아 있습니다.',
+    continueToPayment: '결제로 계속',
+    startingPayment: '안전한 결제 페이지를 여는 중...',
+    paymentStartFailed: '서명은 저장되었지만 결제 페이지를 열 수 없습니다. 다시 시도해 주세요.',
     protectedBy: '256비트 SSL 암호화 및 감사 로그로 보호됩니다',
     poweredBy: '<a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>이 제공하는 안전한 전자 서명',
 

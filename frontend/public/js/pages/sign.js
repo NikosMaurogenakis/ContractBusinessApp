@@ -1,5 +1,6 @@
 let currentRecipientFields = [];
 let canDeclineAgreement = false;
+let currentAgreementPayment = null;
 
 const SIGN_BACKEND_ERROR_KEYS = {
     'Document not found': 'documentNotFound',
@@ -133,6 +134,373 @@ function showUnavailableState(reason = null) {
     unavailableScreen.classList.remove('hidden');
     gate?.classList.add('hidden');
     mainContent?.classList.add('hidden');
+}
+
+function formatAgreementPayment(payment) {
+    if (
+        !payment ||
+        !Number.isFinite(
+            Number(payment.amount_cents)
+        )
+    ) {
+        return '';
+    }
+
+    return new Intl.NumberFormat(
+        document.documentElement.lang || 'en',
+        {
+            style: 'currency',
+            currency:
+                payment.currency || 'EUR'
+        }
+    ).format(
+        Number(payment.amount_cents) / 100
+    );
+}
+
+
+function renderAgreementPayment(payment) {
+    currentAgreementPayment =
+        payment || null;
+
+    const summary =
+        document.getElementById(
+            'payment-summary'
+        );
+
+    const amount =
+        document.getElementById(
+            'payment-summary-amount'
+        );
+
+    const description =
+        document.getElementById(
+            'payment-summary-description'
+        );
+
+    const submitLabel =
+        document.getElementById(
+            'submit-btn-label'
+        );
+
+    const submitAmount =
+        document.getElementById(
+            'submit-payment-amount'
+        );
+
+    if (!payment) {
+        summary?.classList.add('hidden');
+
+        if (submitLabel) {
+            submitLabel.dataset.i18n =
+                'signButton';
+
+            submitLabel.textContent =
+                signT('signButton');
+        }
+
+        submitAmount?.classList.add(
+            'hidden'
+        );
+
+        return;
+    }
+
+    const formattedAmount =
+        formatAgreementPayment(payment);
+
+    if (amount) {
+        amount.textContent =
+            formattedAmount;
+    }
+
+    if (
+        description &&
+        payment.description
+    ) {
+        description.textContent =
+            payment.description;
+
+        description.classList.remove(
+            'hidden'
+        );
+    } else {
+        description?.classList.add(
+            'hidden'
+        );
+
+        if (description) {
+            description.textContent = '';
+        }
+    }
+
+    summary?.classList.remove('hidden');
+
+    if (submitLabel) {
+        submitLabel.dataset.i18n =
+            'signAndPayButton';
+
+        submitLabel.textContent =
+            signT('signAndPayButton');
+    }
+
+    if (submitAmount) {
+        submitAmount.textContent =
+            formattedAmount;
+
+        submitAmount.classList.remove(
+            'hidden'
+        );
+    }
+}
+
+
+function showPaymentPendingState(
+    payment,
+    token,
+    messageKey = 'paymentStillRequired'
+) {
+    const mainContent =
+        document.getElementById(
+            'main-signing-content'
+        );
+
+    if (!mainContent) return;
+
+    mainContent.classList.remove(
+        'hidden'
+    );
+
+    document
+        .getElementById(
+            'security-gate'
+        )
+        ?.classList.add('hidden');
+
+    document
+        .getElementById(
+            'unavailable-screen'
+        )
+        ?.classList.add('hidden');
+
+    mainContent.innerHTML = `
+        <div class="text-center py-10">
+
+            <div class="w-20 h-20 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-6 border border-blue-200">
+                <svg
+                    class="w-10 h-10"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                >
+                    <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        d="M3 10h18M7 15h2m4 0h2M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+                    ></path>
+                </svg>
+            </div>
+
+            <h1
+                class="text-3xl font-extrabold text-black mb-3"
+            >
+                ${signT(
+                    'signatureCompletePaymentPending'
+                )}
+            </h1>
+
+            <p
+                id="payment-pending-message"
+                class="text-gray-600 max-w-md mx-auto mb-6"
+            ></p>
+
+            <div
+                class="inline-flex items-center justify-center px-5 py-3 bg-gray-50 border border-gray-200 rounded-xl mb-6"
+            >
+                <span
+                    id="payment-pending-amount"
+                    class="text-xl font-extrabold text-black"
+                ></span>
+            </div>
+
+            <div>
+                <button
+                    id="payment-continue-btn"
+                    type="button"
+                    class="w-full max-w-sm bg-black text-white font-bold py-4 px-6 rounded-xl hover:bg-gray-800 transition-colors"
+                >
+                    ${signT(
+                        'continueToPayment'
+                    )}
+                </button>
+            </div>
+
+            <p
+                id="payment-pending-error"
+                class="hidden text-sm font-semibold text-red-500 mt-4"
+            ></p>
+
+        </div>
+    `;
+
+    document
+        .getElementById(
+            'payment-pending-message'
+        )
+        .textContent =
+            signT(messageKey);
+
+    document
+        .getElementById(
+            'payment-pending-amount'
+        )
+        .textContent =
+            formatAgreementPayment(
+                payment
+            );
+
+    document
+        .getElementById(
+            'payment-continue-btn'
+        )
+        ?.addEventListener(
+            'click',
+            () => {
+                startAgreementPayment(
+                    token
+                );
+            }
+        );
+}
+
+async function startAgreementPayment(
+    token,
+    downloadUrl = null
+) {
+    if (downloadUrl) {
+        sessionStorage.setItem(
+            `fastsign_download_${token}`,
+            downloadUrl
+        );
+    }
+
+    const pendingButton =
+        document.getElementById(
+            'payment-continue-btn'
+        );
+
+    const pendingError =
+        document.getElementById(
+            'payment-pending-error'
+        );
+
+    const originalButtonText =
+        pendingButton
+            ? pendingButton.textContent
+            : null;
+
+    if (pendingButton) {
+        pendingButton.disabled = true;
+
+        pendingButton.textContent =
+            signT('startingPayment');
+    }
+
+    pendingError?.classList.add(
+        'hidden'
+    );
+
+    try {
+        const response =
+            await apiFetch(
+                `/api/payments/documents/${encodeURIComponent(token)}/checkout`,
+                {
+                    method: 'POST'
+                }
+            );
+
+        const data =
+            await response
+                .json()
+                .catch(() => ({}));
+
+        if (!response.ok) {
+            throw new Error(
+                data.detail ||
+                signT(
+                    'paymentStartFailed'
+                )
+            );
+        }
+
+        if (data.paid === true) {
+            goToSuccessPage(
+                token
+            );
+
+            return true;
+        }
+
+        if (data.url) {
+            window.location.href =
+                data.url;
+
+            return true;
+        }
+
+        throw new Error(
+            signT(
+                'paymentStartFailed'
+            )
+        );
+
+    } catch (error) {
+        console.error(error);
+
+        if (
+            currentAgreementPayment
+        ) {
+            showPaymentPendingState(
+                currentAgreementPayment,
+                token,
+                'paymentStartFailed'
+            );
+        }
+
+        const newError =
+            document.getElementById(
+                'payment-pending-error'
+            );
+
+        if (newError) {
+            newError.textContent =
+                error.message ||
+                signT(
+                    'paymentStartFailed'
+                );
+
+            newError.classList.remove(
+                'hidden'
+            );
+        }
+
+        return false;
+
+    } finally {
+        if (
+            pendingButton &&
+            document.body.contains(
+                pendingButton
+            )
+        ) {
+            pendingButton.disabled =
+                false;
+
+            pendingButton.textContent =
+                originalButtonText;
+        }
+    }
 }
 
 async function establishSigningSession(
@@ -275,6 +643,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const data = await response.json();
 
+            currentAgreementPayment = data.payment || null;
+
             canDeclineAgreement =
                 data.can_decline === true;
 
@@ -295,9 +665,69 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             renderRecipientFields(currentRecipientFields);
 
-            if (!data.is_multi_signer && data.status === 'signed') {
+            if (
+                !data.is_multi_signer &&
+                data.status === 'signed'
+            ) {
+                const paymentReturn =
+                    urlParams.get('payment');
+
+                const payment =
+                    data.payment;
+
+                if (
+                    payment &&
+                    payment.status === 'paid'
+                ) {
+                    if (
+                        paymentReturn === 'success'
+                    ) {
+                        goToSuccessPage(
+                            token
+                        );
+
+                        return false;
+                    }
+
+                    showUnavailableState();
+
+                    gate.classList.add(
+                        'hidden'
+                    );
+
+                    return false;
+                }
+
+                if (
+                    payment &&
+                    payment.status !== 'paid'
+                ) {
+                    const messageKey =
+                        paymentReturn === 'cancelled'
+                            ? 'paymentCancelled'
+                            : 'paymentStillRequired';
+
+                    showPaymentPendingState(
+                        payment,
+                        token,
+                        messageKey
+                    );
+
+                    if (
+                        paymentReturn === 'success'
+                    ) {
+                        await startAgreementPayment(
+                            token
+                        );
+                    }
+
+                    return false;
+                }
+
                 showUnavailableState();
+
                 gate.classList.add('hidden');
+
                 return false;
             }
 
@@ -391,6 +821,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                     showBrand();
                 }
             }
+
+            renderAgreementPayment(
+                data.payment
+            );
 
             gate.classList.add('hidden');
             mainContent.classList.remove('hidden');
@@ -1340,6 +1774,19 @@ if (submitBtn) {
                     `;
                     startWaitingPoll(currentToken, currentSignerId);
                 } else {
+                    if (
+                        currentAgreementPayment &&
+                        currentAgreementPayment.status
+                            !== 'paid'
+                    ) {
+                        await startAgreementPayment(
+                            currentToken,
+                            result.download_url
+                        );
+
+                        return;
+                    }
+
                     goToSuccessPage(
                         currentToken,
                         currentSignerId,

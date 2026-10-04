@@ -27,6 +27,14 @@ window.FastSignLocales.de = {
     legalAgreement: 'Ich bestätige rechtsverbindlich, dass meine elektronische Unterschrift auf diesem Dokument gemäß eIDAS und den geltenden Vorschriften für elektronische Signaturen einer handschriftlichen Unterschrift gleichgestellt ist. Lesen Sie unsere <a href="terms.html" class="underline hover:text-black">Nutzungsbedingungen</a> und <a href="privacy.html" class="underline hover:text-black">Datenschutzerklärung.</a>',
 
     signButton: 'Zustimmen & Dokument unterschreiben',
+    signAndPayButton: 'Unterschreiben & bezahlen',
+    paymentRequiredAfterSigning: 'Zahlung nach der Unterzeichnung erforderlich',
+    signatureCompletePaymentPending: 'Unterschrift abgeschlossen',
+    paymentStillRequired: 'Ihre Unterschrift ist abgeschlossen. Die angeforderte Zahlung ist noch ausstehend.',
+    paymentCancelled: 'Die Zahlung wurde abgebrochen. Ihre Unterschrift wurde gespeichert und die angeforderte Zahlung ist weiterhin ausstehend.',
+    continueToPayment: 'Weiter zur Zahlung',
+    startingPayment: 'Sichere Zahlung wird geöffnet...',
+    paymentStartFailed: 'Ihre Unterschrift wurde gespeichert, aber die Zahlungsseite konnte nicht geöffnet werden. Bitte versuchen Sie es erneut.',
     protectedBy: 'Geschützt durch 256-Bit-SSL-Verschlüsselung und Audit-Protokollierung',
     poweredBy: 'Sichere elektronische Signaturen mit <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 

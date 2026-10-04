@@ -27,6 +27,14 @@ window.FastSignLocales.ja = {
     legalAgreement: '私は、この文書に付す電子署名が、eIDAS および世界各国の電子署名に関する規則に基づき、手書きの署名と同等の効力を有することに法的に同意します。<a href="terms.html" class="underline hover:text-black">利用規約</a>および<a href="privacy.html" class="underline hover:text-black">プライバシーポリシー</a>をご確認ください。',
 
     signButton: '同意して文書に署名',
+    signAndPayButton: '署名して支払う',
+    paymentRequiredAfterSigning: '署名後にお支払いが必要です',
+    signatureCompletePaymentPending: '署名が完了しました',
+    paymentStillRequired: '署名は完了しました。要求されたお支払いがまだ完了していません。',
+    paymentCancelled: 'お支払いがキャンセルされました。署名は保存されており、要求されたお支払いがまだ必要です。',
+    continueToPayment: '支払いへ進む',
+    startingPayment: '安全な支払いページを開いています...',
+    paymentStartFailed: '署名は保存されましたが、支払いページを開けませんでした。もう一度お試しください。',
     protectedBy: '256ビット SSL 暗号化と監査ログにより保護されています',
     poweredBy: '<a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a> による安全な電子署名',
 

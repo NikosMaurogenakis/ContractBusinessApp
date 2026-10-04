@@ -27,6 +27,14 @@ window.FastSignLocales.ro = {
     legalAgreement: 'Sunt de acord din punct de vedere juridic că semnătura mea electronică aplicată pe acest document are aceeași valabilitate ca o semnătură olografă, în conformitate cu eIDAS și reglementările globale privind semnăturile electronice. Citiți <a href="terms.html" class="underline hover:text-black">Termenii și condițiile</a> și <a href="privacy.html" class="underline hover:text-black">Politica de confidențialitate.</a>',
 
     signButton: 'Acceptă și semnează documentul',
+    signAndPayButton: 'Semnează și plătește',
+    paymentRequiredAfterSigning: 'Plata este necesară după semnare',
+    signatureCompletePaymentPending: 'Semnătura a fost finalizată',
+    paymentStillRequired: 'Semnătura dvs. a fost finalizată. Plata solicitată este încă în așteptare.',
+    paymentCancelled: 'Plata a fost anulată. Semnătura dvs. a fost salvată, iar plata solicitată este încă în așteptare.',
+    continueToPayment: 'Continuă către plată',
+    startingPayment: 'Se deschide plata securizată...',
+    paymentStartFailed: 'Semnătura dvs. a fost salvată, dar pagina de plată nu a putut fi deschisă. Încercați din nou.',
     protectedBy: 'Protejat prin criptare SSL pe 256 de biți și jurnalizare de audit',
     poweredBy: 'Semnături electronice securizate furnizate de <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 

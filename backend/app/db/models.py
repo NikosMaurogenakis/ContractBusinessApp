@@ -26,6 +26,7 @@ class User(Base):
     reset_token_version = Column(Integer, default=0)
     session_version = Column(Integer, default=0, nullable=False)
     stripe_customer_id = Column(String, unique=True, index=True, nullable=True)
+    stripe_connect_account_id = Column(String, unique=True, index=True, nullable=True)
     subscription_plan = Column(String, default="free")
     subscription_end_date = Column(DateTime(timezone=True), nullable=True)
     billing_cycle = Column(String, default="month")
@@ -63,9 +64,93 @@ class Document(Base):
     recipient_field_values = relationship("DocumentRecipientFieldValue", back_populates="document", cascade="all, delete-orphan")
     pdf_fields = relationship("DocumentPdfField", back_populates="document", cascade="all, delete-orphan")
     activities = relationship("DocumentActivity", back_populates="document", cascade="all, delete-orphan")
-
+    payment = relationship("DocumentPayment", back_populates="document", uselist=False, cascade="all, delete-orphan")
+    
     owner = relationship("User", back_populates="documents")
 
+class DocumentPayment(Base):
+    __tablename__ = "document_payments"
+
+    id = Column(
+        String,
+        primary_key=True,
+        default=lambda: uuid.uuid4().hex,
+        index=True
+    )
+
+    document_id = Column(
+        String,
+        ForeignKey(
+            "documents.id",
+            ondelete="CASCADE"
+        ),
+        unique=True,
+        nullable=False,
+        index=True
+    )
+
+    amount_cents = Column(
+        Integer,
+        nullable=False
+    )
+
+    currency = Column(
+        String(3),
+        nullable=False,
+        default="eur"
+    )
+
+    description = Column(
+        String(200),
+        nullable=True
+    )
+
+    status = Column(
+        String(32),
+        nullable=False,
+        default="unpaid"
+    )
+
+    stripe_connected_account_id = Column(
+        String,
+        nullable=False
+    )
+
+    stripe_checkout_session_id = Column(
+        String,
+        unique=True,
+        nullable=True
+    )
+
+    stripe_payment_intent_id = Column(
+        String,
+        unique=True,
+        nullable=True
+    )
+
+    paid_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False
+    )
+
+    document = relationship(
+        "Document",
+        back_populates="payment"
+    )
+    
 class DocumentSigner(Base):
     __tablename__ = "document_signers"
 

@@ -27,6 +27,14 @@ window.FastSignLocales.da = {
     legalAgreement: 'Jeg accepterer juridisk, at min elektroniske underskrift på dette dokument er lige så gyldig som en håndskrevet underskrift i henhold til eIDAS og globale regler for elektroniske underskrifter. Læs vores <a href="terms.html" class="underline hover:text-black">servicevilkår</a> og <a href="privacy.html" class="underline hover:text-black">privatlivspolitik.</a>',
 
     signButton: 'Accepter og underskriv dokumentet',
+    signAndPayButton: 'Underskriv og betal',
+    paymentRequiredAfterSigning: 'Betaling kræves efter underskrift',
+    signatureCompletePaymentPending: 'Underskriften er gennemført',
+    paymentStillRequired: 'Din underskrift er gennemført. Den anmodede betaling mangler stadig.',
+    paymentCancelled: 'Betalingen blev annulleret. Din underskrift er gemt, og den anmodede betaling mangler stadig.',
+    continueToPayment: 'Fortsæt til betaling',
+    startingPayment: 'Åbner sikker betaling...',
+    paymentStartFailed: 'Din underskrift er gemt, men betalingssiden kunne ikke åbnes. Prøv igen.',
     protectedBy: 'Beskyttet med 256-bit SSL-kryptering og revisionslogning',
     poweredBy: 'Sikre elektroniske underskrifter leveret af <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 

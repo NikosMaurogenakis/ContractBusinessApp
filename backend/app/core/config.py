@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     STRIPE_PRICE_MONTHLY: Optional[str] = None
     STRIPE_PRICE_ANNUAL: Optional[str] = None
     STRIPE_WEBHOOK_SECRET: Optional[str] = None
+    STRIPE_CONNECT_WEBHOOK_SECRET: Optional[str] = None
 
     # reCAPTCHA
     RECAPTCHA_SECRET_KEY: Optional[str] = None

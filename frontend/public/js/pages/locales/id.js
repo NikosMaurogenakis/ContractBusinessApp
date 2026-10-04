@@ -27,6 +27,14 @@ window.FastSignLocales.id = {
     legalAgreement: 'Saya secara hukum menyetujui bahwa tanda tangan elektronik saya pada dokumen ini memiliki keabsahan yang sama dengan tanda tangan tulisan tangan sesuai dengan eIDAS dan peraturan tanda tangan elektronik global. Baca <a href="terms.html" class="underline hover:text-black">Ketentuan Layanan</a> dan <a href="privacy.html" class="underline hover:text-black">Kebijakan Privasi</a> kami.',
 
     signButton: 'Setuju & Tandatangani Dokumen',
+    signAndPayButton: 'Tanda Tangani & Bayar',
+    paymentRequiredAfterSigning: 'Pembayaran diperlukan setelah penandatanganan',
+    signatureCompletePaymentPending: 'Tanda tangan selesai',
+    paymentStillRequired: 'Tanda tangan Anda telah selesai. Pembayaran yang diminta masih harus dilakukan.',
+    paymentCancelled: 'Pembayaran dibatalkan. Tanda tangan Anda telah disimpan dan pembayaran yang diminta masih harus dilakukan.',
+    continueToPayment: 'Lanjut ke Pembayaran',
+    startingPayment: 'Membuka pembayaran aman...',
+    paymentStartFailed: 'Tanda tangan Anda telah disimpan, tetapi halaman pembayaran tidak dapat dibuka. Silakan coba lagi.',
     protectedBy: 'Dilindungi dengan enkripsi SSL 256-bit & pencatatan audit',
     poweredBy: 'Tanda tangan elektronik aman didukung oleh <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 

@@ -27,6 +27,14 @@ window.FastSignLocales.el = {
     legalAgreement: 'Συμφωνώ ότι η ηλεκτρονική υπογραφή μου σε αυτό το έγγραφο έχει την ίδια ισχύ με χειρόγραφη υπογραφή σύμφωνα με τον eIDAS και τους ισχύοντες κανονισμούς ηλεκτρονικών υπογραφών. Διαβάστε τους <a href="terms.html" class="underline hover:text-black">Όρους Χρήσης</a> και την <a href="privacy.html" class="underline hover:text-black">Πολιτική Απορρήτου.</a>',
 
     signButton: 'Συμφωνώ & Υπογράφω',
+    signAndPayButton: 'Υπογραφή & Πληρωμή',
+    paymentRequiredAfterSigning: 'Απαιτείται πληρωμή μετά την υπογραφή',
+    signatureCompletePaymentPending: 'Η υπογραφή ολοκληρώθηκε',
+    paymentStillRequired: 'Η υπογραφή σας ολοκληρώθηκε. Η ζητούμενη πληρωμή παραμένει σε εκκρεμότητα.',
+    paymentCancelled: 'Η πληρωμή ακυρώθηκε. Η υπογραφή σας έχει αποθηκευτεί και η ζητούμενη πληρωμή παραμένει σε εκκρεμότητα.',
+    continueToPayment: 'Συνέχεια στην Πληρωμή',
+    startingPayment: 'Άνοιγμα ασφαλούς πληρωμής...',
+    paymentStartFailed: 'Η υπογραφή σας έχει αποθηκευτεί, αλλά δεν ήταν δυνατό να ανοίξει η σελίδα πληρωμής. Δοκιμάστε ξανά.',
     protectedBy: 'Προστασία με κρυπτογράφηση SSL 256-bit και καταγραφή ενεργειών',
     poweredBy: 'Ασφαλείς ηλεκτρονικές υπογραφές μέσω <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 

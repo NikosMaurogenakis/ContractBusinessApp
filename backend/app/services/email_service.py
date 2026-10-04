@@ -8,14 +8,32 @@ from app.core.config import settings
 sender_email = settings.SUPER_ADMIN_EMAIL
 sender_password = settings.SUPER_SENDER_PASSWORD
 
+SIGNING_MAGIC_TOKEN_LIFETIME = timedelta(
+    days=7
+)
+
 def create_signing_magic_token(
     receiver_email: str,
     secure_token: str,
     signer_id: str | None = None
 ):
+    now = datetime.now(
+        timezone.utc
+    )
+
     payload = {
-        "sub": receiver_email.lower().strip(),
-        "doc": secure_token
+        "type": "signing_magic",
+        "sub": (
+            receiver_email
+            .lower()
+            .strip()
+        ),
+        "doc": secure_token,
+        "iat": now,
+        "exp": (
+            now
+            + SIGNING_MAGIC_TOKEN_LIFETIME
+        )
     }
 
     if signer_id:

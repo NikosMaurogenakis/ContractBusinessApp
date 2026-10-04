@@ -189,50 +189,6 @@ async def check_for_reminders_multi_signer():
             print(f"Error in background multi-signer reminder task: {e}")
 
         await asyncio.sleep(10)
-        
-async def check_for_reminders_real():
-    while True:
-        try:
-            db = SessionLocal()
-            three_days_ago = datetime.now(timezone.utc) - timedelta(days=3)
-
-            pending_docs = db.query(models.Document).filter(
-                models.Document.status == "pending",
-                models.Document.signer_email.isnot(None),
-                models.Document.reminder_sent == False,
-                models.Document.created_at <= three_days_ago
-            ).all()
-
-            pending_docs = [
-                doc
-                for doc in pending_docs
-                if not _is_document_expired(doc)
-            ]
-
-            for doc in pending_docs:
-                send_reminder_email(
-                    doc.signer_email,
-                    doc.title,
-                    doc.secure_token
-                )
-
-                doc.reminder_sent = True
-
-                _add_document_activity(
-                    db,
-                    doc,
-                    "reminder_sent",
-                    doc.signer_email
-                )
-
-                db.commit()
-
-            db.close()
-        except Exception as e:
-            print(f"Error in background reminder task: {e}")
-
-        await asyncio.sleep(86400)
-
 
 async def cleanup_deleted_documents():
     while True:

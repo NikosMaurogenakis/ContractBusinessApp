@@ -9,7 +9,7 @@ function checkTokenExp() {
     return true;
 }
 
-let userPlan;
+let userPlan = null;
 let userDocCount = 0;
 
 if (!localStorage.getItem('fastsign_logged_in')) {
@@ -113,6 +113,10 @@ async function loadUserData() {
 
     userPlan = userData.subscription_plan;
     userDocCount = userData.documents_count || 0;
+
+    if (typeof currentTab !== 'undefined' && currentTab === 'agreements') {
+        loadRecentAgreements();
+    }
 
     if (userPlan !== 'pro' && userDocCount >= 5) {
         activateUploadLimit();
@@ -4045,6 +4049,108 @@ function getExpirationHtml(expiresOn, isSigned) {
     `;
 }
 
+function formatPaymentAmount(payment) {
+    return new Intl.NumberFormat(
+        'en-US',
+        {
+            style: 'currency',
+            currency:
+                payment.currency || 'EUR'
+        }
+    ).format(
+        Number(payment.amount_cents) / 100
+    );
+}
+
+function getPaymentChipHtml(
+    docData,
+    isSigned,
+    isInactive,
+    isExpired
+) {
+    const payment = docData.payment;
+
+    if (payment) {
+        const status =
+            String(
+                payment.status || 'unpaid'
+            ).toLowerCase();
+
+        const styleMap = {
+            paid:
+                'bg-green-50 text-green-700 border-green-200',
+            processing:
+                'bg-blue-50 text-blue-700 border-blue-200',
+            failed:
+                'bg-red-50 text-red-700 border-red-200',
+            refunded:
+                'bg-gray-100 text-gray-600 border-gray-200',
+            unpaid:
+                'bg-amber-50 text-amber-700 border-amber-200'
+        };
+
+        const css =
+            styleMap[status]
+            || styleMap.unpaid;
+
+        const label =
+            status.charAt(0).toUpperCase()
+            + status.slice(1);
+
+        return `
+            <button
+                type="button"
+                onclick="openPaymentModal('${docData.secure_token}')"
+                class="inline-flex items-center px-2.5 py-1 rounded-lg border text-xs font-bold ${css} hover:opacity-80 transition-opacity whitespace-nowrap"
+            >
+                ${formatPaymentAmount(payment)} · ${label}
+            </button>
+        `;
+    }
+
+    const canCollect =
+        !isSigned
+        && !isInactive
+        && !isExpired
+        && !docData.has_signers;
+
+    if (!canCollect || userPlan === null) {
+        return '';
+    }
+
+    if (userPlan !== 'pro') {
+        return `
+            <button
+                type="button"
+                onclick="openPaymentModal('${docData.secure_token}')"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-500 hover:text-black hover:border-gray-300 transition-colors whitespace-nowrap"
+            >
+                <svg class="w-3.5 h-3.5"
+                     fill="none"
+                     stroke="currentColor"
+                     viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          stroke-width="2"
+                          d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z">
+                    </path>
+                </svg>
+                Collect payment · Pro
+            </button>
+        `;
+    }
+
+    return `
+        <button
+            type="button"
+            onclick="openPaymentModal('${docData.secure_token}')"
+            class="inline-flex items-center px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-600 hover:text-black hover:border-gray-300 transition-colors whitespace-nowrap"
+        >
+            + Collect payment
+        </button>
+    `;
+}
+
 function generateAgreementHTML(docData, isFirst = false, isLast = false) {
     const isSigned = docData.status === 'signed';
     const isCancelled = docData.status === 'cancelled';
@@ -4053,7 +4159,7 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
     const isExpired = !!docData.expires_on && new Date().toISOString().slice(0, 10) > docData.expires_on;
 
     const expirationHtml = getExpirationHtml(docData.expires_on, isSigned || isInactive);
-
+    const paymentHtml = getPaymentChipHtml(docData, isSigned, isInactive, isExpired);
     const previewUrl = isSigned
         ? `${API_URL}/documents/view-signed/${docData.secure_token}`
         : `${API_URL}/documents/view/${docData.secure_token}`;
@@ -4166,7 +4272,13 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
                     ${!isSigned && !isInactive && docData.reminder_sent ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 select-none uppercase tracking-wider">🔔 Reminder Sent</span>` : ''}
                 </div>
                 <h4 id="doc-title-${docData.secure_token}" class="text-lg font-bold text-[#1A1A1A] line-clamp-2 break-words" title="${docData.title}">${docData.title}</h4>
-                <p class="text-sm text-[#8A857A]">${dateString}</p>
+                <div class="flex flex-wrap items-center gap-2 mt-1">
+                    <p class="text-sm text-[#8A857A]">
+                        ${dateString}
+                    </p>
+
+                    ${paymentHtml}
+                </div>
             </div>
             <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
                 ${mainActionButtons}
@@ -4347,6 +4459,587 @@ function refreshCurrentList() {
     } else {
         loadRecentAgreements();
     }
+}
+
+let currentPaymentToken = null;
+let currentPaymentData = null;
+
+function showPaymentState(stateId) {
+    [
+        'payment-loading-state',
+        'payment-pro-state',
+        'payment-connect-state',
+        'payment-form-state'
+    ].forEach(id => {
+        document
+            .getElementById(id)
+            ?.classList.add('hidden');
+    });
+
+    document
+        .getElementById(stateId)
+        ?.classList.remove('hidden');
+}
+
+function closePaymentModal() {
+    currentPaymentToken = null;
+    currentPaymentData = null;
+
+    document
+        .getElementById('payment-request-modal')
+        .classList.add('hidden');
+}
+
+function populatePaymentForm(payment) {
+    const amountInput =
+        document.getElementById(
+            'payment-amount-input'
+        );
+
+    const descriptionInput =
+        document.getElementById(
+            'payment-description-input'
+        );
+
+    const count =
+        document.getElementById(
+            'payment-description-count'
+        );
+
+    const removeBtn =
+        document.getElementById(
+            'remove-payment-btn'
+        );
+
+    const saveBtn =
+        document.getElementById(
+            'save-payment-btn'
+        );
+
+    const statusRow =
+        document.getElementById(
+            'payment-status-row'
+        );
+
+    const statusValue =
+        document.getElementById(
+            'payment-status-value'
+        );
+
+    const notice =
+        document.getElementById(
+            'payment-form-notice'
+        );
+
+    const modalTitle =
+        document.getElementById(
+            'payment-modal-title'
+        );
+
+    notice.classList.add('hidden');
+    notice.textContent = '';
+
+    if (!payment) {
+        modalTitle.textContent =
+            'Collect Payment';
+
+        amountInput.value = '';
+        descriptionInput.value = '';
+        count.textContent = '0';
+
+        amountInput.disabled = false;
+        descriptionInput.disabled = false;
+
+        removeBtn.classList.add('hidden');
+        statusRow.classList.add('hidden');
+
+        saveBtn.classList.remove('hidden');
+        saveBtn.textContent =
+            'Add Payment Request';
+
+        return;
+    }
+
+    currentPaymentData = payment;
+
+    modalTitle.textContent =
+        payment.status === 'paid'
+            ? 'Payment Details'
+            : 'Payment Request';
+
+    amountInput.value =
+        (
+            Number(payment.amount_cents)
+            / 100
+        ).toFixed(2);
+
+    descriptionInput.value =
+        payment.description || '';
+
+    count.textContent =
+        String(
+            descriptionInput.value.length
+        );
+
+    statusValue.textContent =
+        String(payment.status)
+            .charAt(0)
+            .toUpperCase()
+        + String(payment.status).slice(1);
+
+    statusRow.classList.remove('hidden');
+
+    const locked =
+        payment.status === 'paid'
+        || payment.status === 'processing'
+        || userPlan !== 'pro';
+
+    amountInput.disabled = locked;
+    descriptionInput.disabled = locked;
+
+    if (
+        payment.status !== 'paid'
+        && payment.status !== 'processing'
+    ) {
+        removeBtn.classList.remove(
+            'hidden'
+        );
+    } else {
+        removeBtn.classList.add(
+            'hidden'
+        );
+    }
+
+    if (locked) {
+        saveBtn.classList.add('hidden');
+    } else {
+        saveBtn.classList.remove(
+            'hidden'
+        );
+
+        saveBtn.textContent =
+            'Save Changes';
+    }
+
+    if (
+        userPlan !== 'pro'
+        && payment.status !== 'paid'
+    ) {
+        notice.textContent =
+            'This existing payment request remains active. Upgrade to Pro to edit it.';
+
+        notice.classList.remove(
+            'hidden'
+        );
+    }
+}
+
+async function openPaymentModal(token) {
+    if (!checkTokenExp()) return;
+
+    currentPaymentToken = token;
+    currentPaymentData = null;
+
+    document
+        .getElementById(
+            'payment-request-modal'
+        )
+        .classList.remove('hidden');
+
+    showPaymentState(
+        'payment-loading-state'
+    );
+
+    const errorEl =
+        document.getElementById(
+            'payment-form-error'
+        );
+
+    errorEl.classList.add('hidden');
+    errorEl.textContent = '';
+
+    try {
+        const paymentResponse =
+            await apiFetch(
+                `/api/payments/documents/${token}`
+            );
+
+        if (paymentResponse.status === 401) {
+            await redirectToExpiredLogin(
+                paymentResponse
+            );
+            return;
+        }
+
+        if (!paymentResponse.ok) {
+            const error =
+                await paymentResponse
+                    .json()
+                    .catch(() => ({}));
+
+            throw new Error(
+                error.detail
+                || 'Could not load payment details.'
+            );
+        }
+
+        const paymentResult =
+            await paymentResponse.json();
+
+        const payment =
+            paymentResult.payment;
+
+        if (!payment && userPlan !== 'pro') {
+            showPaymentState(
+                'payment-pro-state'
+            );
+            return;
+        }
+
+        if (!payment) {
+            const connectResponse =
+                await apiFetch(
+                    '/api/payments/connect/status'
+                );
+
+            if (connectResponse.status === 401) {
+                await redirectToExpiredLogin(
+                    connectResponse
+                );
+                return;
+            }
+
+            if (!connectResponse.ok) {
+                throw new Error(
+                    'Could not check Stripe connection.'
+                );
+            }
+
+            const connectStatus =
+                await connectResponse.json();
+
+            if (
+                !connectStatus
+                    .ready_for_payments
+            ) {
+                showPaymentState(
+                    'payment-connect-state'
+                );
+                return;
+            }
+        }
+
+        populatePaymentForm(payment);
+
+        showPaymentState(
+            'payment-form-state'
+        );
+
+    } catch (error) {
+        console.error(error);
+
+        showPaymentState(
+            'payment-form-state'
+        );
+
+        errorEl.textContent =
+            error.message
+            || 'Could not load payment details.';
+
+        errorEl.classList.remove(
+            'hidden'
+        );
+    }
+}
+
+async function startStripeConnect() {
+    const btn =
+        document.getElementById(
+            'connect-stripe-payment-btn'
+        );
+
+    const originalText =
+        btn.textContent;
+
+    btn.textContent =
+        'Opening Stripe...';
+
+    btn.disabled = true;
+
+    try {
+        const response =
+            await apiFetch(
+                '/api/payments/connect/onboard',
+                {
+                    method: 'POST'
+                }
+            );
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(
+                response
+            );
+            return;
+        }
+
+        const data =
+            await response
+                .json()
+                .catch(() => ({}));
+
+        if (!response.ok) {
+            throw new Error(
+                data.detail
+                || 'Could not start Stripe onboarding.'
+            );
+        }
+
+        window.location.href =
+            data.url;
+
+    } catch (error) {
+        showToast(
+            error.message
+            || 'Could not connect Stripe.',
+            'error'
+        );
+
+        btn.textContent =
+            originalText;
+
+        btn.disabled = false;
+    }
+}
+
+async function savePaymentRequest() {
+    if (
+        !currentPaymentToken
+        || userPlan !== 'pro'
+    ) {
+        return;
+    }
+
+    const amountInput =
+        document.getElementById(
+            'payment-amount-input'
+        );
+
+    const descriptionInput =
+        document.getElementById(
+            'payment-description-input'
+        );
+
+    const errorEl =
+        document.getElementById(
+            'payment-form-error'
+        );
+
+    const btn =
+        document.getElementById(
+            'save-payment-btn'
+        );
+
+    const amount =
+        amountInput.value.trim();
+
+    const amountNumber =
+        Number(amount);
+
+    if (
+        !Number.isFinite(amountNumber)
+        || amountNumber < 0.50
+        || amountNumber > 1000000
+    ) {
+        errorEl.textContent =
+            'Enter an amount between €0.50 and €1,000,000.00.';
+
+        errorEl.classList.remove(
+            'hidden'
+        );
+
+        return;
+    }
+
+    if (
+        !/^\d+(\.\d{1,2})?$/.test(
+            amount
+        )
+    ) {
+        errorEl.textContent =
+            'Use no more than 2 decimal places.';
+
+        errorEl.classList.remove(
+            'hidden'
+        );
+
+        return;
+    }
+
+    errorEl.classList.add('hidden');
+
+    const originalText =
+        btn.textContent;
+
+    btn.textContent = 'Saving...';
+    btn.disabled = true;
+
+    try {
+        const response =
+            await apiFetch(
+                `/api/payments/documents/${currentPaymentToken}`,
+                {
+                    method: 'PUT',
+                    body: {
+                        amount: amount,
+                        description:
+                            descriptionInput
+                                .value
+                                .trim()
+                                || null
+                    }
+                }
+            );
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(
+                response
+            );
+            return;
+        }
+
+        const data =
+            await response
+                .json()
+                .catch(() => ({}));
+
+        if (!response.ok) {
+            throw new Error(
+                data.detail
+                || 'Could not save payment request.'
+            );
+        }
+
+        closePaymentModal();
+
+        showToast(
+            'Payment request saved.',
+            'success'
+        );
+
+        refreshCurrentList();
+
+    } catch (error) {
+        errorEl.textContent =
+            error.message
+            || 'Could not save payment request.';
+
+        errorEl.classList.remove(
+            'hidden'
+        );
+
+    } finally {
+        btn.textContent =
+            originalText;
+
+        btn.disabled = false;
+    }
+}
+
+async function removePaymentRequest() {
+    if (!currentPaymentToken) return;
+
+    const confirmed =
+        window.confirm(
+            'Remove this payment request from the agreement?'
+        );
+
+    if (!confirmed) return;
+
+    const btn =
+        document.getElementById(
+            'remove-payment-btn'
+        );
+
+    const originalText =
+        btn.textContent;
+
+    btn.textContent = 'Removing...';
+    btn.disabled = true;
+
+    try {
+        const response =
+            await apiFetch(
+                `/api/payments/documents/${currentPaymentToken}`,
+                {
+                    method: 'DELETE'
+                }
+            );
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(
+                response
+            );
+            return;
+        }
+
+        const data =
+            await response
+                .json()
+                .catch(() => ({}));
+
+        if (!response.ok) {
+            throw new Error(
+                data.detail
+                || 'Could not remove payment request.'
+            );
+        }
+
+        closePaymentModal();
+
+        showToast(
+            'Payment request removed.',
+            'success'
+        );
+
+        refreshCurrentList();
+
+    } catch (error) {
+        showToast(
+            error.message
+            || 'Could not remove payment request.',
+            'error'
+        );
+
+    } finally {
+        btn.textContent =
+            originalText;
+
+        btn.disabled = false;
+    }
+}
+
+const paymentDescriptionInput =
+    document.getElementById(
+        'payment-description-input'
+    );
+
+if (paymentDescriptionInput) {
+    paymentDescriptionInput
+        .addEventListener(
+            'input',
+            () => {
+                document
+                    .getElementById(
+                        'payment-description-count'
+                    )
+                    .textContent =
+                        String(
+                            paymentDescriptionInput
+                                .value
+                                .length
+                        );
+            }
+        );
 }
 
 function getExpirationDateFromDays(days) {

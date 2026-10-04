@@ -27,6 +27,14 @@ window.FastSignLocales.it = {
     legalAgreement: 'Accetto che la mia firma elettronica su questo documento abbia la stessa validità di una firma autografa ai sensi di eIDAS e delle normative applicabili sulle firme elettroniche. Consulta i nostri <a href="terms.html" class="underline hover:text-black">Termini di servizio</a> e la nostra <a href="privacy.html" class="underline hover:text-black">Informativa sulla privacy.</a>',
 
     signButton: 'Accetta e firma il documento',
+    signAndPayButton: 'Firma e paga',
+    paymentRequiredAfterSigning: 'Pagamento richiesto dopo la firma',
+    signatureCompletePaymentPending: 'Firma completata',
+    paymentStillRequired: 'La firma è stata completata. Il pagamento richiesto è ancora dovuto.',
+    paymentCancelled: 'Il pagamento è stato annullato. La firma è stata salvata e il pagamento richiesto è ancora dovuto.',
+    continueToPayment: 'Continua al pagamento',
+    startingPayment: 'Apertura del pagamento sicuro...',
+    paymentStartFailed: 'La firma è stata salvata, ma non è stato possibile aprire la pagina di pagamento. Riprova.',
     protectedBy: 'Protetto con crittografia SSL a 256 bit e registrazione delle attività',
     poweredBy: 'Firme elettroniche sicure offerte da <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 

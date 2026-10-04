@@ -27,6 +27,14 @@ window.FastSignLocales.nl = {
     legalAgreement: 'Ik ga ermee akkoord dat mijn elektronische handtekening op dit document dezelfde rechtsgeldigheid heeft als een handgeschreven handtekening overeenkomstig eIDAS en de toepasselijke regelgeving voor elektronische handtekeningen. Lees onze <a href="terms.html" class="underline hover:text-black">Servicevoorwaarden</a> en ons <a href="privacy.html" class="underline hover:text-black">Privacybeleid.</a>',
 
     signButton: 'Akkoord en document ondertekenen',
+    signAndPayButton: 'Ondertekenen en betalen',
+    paymentRequiredAfterSigning: 'Betaling vereist na ondertekening',
+    signatureCompletePaymentPending: 'Ondertekening voltooid',
+    paymentStillRequired: 'Uw handtekening is voltooid. De gevraagde betaling staat nog open.',
+    paymentCancelled: 'De betaling is geannuleerd. Uw handtekening is opgeslagen en de gevraagde betaling staat nog open.',
+    continueToPayment: 'Doorgaan naar betaling',
+    startingPayment: 'Beveiligde betaling openen...',
+    paymentStartFailed: 'Uw handtekening is opgeslagen, maar de betaalpagina kon niet worden geopend. Probeer het opnieuw.',
     protectedBy: 'Beveiligd met 256-bits SSL-versleuteling en activiteitenregistratie',
     poweredBy: 'Veilige elektronische handtekeningen mogelijk gemaakt door <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 

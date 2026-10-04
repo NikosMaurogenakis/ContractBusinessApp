@@ -27,6 +27,14 @@ window.FastSignLocales.zh = {
     legalAgreement: '我在此具有法律约束力地同意，我在此文档上的电子签名根据 eIDAS 及全球电子签名法规，与手写签名具有同等效力。请阅读我们的 <a href="terms.html" class="underline hover:text-black">服务条款</a> 和 <a href="privacy.html" class="underline hover:text-black">隐私政策。</a>',
 
     signButton: '同意并签署文档',
+    signAndPayButton: '签署并付款',
+    paymentRequiredAfterSigning: '签署后需要付款',
+    signatureCompletePaymentPending: '签署已完成',
+    paymentStillRequired: '您的签署已完成。所要求的付款仍待完成。',
+    paymentCancelled: '付款已取消。您的签署已保存，所要求的付款仍待完成。',
+    continueToPayment: '继续付款',
+    startingPayment: '正在打开安全付款页面...',
+    paymentStartFailed: '您的签署已保存，但无法打开付款页面。请重试。',
     protectedBy: '受 256 位 SSL 加密和审计日志保护',
     poweredBy: '安全电子签名由 <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a> 提供',
 

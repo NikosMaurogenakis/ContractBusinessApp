@@ -27,6 +27,14 @@ window.FastSignLocales.uk = {
     legalAgreement: 'Я юридично погоджуюся з тим, що мій електронний підпис на цьому документі має таку саму юридичну силу, як і власноручний підпис, відповідно до eIDAS та глобальних норм щодо електронних підписів. Ознайомтеся з нашими <a href="terms.html" class="underline hover:text-black">Умовами використання</a> та <a href="privacy.html" class="underline hover:text-black">Політикою конфіденційності.</a>',
 
     signButton: 'Погодитися та підписати документ',
+    signAndPayButton: 'Підписати та оплатити',
+    paymentRequiredAfterSigning: 'Після підписання необхідна оплата',
+    signatureCompletePaymentPending: 'Підпис завершено',
+    paymentStillRequired: 'Ваш підпис завершено. Запитаний платіж усе ще очікує на оплату.',
+    paymentCancelled: 'Платіж було скасовано. Ваш підпис збережено, а запитаний платіж усе ще очікує на оплату.',
+    continueToPayment: 'Перейти до оплати',
+    startingPayment: 'Відкривається захищена оплата...',
+    paymentStartFailed: 'Ваш підпис збережено, але сторінку оплати не вдалося відкрити. Спробуйте ще раз.',
     protectedBy: 'Захищено 256-бітним SSL-шифруванням і журналюванням аудиту',
     poweredBy: 'Безпечні електронні підписи від <a href="index.html" class="font-bold text-gray-500 hover:text-black transition">FastSign.</a>',
 
