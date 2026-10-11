@@ -28,6 +28,7 @@ window.FastSignLocales.ja = {
 
     signButton: '同意して文書に署名',
     signAndPayButton: '署名して支払う',
+    adaptivePricingNotice: 'Stripeで現地通貨による支払いを選択すると、為替レートに換算手数料が含まれる場合があります。お支払い前に最終金額をご確認ください。選択可能な場合は元の通貨でもお支払いいただけます。銀行から別途手数料が請求される場合もあります。',
     paymentRequiredAfterSigning: '署名後にお支払いが必要です',
     signatureCompletePaymentPending: '署名が完了しました',
     paymentStillRequired: '署名は完了しました。要求されたお支払いがまだ完了していません。',

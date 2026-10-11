@@ -24,7 +24,12 @@ window.FastSignLegalLocales.pl = {
     sessionExpiredInactive:
         'Dla Twojego bezpieczeństwa wylogowano Cię z powodu braku aktywności. Zaloguj się ponownie.',
 
-    lastUpdated: 'Ostatnia aktualizacja: czerwiec 2026',
+    lastUpdated: 'Ostatnia aktualizacja: 10 października 2026',
+
+    termsPaymentCollectionTitle: 'Płatności pobierane na podstawie umów',
+    termsPaymentCollectionBody1: `FastSign umożliwia uprawnionym firmom żądanie i otrzymywanie płatności od klientów za pośrednictwem Stripe Connect. Płatności są przetwarzane na połączonym koncie Stripe firmy, niezależnie od płatności za subskrypcję FastSign.`,
+    termsPaymentCollectionBody2: `FastSign obecnie nie pobiera dodatkowych opłat transakcyjnych za te płatności. Stripe nalicza firmie własne opłaty za przetwarzanie płatności. Zależą one od kraju, metody płatności, rodzaju karty, waluty i obowiązującego cennika Stripe.`,
+    termsPaymentCollectionBody3: `Kwota zapłacona przez klienta może różnić się od kwoty netto otrzymanej przez firmę. Firmy odpowiadają za transakcje swoich klientów, w tym zwroty i spory, zgodnie z warunkami Stripe oraz obowiązującym prawem. FastSign zapewnia integrację techniczną i nie jest sprzedawcą towarów ani usług objętych umową. Zobacz <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">cennik Stripe</a>.`,
 
     termsTitle: 'Warunki korzystania z usługi',
 

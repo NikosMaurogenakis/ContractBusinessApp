@@ -21,7 +21,12 @@ window.FastSignLegalLocales.ja = {
     sessionExpiredMaxAge: 'セキュリティ保護のため、60日経過後にログアウトされました。もう一度ログインしてください。',
     sessionExpiredInactive: 'セキュリティ保護のため、一定時間操作がなかったためログアウトされました。もう一度ログインしてください。',
 
-    lastUpdated: '最終更新：2026年6月',
+    lastUpdated: '最終更新：2026年10月10日',
+
+    termsPaymentCollectionTitle: '契約を通じて受け取る支払い',
+    termsPaymentCollectionBody1: `FastSign は、対象となる事業者が Stripe Connect を通じて顧客に支払いを請求し、受け取ることを可能にします。支払いは事業者の連携済み Stripe アカウントで処理され、FastSign のサブスクリプション料金とは別に扱われます。`,
+    termsPaymentCollectionBody2: `現在、FastSign はこれらの支払いに追加の取引手数料を課していません。Stripe の決済処理手数料は事業者に請求され、国、決済方法、カードの種類、通貨、および適用される Stripe の料金体系によって異なります。`,
+    termsPaymentCollectionBody3: `顧客の支払金額と事業者が受け取る正味金額は異なる場合があります。事業者は Stripe の規約および適用法に従い、返金や支払いに関する異議申し立てを含む顧客取引に責任を負います。FastSign は技術的な連携機能を提供するものであり、契約対象の商品やサービスの販売者ではありません。<a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">Stripe の料金</a>をご確認ください。`,
 
     termsTitle: '利用規約',
 

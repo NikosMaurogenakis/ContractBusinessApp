@@ -28,6 +28,7 @@ window.FastSignLocales.de = {
 
     signButton: 'Zustimmen & Dokument unterschreiben',
     signAndPayButton: 'Unterschreiben & bezahlen',
+    adaptivePricingNotice: 'Bei Zahlungen in Ihrer Landeswährung kann der Stripe-Wechselkurs Umrechnungskosten enthalten. Prüfen Sie vor dem Bezahlen den Endbetrag. Falls verfügbar, können Sie die ursprüngliche Währung wählen. Ihre Bank kann ebenfalls Gebühren berechnen.',
     paymentRequiredAfterSigning: 'Zahlung nach der Unterzeichnung erforderlich',
     signatureCompletePaymentPending: 'Unterschrift abgeschlossen',
     paymentStillRequired: 'Ihre Unterschrift ist abgeschlossen. Die angeforderte Zahlung ist noch ausstehend.',

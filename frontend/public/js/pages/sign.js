@@ -29,6 +29,14 @@ const SIGN_BACKEND_ERROR_KEYS = {
     'Duplicate recipient field value': 'completeRequiredFields'
 };
 
+function paymentCurrencyFactor(currency) {
+    const zeroDecimal = new Set([
+        'bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga',
+        'pyg', 'rwf', 'ugx', 'vnd', 'vuv', 'xaf', 'xof', 'xpf'
+    ]);
+    return zeroDecimal.has(String(currency || '').toLowerCase()) ? 1 : 100;
+}
+
 function translateSignerBackendError(detail, fallbackKey = 'failedToSign') {
     if (!detail || typeof detail !== 'string') {
         return signT(fallbackKey);
@@ -154,7 +162,7 @@ function formatAgreementPayment(payment) {
                 payment.currency || 'EUR'
         }
     ).format(
-        Number(payment.amount_cents) / 100
+        Number(payment.amount_cents) / paymentCurrencyFactor(payment.currency)
     );
 }
 
@@ -323,6 +331,11 @@ function showPaymentPendingState(
                     class="text-xl font-extrabold text-black"
                 ></span>
             </div>
+            
+            <p data-i18n="adaptivePricingNotice"
+            class="text-xs text-gray-500 leading-relaxed max-w-sm mx-auto mb-5">
+                ${signT('adaptivePricingNotice')}
+            </p>
 
             <div>
                 <button

@@ -24,7 +24,12 @@ window.FastSignLegalLocales.en = {
     sessionExpiredInactive:
         "For your security, you've been logged out due to inactivity. Please log in again.",
 
-    lastUpdated: 'Last updated: June 2026',
+    lastUpdated: 'Last updated: October 10, 2026',
+
+    termsPaymentCollectionTitle: 'Payments Collected Through Agreements',
+    termsPaymentCollectionBody1: `FastSign enables eligible businesses to request and collect customer payments through Stripe Connect. These payments are processed through the business's connected Stripe account, separately from FastSign subscription payments.`,
+    termsPaymentCollectionBody2: `FastSign currently charges no additional transaction fees for these payments. Stripe charges its own processing fees to the connected business. Fees depend on the country, payment method, card type, currency, and applicable Stripe pricing.`,
+    termsPaymentCollectionBody3: `The amount paid by a customer may differ from the net amount received by the business. Businesses are responsible for their customer transactions, including refunds and disputes, under Stripe's terms and applicable law. FastSign provides the technical integration and is not the seller of the goods or services covered by an agreement. See <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">Stripe's pricing</a>.`,
 
     termsTitle: 'Terms of Service',
 

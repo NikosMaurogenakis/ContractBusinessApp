@@ -28,6 +28,7 @@ window.FastSignLocales.tr = {
 
     signButton: 'Kabul Et ve Belgeyi İmzala',
     signAndPayButton: 'İmzala ve Öde',
+    adaptivePricingNotice: 'Stripe üzerinden yerel para biriminizle ödeme yapmak, döviz kuruna dahil edilmiş ek dönüşüm maliyetleri içerebilir. Ödeme yapmadan önce toplam tutarı kontrol edin. Sunuluyorsa orijinal para birimini seçebilirsiniz. Bankanız da ücret alabilir.',
     paymentRequiredAfterSigning: 'İmzadan sonra ödeme gereklidir',
     signatureCompletePaymentPending: 'İmza tamamlandı',
     paymentStillRequired: 'İmzanız tamamlandı. Talep edilen ödeme hâlâ bekliyor.',

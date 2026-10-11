@@ -542,8 +542,9 @@
                         </label>
 
                         <div class="relative">
-                            <span class="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-gray-500">
-                                €
+                            <span id="payment-currency-label"
+                                class="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-gray-500 text-sm">
+                                EUR
                             </span>
 
                             <input id="payment-amount-input"
@@ -553,7 +554,13 @@
                                 step="0.01"
                                 placeholder="250.00"
                                 class="w-full pl-9 pr-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black">
-                        </div>
+                            </div>
+
+                    <p class="mt-2 text-xs text-gray-500 leading-relaxed">
+                        Stripe processing fees apply to payments you receive.
+                        FastSign charges no additional transaction fee.
+                        <a href="https://stripe.com/pricing" target="_blank" rel="noopener noreferrer" class="font-semibold text-blue-600 hover:underline">View Stripe's pricing</a>.
+                    </p>
                     </div>
 
                     <div class="mb-3">

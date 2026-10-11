@@ -28,6 +28,7 @@ window.FastSignLocales.en = {
 
     signButton: 'Agree & Sign Document',
     signAndPayButton: 'Sign & Pay',
+    adaptivePricingNotice: 'Paying in your local currency through Stripe may include a conversion cost in the exchange rate. Check the final amount before paying. Where available, you can choose the original currency instead. Your bank may also charge fees.',
     paymentRequiredAfterSigning: 'Payment required after signing',
     signatureCompletePaymentPending: 'Signature complete',
     paymentStillRequired: 'Your signature is complete. The requested payment is still due.',

@@ -21,7 +21,12 @@ window.FastSignLegalLocales.ko = {
     sessionExpiredMaxAge: '보안을 위해 60일 후 로그아웃되었습니다. 다시 로그인해 주세요.',
     sessionExpiredInactive: '보안을 위해 비활성 상태로 인해 로그아웃되었습니다. 다시 로그인해 주세요.',
 
-    lastUpdated: '최종 업데이트: 2026년 6월',
+    lastUpdated: '최종 업데이트: 2026년 10월 10일',
+
+    termsPaymentCollectionTitle: '계약을 통해 수령하는 결제',
+    termsPaymentCollectionBody1: `FastSign은 자격을 갖춘 사업자가 Stripe Connect를 통해 고객에게 결제를 요청하고 대금을 받을 수 있도록 합니다. 이러한 결제는 사업자의 연결된 Stripe 계정에서 처리되며 FastSign 구독 결제와 별개입니다.`,
+    termsPaymentCollectionBody2: `FastSign은 현재 이러한 결제에 추가 거래 수수료를 부과하지 않습니다. Stripe는 사업자에게 자체 결제 처리 수수료를 부과하며, 수수료는 국가, 결제 수단, 카드 유형, 통화 및 적용되는 Stripe 요금에 따라 달라집니다.`,
+    termsPaymentCollectionBody3: `고객이 지불한 금액은 사업자가 실제 수령하는 순금액과 다를 수 있습니다. 사업자는 Stripe 약관과 관련 법률에 따라 환불 및 분쟁을 포함한 고객 거래에 대한 책임을 집니다. FastSign은 기술적 연동 기능만 제공하며 계약 대상 상품이나 서비스의 판매자가 아닙니다. <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">Stripe 요금</a>을 확인하세요.`,
 
     termsTitle: '서비스 이용약관',
 

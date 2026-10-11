@@ -28,6 +28,7 @@ window.FastSignLocales.da = {
 
     signButton: 'Accepter og underskriv dokumentet',
     signAndPayButton: 'Underskriv og betal',
+    adaptivePricingNotice: 'Betaling i din lokale valuta via Stripe kan omfatte vekselomkostninger i valutakursen. Kontrollér det endelige beløb, før du betaler. Hvis muligheden findes, kan du vælge den oprindelige valuta. Din bank kan også opkræve gebyrer.',
     paymentRequiredAfterSigning: 'Betaling kræves efter underskrift',
     signatureCompletePaymentPending: 'Underskriften er gennemført',
     paymentStillRequired: 'Din underskrift er gennemført. Den anmodede betaling mangler stadig.',

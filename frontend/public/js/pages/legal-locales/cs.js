@@ -21,7 +21,12 @@ window.FastSignLegalLocales.cs = {
     sessionExpiredMaxAge: 'Z bezpečnostních důvodů jste byli po 60 dnech odhlášeni. Přihlaste se znovu.',
     sessionExpiredInactive: 'Z bezpečnostních důvodů jste byli odhlášeni kvůli neaktivitě. Přihlaste se znovu.',
 
-    lastUpdated: 'Poslední aktualizace: červen 2026',
+    lastUpdated: 'Poslední aktualizace: 10. října 2026',
+
+    termsPaymentCollectionTitle: 'Platby přijímané prostřednictvím smluv',
+    termsPaymentCollectionBody1: `FastSign umožňuje oprávněným podnikům požadovat a přijímat platby od zákazníků prostřednictvím Stripe Connect. Tyto platby jsou zpracovávány na propojeném účtu Stripe daného podniku, odděleně od plateb za předplatné FastSign.`,
+    termsPaymentCollectionBody2: `FastSign v současnosti za tyto platby neúčtuje žádné další transakční poplatky. Stripe účtuje podniku vlastní poplatky za zpracování plateb. Jejich výše závisí na zemi, platební metodě, typu karty, měně a platném ceníku Stripe.`,
+    termsPaymentCollectionBody3: `Částka zaplacená zákazníkem se může lišit od čisté částky, kterou podnik obdrží. Podniky odpovídají za transakce se svými zákazníky, včetně vrácení peněz a sporů, podle podmínek Stripe a platných právních předpisů. FastSign poskytuje technickou integraci a není prodejcem zboží ani služeb, kterých se smlouva týká. Viz <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">ceník Stripe</a>.`,
 
     termsTitle: 'Podmínky služby',
 

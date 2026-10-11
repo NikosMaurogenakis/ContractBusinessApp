@@ -28,6 +28,7 @@ window.FastSignLocales.ko = {
 
     signButton: '동의하고 문서 서명',
     signAndPayButton: '서명 및 결제',
+    adaptivePricingNotice: 'Stripe에서 현지 통화로 결제하면 환율에 환전 비용이 포함될 수 있습니다. 결제 전에 최종 금액을 확인하세요. 가능한 경우 원래 통화로 결제할 수도 있습니다. 은행에서 별도 수수료를 부과할 수 있습니다.',
     paymentRequiredAfterSigning: '서명 후 결제가 필요합니다',
     signatureCompletePaymentPending: '서명이 완료되었습니다',
     paymentStillRequired: '서명이 완료되었습니다. 요청된 결제가 아직 남아 있습니다.',

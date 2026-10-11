@@ -28,6 +28,7 @@ window.FastSignLocales.nl = {
 
     signButton: 'Akkoord en document ondertekenen',
     signAndPayButton: 'Ondertekenen en betalen',
+    adaptivePricingNotice: 'Betalen in uw lokale valuta via Stripe kan omrekenkosten in de wisselkoers bevatten. Controleer het eindbedrag voordat u betaalt. Indien beschikbaar kunt u de oorspronkelijke valuta kiezen. Uw bank kan ook kosten in rekening brengen.',
     paymentRequiredAfterSigning: 'Betaling vereist na ondertekening',
     signatureCompletePaymentPending: 'Ondertekening voltooid',
     paymentStillRequired: 'Uw handtekening is voltooid. De gevraagde betaling staat nog open.',

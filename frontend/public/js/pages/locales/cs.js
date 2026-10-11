@@ -28,6 +28,7 @@ window.FastSignLocales.cs = {
 
     signButton: 'Souhlasit a podepsat dokument',
     signAndPayButton: 'Podepsat a zaplatit',
+    adaptivePricingNotice: 'Platba v místní měně prostřednictvím Stripe může zahrnovat náklady na převod měny obsažené ve směnném kurzu. Před zaplacením zkontrolujte konečnou částku. Pokud je možnost dostupná, můžete zvolit původní měnu. Poplatky může účtovat také vaše banka.',
     paymentRequiredAfterSigning: 'Po podpisu je vyžadována platba',
     signatureCompletePaymentPending: 'Podpis byl dokončen',
     paymentStillRequired: 'Váš podpis byl dokončen. Požadovaná platba stále čeká na uhrazení.',

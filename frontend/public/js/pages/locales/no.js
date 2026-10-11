@@ -28,6 +28,7 @@ window.FastSignLocales.no = {
 
     signButton: 'Godta og signer dokumentet',
     signAndPayButton: 'Signer og betal',
+    adaptivePricingNotice: 'Betaling i lokal valuta via Stripe kan inkludere vekslingskostnader i valutakursen. Kontroller sluttbeløpet før du betaler. Hvis alternativet er tilgjengelig, kan du velge den opprinnelige valutaen. Banken din kan også kreve gebyrer.',
     paymentRequiredAfterSigning: 'Betaling kreves etter signering',
     signatureCompletePaymentPending: 'Signeringen er fullført',
     paymentStillRequired: 'Signeringen din er fullført. Den forespurte betalingen gjenstår.',

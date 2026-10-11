@@ -24,7 +24,12 @@ window.FastSignLegalLocales.nl = {
     sessionExpiredInactive:
         'Voor uw veiligheid bent u wegens inactiviteit uitgelogd. Log opnieuw in.',
 
-    lastUpdated: 'Laatst bijgewerkt: juni 2026',
+    lastUpdated: 'Laatst bijgewerkt: 10 oktober 2026',
+
+    termsPaymentCollectionTitle: 'Betalingen via overeenkomsten',
+    termsPaymentCollectionBody1: `FastSign stelt in aanmerking komende bedrijven in staat om via Stripe Connect betalingen van klanten aan te vragen en te ontvangen. Deze betalingen worden verwerkt via het gekoppelde Stripe-account van het bedrijf, los van FastSign-abonnementen.`,
+    termsPaymentCollectionBody2: `FastSign rekent momenteel geen extra transactiekosten voor deze betalingen. Stripe brengt eigen verwerkingskosten in rekening bij het bedrijf. Deze zijn afhankelijk van het land, de betaalmethode, het kaarttype, de valuta en de toepasselijke Stripe-tarieven.`,
+    termsPaymentCollectionBody3: `Het door de klant betaalde bedrag kan afwijken van het nettobedrag dat het bedrijf ontvangt. Bedrijven zijn verantwoordelijk voor hun klanttransacties, waaronder terugbetalingen en geschillen, volgens de voorwaarden van Stripe en de toepasselijke wetgeving. FastSign verzorgt de technische integratie en is niet de verkoper van de goederen of diensten waarop de overeenkomst betrekking heeft. Bekijk de <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">Stripe-tarieven</a>.`,
 
     termsTitle: 'Servicevoorwaarden',
 

@@ -28,6 +28,7 @@ window.FastSignLocales.zh = {
 
     signButton: '同意并签署文档',
     signAndPayButton: '签署并付款',
+    adaptivePricingNotice: '通过 Stripe 使用当地货币付款时，汇率可能包含额外的货币转换费用。付款前请确认最终金额。如有此选项，您可以选择使用原始货币付款。您的银行也可能收取费用。',
     paymentRequiredAfterSigning: '签署后需要付款',
     signatureCompletePaymentPending: '签署已完成',
     paymentStillRequired: '您的签署已完成。所要求的付款仍待完成。',

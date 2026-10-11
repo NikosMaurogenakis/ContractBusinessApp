@@ -21,7 +21,12 @@ window.FastSignLegalLocales.zh = {
     sessionExpiredMaxAge: '为了您的安全，您已在 60 天后退出登录。请重新登录。',
     sessionExpiredInactive: '为了您的安全，由于长时间未操作，您已退出登录。请重新登录。',
 
-    lastUpdated: '最后更新：2026 年 6 月',
+    lastUpdated: '最后更新：2026 年 10 月 10 日',
+
+    termsPaymentCollectionTitle: '通过协议收取的款项',
+    termsPaymentCollectionBody1: `FastSign 允许符合条件的企业通过 Stripe Connect 向客户请求并收取付款。这些付款通过企业关联的 Stripe 账户处理，与 FastSign 订阅付款相互独立。`,
+    termsPaymentCollectionBody2: `FastSign 目前不对这些付款收取额外的交易手续费。Stripe 会向企业收取相应的支付处理费用，具体取决于所在国家或地区、支付方式、银行卡类型、货币以及适用的 Stripe 定价。`,
+    termsPaymentCollectionBody3: `客户支付的金额可能与企业实际收到的净额不同。企业应根据 Stripe 条款及适用法律负责客户交易，包括退款和支付争议。FastSign 仅提供技术集成服务，并非协议所涉及商品或服务的销售方。请参阅 <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">Stripe 定价</a>。`,
 
     termsTitle: '服务条款',
 

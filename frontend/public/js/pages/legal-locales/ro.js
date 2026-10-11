@@ -21,7 +21,12 @@ window.FastSignLegalLocales.ro = {
     sessionExpiredMaxAge: 'Pentru siguranța dvs., ați fost deconectat după 60 de zile. Autentificați-vă din nou.',
     sessionExpiredInactive: 'Pentru siguranța dvs., ați fost deconectat din cauza inactivității. Autentificați-vă din nou.',
 
-    lastUpdated: 'Ultima actualizare: iunie 2026',
+    lastUpdated: 'Ultima actualizare: 10 octombrie 2026',
+
+    termsPaymentCollectionTitle: 'Plăți încasate prin acorduri',
+    termsPaymentCollectionBody1: `FastSign permite întreprinderilor eligibile să solicite și să primească plăți de la clienți prin Stripe Connect. Aceste plăți sunt procesate prin contul Stripe conectat al întreprinderii, separat de plățile pentru abonamentele FastSign.`,
+    termsPaymentCollectionBody2: `FastSign nu percepe în prezent comisioane suplimentare de tranzacție pentru aceste plăți. Stripe percepe întreprinderii propriile comisioane de procesare. Acestea depind de țară, metoda de plată, tipul cardului, monedă și tarifele Stripe aplicabile.`,
+    termsPaymentCollectionBody3: `Suma plătită de client poate diferi de suma netă primită de întreprindere. Întreprinderile sunt responsabile pentru tranzacțiile cu clienții, inclusiv rambursările și disputele, conform condițiilor Stripe și legislației aplicabile. FastSign furnizează integrarea tehnică și nu este vânzătorul bunurilor sau serviciilor care fac obiectul acordului. Consultați <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">tarifele Stripe</a>.`,
 
     termsTitle: 'Termeni și condiții',
 

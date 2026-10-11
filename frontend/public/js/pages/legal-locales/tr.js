@@ -21,7 +21,12 @@ window.FastSignLegalLocales.tr = {
     sessionExpiredMaxAge: 'Güvenliğiniz için 60 gün sonra oturumunuz kapatıldı. Lütfen tekrar giriş yapın.',
     sessionExpiredInactive: 'Güvenliğiniz için işlem yapılmadığından oturumunuz kapatıldı. Lütfen tekrar giriş yapın.',
 
-    lastUpdated: 'Son güncelleme: Haziran 2026',
+    lastUpdated: 'Son güncelleme: 10 Ekim 2026',
+
+    termsPaymentCollectionTitle: 'Sözleşmeler Üzerinden Alınan Ödemeler',
+    termsPaymentCollectionBody1: `FastSign, uygun işletmelerin Stripe Connect aracılığıyla müşterilerinden ödeme talep etmesine ve tahsil etmesine olanak tanır. Bu ödemeler, FastSign abonelik ödemelerinden ayrı olarak işletmenin bağlı Stripe hesabı üzerinden işlenir.`,
+    termsPaymentCollectionBody2: `FastSign şu anda bu ödemeler için ek işlem ücreti almamaktadır. Stripe, işletmeden kendi ödeme işleme ücretlerini tahsil eder. Ücretler ülkeye, ödeme yöntemine, kart türüne, para birimine ve geçerli Stripe fiyatlandırmasına göre değişir.`,
+    termsPaymentCollectionBody3: `Müşterinin ödediği tutar, işletmenin aldığı net tutardan farklı olabilir. İşletmeler, Stripe koşulları ve geçerli yasalar uyarınca iadeler ve ödeme itirazları dahil müşteri işlemlerinden sorumludur. FastSign teknik entegrasyonu sağlar ve sözleşme kapsamındaki mal veya hizmetlerin satıcısı değildir. <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">Stripe fiyatlandırmasını</a> inceleyin.`,
 
     termsTitle: 'Hizmet Şartları',
 

@@ -76,6 +76,14 @@ function showUploadLimitBanner() {
     );
 }
 
+function paymentCurrencyFactor(currency) {
+    const zeroDecimal = new Set([
+        'bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga',
+        'pyg', 'rwf', 'vnd', 'vuv', 'xaf', 'xof', 'xpf'
+    ]);
+    return zeroDecimal.has(String(currency || '').toLowerCase()) ? 1 : 100;
+}
+
 function updateUI(userData) {
     const avatar = document.getElementById('avatar-btn');
 
@@ -774,6 +782,8 @@ if (sendEmailBtn) {
 
             if (!response.ok) throw new Error("Failed to send");
 
+            refreshCurrentList();
+
             sendEmailBtn.innerHTML = "Sent! ✓";
             sendEmailBtn.classList.remove('bg-black');
             sendEmailBtn.classList.add('bg-green-600', 'border-green-600', 'text-white');
@@ -788,8 +798,6 @@ if (sendEmailBtn) {
                     sendEmailBtn.className = "w-full bg-black text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-2";
                     successMsg.classList.add('hidden');
                     document.getElementById('client-email-input').value = "";
-
-                    refreshCurrentList();
                 }, 300);
 
             }, 1500);
@@ -4262,6 +4270,32 @@ function refreshCurrentList() {
 
 let currentPaymentToken = null;
 let currentPaymentData = null;
+let currentPaymentCurrency = null;
+
+function setPaymentCurrency(currency) {
+    const code = String(currency || '').toUpperCase();
+
+    if (!/^[A-Z]{3}$/.test(code)) {
+        throw new Error('Could not determine your Stripe payment currency.');
+    }
+
+    currentPaymentCurrency = code;
+
+    const input = document.getElementById('payment-amount-input');
+    const label = document.getElementById('payment-currency-label');
+    const factor = paymentCurrencyFactor(code);
+    const wholeOnly = factor === 1 || code === 'ISK' || code === 'UGX';
+
+    if (!input || !label) {
+        throw new Error('Payment amount controls are unavailable.');
+    }
+
+    label.textContent = code;
+    input.step = wholeOnly ? '1' : '0.01';
+    input.min = ['JPY', 'KRW'].includes(code) ? '50' : wholeOnly ? '1' : '0.50';
+    input.max = factor === 1 ? '1000000' : wholeOnly ? '999999' : '999999.99';
+    input.placeholder = wholeOnly ? '250' : '250.00';
+}
 
 function showPaymentState(stateId) {
     [
@@ -4360,17 +4394,16 @@ function populatePaymentForm(payment) {
     }
 
     currentPaymentData = payment;
+    setPaymentCurrency(payment.currency);
 
     modalTitle.textContent =
         payment.status === 'paid'
             ? 'Payment Details'
             : 'Payment Request';
 
-    amountInput.value =
-        (
-            Number(payment.amount_cents)
-            / 100
-        ).toFixed(2);
+    amountInput.value = (
+        Number(payment.amount_cents) / paymentCurrencyFactor(payment.currency)
+    ).toFixed(paymentCurrencyFactor(payment.currency) === 1 ? 0 : 2);
 
     descriptionInput.value =
         payment.description || '';
@@ -4526,6 +4559,7 @@ async function openPaymentModal(token) {
                 );
                 return;
             }
+            setPaymentCurrency(connectStatus.currency);
         }
 
         populatePaymentForm(payment);
@@ -4551,63 +4585,8 @@ async function openPaymentModal(token) {
     }
 }
 
-async function startStripeConnect() {
-    const btn =
-        document.getElementById(
-            'connect-stripe-payment-btn'
-        );
-
-    const originalText =
-        btn.textContent;
-
-    btn.textContent =
-        'Opening Stripe...';
-
-    btn.disabled = true;
-
-    try {
-        const response =
-            await apiFetch(
-                '/api/payments/connect/onboard',
-                {
-                    method: 'POST'
-                }
-            );
-
-        if (response.status === 401) {
-            await redirectToExpiredLogin(
-                response
-            );
-            return;
-        }
-
-        const data =
-            await response
-                .json()
-                .catch(() => ({}));
-
-        if (!response.ok) {
-            throw new Error(
-                data.detail
-                || 'Could not start Stripe onboarding.'
-            );
-        }
-
-        window.location.href =
-            data.url;
-
-    } catch (error) {
-        showToast(
-            error.message
-            || 'Could not connect Stripe.',
-            'error'
-        );
-
-        btn.textContent =
-            originalText;
-
-        btn.disabled = false;
-    }
+function startStripeConnect() {
+    window.location.href = 'settings.html#payment-collection';
 }
 
 async function savePaymentRequest() {
@@ -4644,33 +4623,26 @@ async function savePaymentRequest() {
     const amountNumber =
         Number(amount);
 
-    if (
-        !Number.isFinite(amountNumber)
-        || amountNumber < 0.50
-        || amountNumber > 1000000
-    ) {
-        errorEl.textContent =
-            'Enter an amount between €0.50 and €1,000,000.00.';
+    const factor = paymentCurrencyFactor(currentPaymentCurrency);
+    const wholeOnly = factor === 1 || ['ISK', 'UGX'].includes(currentPaymentCurrency);
+    const validAmount = wholeOnly ? /^\d+$/ : /^\d+(\.\d{1,2})?$/;
 
-        errorEl.classList.remove(
-            'hidden'
-        );
-
+    if (!currentPaymentCurrency || !validAmount.test(amount)) {
+        errorEl.textContent = wholeOnly
+            ? 'Enter a whole-number amount.'
+            : 'Enter a valid amount with no more than 2 decimal places.';
+        errorEl.classList.remove('hidden');
         return;
     }
 
     if (
-        !/^\d+(\.\d{1,2})?$/.test(
-            amount
-        )
+        !Number.isFinite(amountNumber) ||
+        amountNumber < Number(amountInput.min) ||
+        amountNumber > Number(amountInput.max) ||
+        Math.round(amountNumber * factor) > 99999999
     ) {
-        errorEl.textContent =
-            'Use no more than 2 decimal places.';
-
-        errorEl.classList.remove(
-            'hidden'
-        );
-
+        errorEl.textContent = `Enter an amount between ${amountInput.min} and ${amountInput.max} ${currentPaymentCurrency}.`;
+        errorEl.classList.remove('hidden');
         return;
     }
 
@@ -5484,7 +5456,7 @@ function formatPaymentAmount(payment) {
                 payment.currency || 'EUR'
         }
     ).format(
-        Number(payment.amount_cents) / 100
+        Number(payment.amount_cents) / paymentCurrencyFactor(payment.currency)
     );
 }
 
@@ -6065,7 +6037,8 @@ const SSE_LIST_EVENTS = new Set([
     'cancelled',
     'declined',
     'deleted',
-    'restored'
+    'restored',
+    'payment_updated'
 ]);
 
 const SSE_ACTIVITY_EVENTS = new Set([

@@ -28,6 +28,7 @@ window.FastSignLocales.es = {
 
     signButton: 'Aceptar y firmar documento',
     signAndPayButton: 'Firmar y pagar',
+    adaptivePricingNotice: 'Pagar en su moneda local mediante Stripe puede incluir un coste de conversión en el tipo de cambio. Compruebe el importe final antes de pagar. Si está disponible, puede elegir la moneda original. Su banco también puede aplicar comisiones.',
     paymentRequiredAfterSigning: 'Pago requerido después de firmar',
     signatureCompletePaymentPending: 'Firma completada',
     paymentStillRequired: 'Su firma se ha completado. El pago solicitado sigue pendiente.',

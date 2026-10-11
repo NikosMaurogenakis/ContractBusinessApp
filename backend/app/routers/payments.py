@@ -17,15 +17,26 @@ from app.db import models
 from app.db.database import get_db
 from app.core.config import settings
 from app.core.security import get_current_user
+from app.services.realtime import notify_document_event
 from app.routers.documents import (
     _get_signing_session
 )
-
 
 router = APIRouter(
     prefix="/api/payments",
     tags=["Payments"]
 )
+
+ZERO_DECIMAL_CURRENCIES = {
+    "bif", "clp", "djf", "gnf", "jpy", "kmf",
+    "krw", "mga", "pyg", "rwf", "ugx", "vnd",
+    "vuv", "xaf", "xof", "xpf"
+}
+
+WHOLE_AMOUNT_ONLY_CURRENCIES = ZERO_DECIMAL_CURRENCIES | {"isk", "ugx"}
+
+def _currency_factor(currency: str) -> int:
+    return 1 if currency.lower() in ZERO_DECIMAL_CURRENCIES else 100
 
 class PaymentRequestBody(BaseModel):
     amount: Decimal = Field(
@@ -52,7 +63,10 @@ class PaymentRequestBody(BaseModel):
         value = value.strip()
 
         return value or None
-    
+
+class ConnectOnboardBody(BaseModel):
+    country: str | None = Field(default=None, pattern=r"^[A-Za-z]{2}$")
+
 def _require_pro(
     user: models.User
 ):
@@ -80,7 +94,9 @@ def _payment_response(
         "id": payment.id,
         "amount_cents": payment.amount_cents,
         "amount": (
-            f"{payment.amount_cents / 100:.2f}"
+            f"{payment.amount_cents:.0f}"
+            if _currency_factor(payment.currency) == 1
+            else f"{payment.amount_cents / 100:.2f}"
         ),
         "currency": payment.currency.upper(),
         "description": payment.description,
@@ -154,6 +170,24 @@ def _ensure_document_can_collect_payment(
             )
         )
 
+def _require_safe_connect_account(account_id: str):
+    try:
+        account = stripe.StripeClient(settings.STRIPE_SECRET_KEY).v2.core.accounts.retrieve(
+            account_id, {"include": ["defaults"]}
+        )
+    except stripe.error.StripeError as exc:
+        raise HTTPException(status_code=502, detail=exc.user_message or "Could not verify Stripe account responsibilities.")
+
+    account_data = account.to_dict()
+    responsibilities = (account_data.get("defaults") or {}).get("responsibilities") or {}
+
+    if (account_data.get("dashboard") != "full"
+        or responsibilities.get("fees_collector") != "stripe"
+        or responsibilities.get("losses_collector") != "stripe"):
+        raise HTTPException(status_code=409, detail="This Stripe account uses an unsupported fee or liability configuration.")
+
+    return account
+
 def _get_ready_connect_account(
     db: Session,
     user: models.User
@@ -197,6 +231,12 @@ def _get_ready_connect_account(
             )
         )
 
+    account_data = _require_safe_connect_account(account_id).to_dict()
+    currency = str((account_data.get("defaults") or {}).get("currency") or "").lower()
+
+    if len(currency) != 3 or not currency.isalpha():
+        raise HTTPException(status_code=409, detail="Stripe account default currency is unavailable.")
+
     if not (
         account.charges_enabled
         and account.payouts_enabled
@@ -209,14 +249,60 @@ def _get_ready_connect_account(
             )
         )
 
-    return account_id
+    return account_id, currency
 
+def _retire_checkout_session(payment: models.DocumentPayment):
+    session_id = payment.stripe_checkout_session_id
+    if not session_id:
+        return
+
+    try:
+        session = stripe.checkout.Session.retrieve(
+            session_id,
+            stripe_account=payment.stripe_connected_account_id
+        )
+
+        if session.payment_status == "paid":
+            raise HTTPException(
+                status_code=409,
+                detail="This payment has already been completed. Refresh its status."
+            )
+
+        if session.status == "complete" and payment.status != "failed":
+            raise HTTPException(
+                status_code=409,
+                detail="A payment may still be processing. Please try again later."
+            )
+
+        if session.status == "open":
+            stripe.checkout.Session.expire(
+                session_id,
+                stripe_account=payment.stripe_connected_account_id
+            )
+
+    except stripe.error.StripeError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=exc.user_message or "Could not safely close the previous checkout."
+        )
+
+    payment.stripe_checkout_session_id = None
+
+@router.get("/connect/countries")
+def get_connect_countries(current_user: models.User = Depends(get_current_user)):
+    _require_pro(current_user)
+    try:
+        specs = stripe.CountrySpec.list(limit=100, api_key=settings.STRIPE_SECRET_KEY)
+        countries = sorted({item.id.upper() for item in specs.auto_paging_iter()})
+        return {"countries": countries}
+    except stripe.error.StripeError:
+        raise HTTPException(status_code=502, detail="Could not load Stripe countries.")
+    
 @router.post("/connect/onboard")
 def create_connect_onboarding(
-    current_user: models.User = Depends(
-        get_current_user
-    ),
-    db: Session = Depends(get_db)
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    body: ConnectOnboardBody | None = None
 ):
     _require_pro(current_user)
 
@@ -230,6 +316,7 @@ def create_connect_onboarding(
             stripe.Account.retrieve(
                 account_id
             )
+            _require_safe_connect_account(account_id)
 
         except stripe.error.InvalidRequestError:
             _clear_missing_connect_account(
@@ -240,26 +327,31 @@ def create_connect_onboarding(
             account_id = None
 
     if not account_id:
+        country = (body.country or "").lower() if body else ""
+
+        if not country:
+            raise HTTPException(status_code=400, detail="Select your business registration country.")
         try:
-            account = stripe.Account.create(
-                type="express",
-
-                email=current_user.email,
-
-                capabilities={
-                    "card_payments": {
-                        "requested": True
-                    },
-                    "transfers": {
-                        "requested": True
+            account = stripe.StripeClient(settings.STRIPE_SECRET_KEY).v2.core.accounts.create({
+                "contact_email": current_user.email,
+                "dashboard": "full",
+                "identity": {"country": country},
+                "configuration": {
+                    "merchant": {
+                        "capabilities": {
+                            "card_payments": {"requested": True}
+                        }
                     }
                 },
-
-                metadata={
-                    "fastsign_user_id":
-                        str(current_user.id)
-                }
-            )
+                "defaults": {
+                    "responsibilities": {
+                        "fees_collector": "stripe",
+                        "losses_collector": "stripe"
+                    }
+                },
+                "metadata": {"fastsign_user_id": str(current_user.id)},
+                "include": ["defaults", "configuration.merchant"]
+            })
 
         except stripe.error.StripeError as exc:
             raise HTTPException(
@@ -272,6 +364,8 @@ def create_connect_onboarding(
             )
 
         account_id = account.id
+
+        _require_safe_connect_account(account_id)
 
         current_user.stripe_connect_account_id = (
             account_id
@@ -362,6 +456,9 @@ def get_connect_status(
             )
         )
 
+    account_data = _require_safe_connect_account(account_id).to_dict()
+    currency = (account_data.get("defaults") or {}).get("currency")
+    
     return {
         "connected": True,
         "details_submitted": bool(
@@ -376,7 +473,8 @@ def get_connect_status(
         "ready_for_payments": bool(
             account.charges_enabled
             and account.payouts_enabled
-        )
+        ),
+        "currency": currency.upper() if currency else None,
     }
 
 @router.get(
@@ -457,16 +555,26 @@ def set_document_payment(
         document
     )
 
-    connected_account_id = (
-        _get_ready_connect_account(
-            db,
-            current_user
-        )
-    )
+    connected_account_id, account_currency = _get_ready_connect_account(db, current_user)
 
-    amount_cents = int(
-        data.amount * Decimal("100")
-    )
+    payment = document.payment
+
+    if payment and payment.stripe_connected_account_id != connected_account_id:
+        raise HTTPException(
+            status_code=409,
+            detail="This payment request belongs to another Stripe account. Remove it before creating a new one."
+        )
+
+    currency = payment.currency.lower() if payment else account_currency
+    factor = _currency_factor(currency)
+
+    if currency in WHOLE_AMOUNT_ONLY_CURRENCIES and data.amount != data.amount.to_integral_value():
+        raise HTTPException(status_code=400, detail="This currency does not support decimal amounts.")
+
+    amount_cents = int(data.amount * factor)
+
+    if amount_cents > 99_999_999:
+        raise HTTPException(status_code=400, detail="Payment amount exceeds Stripe's supported limit.")
 
     payment = document.payment
 
@@ -489,11 +597,13 @@ def set_document_payment(
                 )
             )
 
+        _retire_checkout_session(payment)
+
         payment.amount_cents = (
             amount_cents
         )
 
-        payment.currency = "eur"
+        payment.currency = currency
 
         payment.description = (
             data.description
@@ -509,7 +619,7 @@ def set_document_payment(
         payment = models.DocumentPayment(
             document_id=document.id,
             amount_cents=amount_cents,
-            currency="eur",
+            currency=currency,
             description=data.description,
             status="unpaid",
             stripe_connected_account_id=(
@@ -584,6 +694,8 @@ def delete_document_payment(
                 "cannot be removed."
             )
         )
+
+    _retire_checkout_session(payment)
 
     db.delete(payment)
     db.commit()
@@ -703,6 +815,8 @@ def create_document_checkout(
             )
         )
 
+    _require_safe_connect_account(account_id)
+
     if payment.stripe_checkout_session_id:
         try:
             existing_session = (
@@ -772,10 +886,6 @@ def create_document_checkout(
         checkout_session = (
             stripe.checkout.Session.create(
                 mode="payment",
-
-                payment_method_types=[
-                    "card"
-                ],
 
                 customer_email=(
                     document.signer_email
@@ -965,15 +1075,17 @@ async def stripe_connect_webhook(
         )
 
     if (
-        payment
-            .stripe_checkout_session_id
-        and session.get("id")
-            != payment
-                .stripe_checkout_session_id
+        not payment.stripe_checkout_session_id
+        or session.get("id") != payment.stripe_checkout_session_id
     ):
         return {
             "status": "ignored"
         }
+
+    if payment.status == "paid":
+        return {"status": "ok"}
+
+    previous_status = payment.status
 
     if (
         event_type
@@ -1029,7 +1141,15 @@ async def stripe_connect_webhook(
         if payment.status != "paid":
             payment.status = "unpaid"
 
+    status_changed = payment.status != previous_status
+    document_id = payment.document_id if status_changed else None
+
     db.commit()
+
+    if status_changed:
+        document = db.query(models.Document).filter(models.Document.id == document_id).first()
+        if document:
+            await notify_document_event(document.owner_id, document.secure_token, "payment_updated")
 
     return {
         "status": "ok"

@@ -28,6 +28,7 @@ window.FastSignLocales.sv = {
 
     signButton: 'Godkänn och signera dokumentet',
     signAndPayButton: 'Signera och betala',
+    adaptivePricingNotice: 'Betalning i din lokala valuta via Stripe kan innebära växlingskostnader som ingår i växelkursen. Kontrollera slutbeloppet innan du betalar. Om alternativet finns kan du välja den ursprungliga valutan. Din bank kan också ta ut avgifter.',
     paymentRequiredAfterSigning: 'Betalning krävs efter signering',
     signatureCompletePaymentPending: 'Signeringen är klar',
     paymentStillRequired: 'Din signering är klar. Den begärda betalningen återstår.',

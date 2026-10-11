@@ -28,6 +28,7 @@ window.FastSignLocales.pl = {
 
     signButton: 'Akceptuję i podpisuję dokument',
     signAndPayButton: 'Podpisz i zapłać',
+    adaptivePricingNotice: 'Płatność w lokalnej walucie za pośrednictwem Stripe może obejmować koszty przewalutowania uwzględnione w kursie wymiany. Sprawdź końcową kwotę przed zapłatą. Jeśli ta opcja jest dostępna, możesz wybrać pierwotną walutę. Bank może również naliczyć opłaty.',
     paymentRequiredAfterSigning: 'Płatność wymagana po podpisaniu',
     signatureCompletePaymentPending: 'Podpis został złożony',
     paymentStillRequired: 'Twój podpis został złożony. Wymagana płatność nadal oczekuje na realizację.',

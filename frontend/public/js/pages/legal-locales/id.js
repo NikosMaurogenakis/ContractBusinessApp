@@ -21,7 +21,12 @@ window.FastSignLegalLocales.id = {
     sessionExpiredMaxAge: 'Demi keamanan Anda, sesi telah berakhir setelah 60 hari. Silakan masuk kembali.',
     sessionExpiredInactive: 'Demi keamanan Anda, sesi telah berakhir karena tidak ada aktivitas. Silakan masuk kembali.',
 
-    lastUpdated: 'Terakhir diperbarui: Juni 2026',
+    lastUpdated: 'Terakhir diperbarui: 10 Oktober 2026',
+
+    termsPaymentCollectionTitle: 'Pembayaran yang Diterima Melalui Perjanjian',
+    termsPaymentCollectionBody1: `FastSign memungkinkan bisnis yang memenuhi syarat untuk meminta dan menerima pembayaran dari pelanggan melalui Stripe Connect. Pembayaran diproses melalui akun Stripe bisnis yang terhubung, terpisah dari pembayaran langganan FastSign.`,
+    termsPaymentCollectionBody2: `FastSign saat ini tidak mengenakan biaya transaksi tambahan untuk pembayaran tersebut. Stripe mengenakan biaya pemrosesan pembayaran kepada bisnis. Biaya bergantung pada negara, metode pembayaran, jenis kartu, mata uang, dan tarif Stripe yang berlaku.`,
+    termsPaymentCollectionBody3: `Jumlah yang dibayarkan pelanggan dapat berbeda dari jumlah bersih yang diterima bisnis. Bisnis bertanggung jawab atas transaksi pelanggan, termasuk pengembalian dana dan sengketa, sesuai ketentuan Stripe dan hukum yang berlaku. FastSign hanya menyediakan integrasi teknis dan bukan penjual barang atau jasa dalam perjanjian. Lihat <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">tarif Stripe</a>.`,
 
     termsTitle: 'Ketentuan Layanan',
 

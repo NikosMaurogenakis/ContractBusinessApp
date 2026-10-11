@@ -24,7 +24,12 @@ window.FastSignLegalLocales.fr = {
     sessionExpiredInactive:
         'Pour votre sécurité, vous avez été déconnecté en raison d’une période d’inactivité. Veuillez vous reconnecter.',
 
-    lastUpdated: 'Dernière mise à jour : juin 2026',
+    lastUpdated: 'Dernière mise à jour : 10 octobre 2026',
+
+    termsPaymentCollectionTitle: 'Paiements collectés via les accords',
+    termsPaymentCollectionBody1: `FastSign permet aux entreprises éligibles de demander et de recevoir des paiements de leurs clients via Stripe Connect. Ces paiements sont traités sur le compte Stripe connecté de l'entreprise, séparément des abonnements FastSign.`,
+    termsPaymentCollectionBody2: `FastSign ne prélève actuellement aucuns frais de transaction supplémentaires sur ces paiements. Stripe facture ses propres frais de traitement à l'entreprise. Ces frais varient selon le pays, le moyen de paiement, le type de carte, la devise et les tarifs Stripe applicables.`,
+    termsPaymentCollectionBody3: `Le montant payé par le client peut différer du montant net reçu par l'entreprise. Les entreprises sont responsables des transactions avec leurs clients, notamment des remboursements et des litiges, conformément aux conditions de Stripe et à la législation applicable. FastSign fournit l'intégration technique et n'est pas le vendeur des biens ou services concernés. Consultez les <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">tarifs Stripe</a>.`,
 
     termsTitle: 'Conditions d’utilisation',
 

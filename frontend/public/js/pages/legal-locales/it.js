@@ -24,7 +24,12 @@ window.FastSignLegalLocales.it = {
     sessionExpiredInactive:
         'Per la tua sicurezza, sei stato disconnesso per inattività. Accedi di nuovo.',
 
-    lastUpdated: 'Ultimo aggiornamento: giugno 2026',
+    lastUpdated: 'Ultimo aggiornamento: 10 ottobre 2026',
+
+    termsPaymentCollectionTitle: 'Pagamenti riscossi tramite accordi',
+    termsPaymentCollectionBody1: `FastSign consente alle aziende idonee di richiedere e ricevere pagamenti dai propri clienti tramite Stripe Connect. Questi pagamenti vengono elaborati sull'account Stripe collegato dell'azienda, separatamente dagli abbonamenti FastSign.`,
+    termsPaymentCollectionBody2: `Attualmente FastSign non applica commissioni di transazione aggiuntive su questi pagamenti. Stripe addebita all'azienda le proprie commissioni di elaborazione, che dipendono dal paese, dal metodo di pagamento, dal tipo di carta, dalla valuta e dalle tariffe Stripe applicabili.`,
+    termsPaymentCollectionBody3: `L'importo pagato dal cliente può essere diverso dall'importo netto ricevuto dall'azienda. Le aziende sono responsabili delle transazioni con i propri clienti, inclusi rimborsi e contestazioni, secondo i termini di Stripe e la legge applicabile. FastSign fornisce l'integrazione tecnica e non è il venditore dei beni o servizi oggetto dell'accordo. Consulta le <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">tariffe Stripe</a>.`,
 
     termsTitle: 'Termini di servizio',
 

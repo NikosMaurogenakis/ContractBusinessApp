@@ -28,6 +28,7 @@ window.FastSignLocales.ro = {
 
     signButton: 'Acceptă și semnează documentul',
     signAndPayButton: 'Semnează și plătește',
+    adaptivePricingNotice: 'Plata în moneda locală prin Stripe poate include costuri de conversie în cursul de schimb. Verificați suma finală înainte de plată. Dacă opțiunea este disponibilă, puteți alege moneda inițială. Banca dumneavoastră poate percepe și comisioane.',
     paymentRequiredAfterSigning: 'Plata este necesară după semnare',
     signatureCompletePaymentPending: 'Semnătura a fost finalizată',
     paymentStillRequired: 'Semnătura dvs. a fost finalizată. Plata solicitată este încă în așteptare.',

@@ -28,6 +28,7 @@ window.FastSignLocales.id = {
 
     signButton: 'Setuju & Tandatangani Dokumen',
     signAndPayButton: 'Tanda Tangani & Bayar',
+    adaptivePricingNotice: 'Pembayaran dalam mata uang lokal melalui Stripe mungkin mencakup biaya konversi dalam nilai tukar. Periksa jumlah akhir sebelum membayar. Jika tersedia, Anda dapat memilih mata uang asal. Bank Anda juga mungkin mengenakan biaya.',
     paymentRequiredAfterSigning: 'Pembayaran diperlukan setelah penandatanganan',
     signatureCompletePaymentPending: 'Tanda tangan selesai',
     paymentStillRequired: 'Tanda tangan Anda telah selesai. Pembayaran yang diminta masih harus dilakukan.',

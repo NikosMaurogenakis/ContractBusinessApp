@@ -24,7 +24,12 @@ window.FastSignLegalLocales.pt = {
     sessionExpiredInactive:
         'Para sua segurança, a sessão foi terminada devido a inatividade. Inicie sessão novamente.',
 
-    lastUpdated: 'Última atualização: junho de 2026',
+    lastUpdated: 'Última atualização: 10 de outubro de 2026',
+
+    termsPaymentCollectionTitle: 'Pagamentos recebidos através de acordos',
+    termsPaymentCollectionBody1: `O FastSign permite que empresas elegíveis solicitem e recebam pagamentos dos seus clientes através do Stripe Connect. Estes pagamentos são processados na conta Stripe associada à empresa, separadamente das subscrições do FastSign.`,
+    termsPaymentCollectionBody2: `Atualmente, o FastSign não cobra taxas de transação adicionais por estes pagamentos. A Stripe cobra à empresa as suas próprias taxas de processamento, que dependem do país, método de pagamento, tipo de cartão, moeda e preços aplicáveis da Stripe.`,
+    termsPaymentCollectionBody3: `O montante pago pelo cliente pode ser diferente do valor líquido recebido pela empresa. As empresas são responsáveis pelas transações com os seus clientes, incluindo reembolsos e disputas, de acordo com os termos da Stripe e a legislação aplicável. O FastSign fornece a integração técnica e não é o vendedor dos bens ou serviços abrangidos pelo acordo. Consulte os <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">preços da Stripe</a>.`,
 
     termsTitle: 'Termos de Serviço',
 

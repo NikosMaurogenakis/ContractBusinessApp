@@ -24,8 +24,13 @@ window.FastSignLegalLocales.de = {
     sessionExpiredInactive:
         'Zu Ihrer Sicherheit wurden Sie aufgrund von Inaktivität abgemeldet. Bitte melden Sie sich erneut an.',
 
-    lastUpdated: 'Zuletzt aktualisiert: Juni 2026',
+    lastUpdated: 'Zuletzt aktualisiert: 10. Oktober 2026',
 
+    termsPaymentCollectionTitle: 'Zahlungen über Vereinbarungen',
+    termsPaymentCollectionBody1: `FastSign ermöglicht berechtigten Unternehmen, über Stripe Connect Zahlungen von ihren Kunden anzufordern und einzuziehen. Diese Zahlungen werden über das verbundene Stripe-Konto des Unternehmens abgewickelt und sind von FastSign-Abonnementzahlungen getrennt.`,
+    termsPaymentCollectionBody2: `FastSign erhebt derzeit keine zusätzlichen Transaktionsgebühren für diese Zahlungen. Stripe berechnet dem verbundenen Unternehmen eigene Zahlungsabwicklungsgebühren. Diese hängen vom Land, der Zahlungsmethode, dem Kartentyp, der Währung und den geltenden Stripe-Preisen ab.`,
+    termsPaymentCollectionBody3: `Der vom Kunden gezahlte Betrag kann vom Nettobetrag abweichen, den das Unternehmen erhält. Unternehmen sind gemäß den Stripe-Bedingungen und geltendem Recht für ihre Kundentransaktionen einschließlich Rückerstattungen und Zahlungsstreitigkeiten verantwortlich. FastSign stellt die technische Integration bereit und ist nicht Verkäufer der Waren oder Dienstleistungen aus der Vereinbarung. Siehe <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">Stripe-Preise</a>.`,
+    
     termsTitle: 'Nutzungsbedingungen',
 
     terms1Title: '1. Annahme der Bedingungen',

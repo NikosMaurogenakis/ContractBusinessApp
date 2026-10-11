@@ -242,6 +242,8 @@ async function initSettings() {
 
     updateUI(data);
 
+    initializeStripeConnect(data.subscription_plan);
+
     requestAnimationFrame(() => {
         const profileForm = document.getElementById('profile-form');
         const subscription = document.getElementById('subscription');
@@ -1022,6 +1024,151 @@ document.getElementById('forgot-current-password-btn').addEventListener('click',
         btn.classList.remove("opacity-50", "pointer-events-none");
     }
 });
+
+let stripeConnectIsPro = false;
+
+let stripeConnectHasAccount = false;
+
+async function loadStripeCountries() {
+    const response = await apiFetch('/api/payments/connect/countries');
+    if (!response.ok) throw new Error('Could not load supported countries.');
+
+    const data = await response.json();
+    const select = document.getElementById('stripe-business-country');
+    const names = new Intl.DisplayNames([navigator.language || 'en'], { type: 'region' });
+
+    select.replaceChildren(new Option('Select your country', ''));
+
+    const countries = data.countries.map(code => ({ code, name: names.of(code) || code }));
+    countries.sort((a, b) => a.name.localeCompare(b.name));
+
+    countries.forEach(country => select.add(new Option(country.name, country.code)));
+    select.disabled = false;
+}
+
+async function loadStripeConnectStatus(plan) {
+    stripeConnectIsPro = plan === 'pro';
+    const btn = document.getElementById('stripe-connect-btn');
+    const status = document.getElementById('stripe-connect-status');
+    const description = document.getElementById('stripe-connect-description');
+    btn.disabled = true;
+
+    try {
+        const response = await apiFetch('/api/payments/connect/status');
+        if (response.status === 401) { await redirectToExpiredLogin(response); return null; }
+        if (!response.ok) throw new Error('Could not check Stripe status.');
+
+        const data = await response.json();
+
+        stripeConnectHasAccount = data.connected;
+
+        const countryWrap = document.getElementById('stripe-country-wrap');
+        countryWrap.classList.toggle('hidden', data.connected || !stripeConnectIsPro);
+
+        if (!data.connected && stripeConnectIsPro) {
+            await loadStripeCountries();
+        }
+
+        if (!data.connected) {
+            status.textContent = 'Not connected';
+            description.textContent = 'Connect Stripe to receive agreement payments.';
+        } else if (data.ready_for_payments) {
+            status.textContent = stripeConnectIsPro ? 'Payments ready' : 'Stripe connected';
+            description.textContent = 'Your Stripe account is ready to accept payments and payouts.';
+        } else if (data.details_submitted) {
+            status.textContent = 'Verification pending';
+            description.textContent = 'Stripe may be reviewing your information or require additional details.';
+        } else {
+            status.textContent = 'Setup incomplete';
+            description.textContent = 'Complete your business and bank account details.';
+        }
+
+        if (!stripeConnectIsPro) description.textContent += ' FastSign Unlimited is required to collect payments.';
+
+        btn.textContent = !stripeConnectIsPro ? 'Unlimited required' : data.connected ? 'Continue setup' : 'Set up payments';
+        btn.classList.toggle('hidden', data.ready_for_payments && stripeConnectIsPro);
+        btn.disabled = !stripeConnectIsPro || data.ready_for_payments;
+        return data;
+    } catch {
+        status.textContent = 'Connection unavailable';
+        description.textContent = 'Could not verify Stripe. Refresh the page to try again.';
+        btn.textContent = 'Unavailable';
+        btn.classList.remove('hidden');
+        btn.disabled = true;
+        return null;
+    }
+}
+
+async function startStripeOnboarding(fromRefresh = false) {
+    if (!checkTokenExp() || !stripeConnectIsPro) return;
+
+    const btn = document.getElementById('stripe-connect-btn');
+    if (btn.disabled) return;
+
+    if (!fromRefresh) sessionStorage.removeItem('fastsign_stripe_refresh_once');
+    const country = stripeConnectHasAccount
+        ? null
+        : document.getElementById('stripe-business-country').value;
+
+    if (!stripeConnectHasAccount && !country) {
+        showToast('Please select your business registration country.', 'error');
+        return;
+    }
+    const originalText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Redirecting...';
+
+    try {
+        const response = await apiFetch('/api/payments/connect/onboard', {
+            method: 'POST',
+            body: { country }
+        });
+        if (response.status === 401) { await redirectToExpiredLogin(response); return; }
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.url) throw new Error(data.detail || 'Could not start Stripe onboarding.');
+
+        const url = new URL(data.url);
+        if (url.protocol !== 'https:') throw new Error('Invalid Stripe onboarding URL.');
+        window.location.assign(url.href);
+    } catch (error) {
+        showToast(error.message || 'Failed to connect Stripe.', 'error');
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+}
+
+async function initializeStripeConnect(plan) {
+    const action = new URLSearchParams(window.location.search).get('stripe_connect');
+
+    if (action) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('stripe_connect');
+        history.replaceState(null, '', url.toString());
+    }
+
+    const data = await loadStripeConnectStatus(plan);
+    if (!data) return;
+
+    if (action === 'return') {
+        sessionStorage.removeItem('fastsign_stripe_refresh_once');
+        showToast(
+            data.ready_for_payments ? 'Stripe payments are ready!' : 'Returned from Stripe. Verification may still be pending.',
+            data.ready_for_payments ? 'success' : 'info'
+        );
+    }
+
+    if (action === 'refresh' && !data.ready_for_payments && stripeConnectIsPro) {
+        if (sessionStorage.getItem('fastsign_stripe_refresh_once')) {
+            showToast('Stripe link expired again. Click Continue setup to retry.', 'error');
+        } else {
+            sessionStorage.setItem('fastsign_stripe_refresh_once', '1');
+            await startStripeOnboarding(true);
+        }
+    }
+}
+
+document.getElementById('stripe-connect-btn')?.addEventListener('click', () => startStripeOnboarding());
 
 document.addEventListener('DOMContentLoaded', initSettings);
 

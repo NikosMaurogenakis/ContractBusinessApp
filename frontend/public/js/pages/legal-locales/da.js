@@ -21,7 +21,12 @@ window.FastSignLegalLocales.da = {
     sessionExpiredMaxAge: 'Af hensyn til din sikkerhed blev du logget ud efter 60 dage. Log ind igen.',
     sessionExpiredInactive: 'Af hensyn til din sikkerhed blev du logget ud på grund af inaktivitet. Log ind igen.',
 
-    lastUpdated: 'Senest opdateret: juni 2026',
+    lastUpdated: 'Senest opdateret: 10. oktober 2026',
+
+    termsPaymentCollectionTitle: 'Betalinger opkrævet via aftaler',
+    termsPaymentCollectionBody1: `FastSign giver berettigede virksomheder mulighed for at anmode om og modtage betalinger fra kunder via Stripe Connect. Betalingerne behandles på virksomhedens tilknyttede Stripe-konto, adskilt fra FastSign-abonnementsbetalinger.`,
+    termsPaymentCollectionBody2: `FastSign opkræver i øjeblikket ingen ekstra transaktionsgebyrer for disse betalinger. Stripe opkræver sine egne betalingsbehandlingsgebyrer hos virksomheden. Gebyrerne afhænger af land, betalingsmetode, korttype, valuta og Stripes gældende priser.`,
+    termsPaymentCollectionBody3: `Det beløb, kunden betaler, kan afvige fra det nettobeløb, virksomheden modtager. Virksomheder er ansvarlige for deres kundetransaktioner, herunder tilbagebetalinger og tvister, i henhold til Stripes vilkår og gældende lovgivning. FastSign leverer den tekniske integration og er ikke sælger af de varer eller tjenester, aftalen omfatter. Se <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">Stripes priser</a>.`,
 
     termsTitle: 'Servicevilkår',
 
