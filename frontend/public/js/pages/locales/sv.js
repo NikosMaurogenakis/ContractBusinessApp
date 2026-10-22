@@ -64,7 +64,7 @@ window.FastSignLocales.sv = {
 
     invalidFullName: 'ange ett giltigt fullständigt namn',
     invalidEmail: 'ange en giltig e-postadress',
-    completeRequiredFields: 'fyll i alla obligatoriska mottagarfält',
+    completeRequiredFields: 'fyll i alla obligatoriska uppgifter',
     drawSignatureError: 'rita din signatur',
     agreeLegalTerms: 'godkänn de juridiska villkoren',
 

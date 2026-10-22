@@ -64,7 +64,7 @@ window.FastSignLocales.zh = {
 
     invalidFullName: '请输入有效的姓名',
     invalidEmail: '请输入有效的电子邮箱地址',
-    completeRequiredFields: '请填写所有必填的收件人字段',
+    completeRequiredFields: '填写所有必填信息',
     drawSignatureError: '请绘制您的签名',
     agreeLegalTerms: '请同意法律条款',
 

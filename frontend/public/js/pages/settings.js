@@ -188,9 +188,10 @@ function updateUI(userData) {
 
             if (docCount < 5) {
                 planNameEl.innerHTML = `Free Plan <span class="text-sm font-medium text-gray-500 ml-1">(${docCount}/5 uploads used)</span>`;
+                statusDot.className = 'w-2.5 h-2.5 bg-green-500 rounded-full';
             } else {
                 planNameEl.innerHTML = `Free Plan <span class="text-sm font-bold text-red-500 ml-1">(Limit Reached)</span>`;
-                statusDot.classList.replace('bg-green-500', 'bg-red-500');
+                statusDot.className = 'w-2.5 h-2.5 bg-red-500 rounded-full';
             }
             if (trialNotice) trialNotice.classList.add('hidden');
 
@@ -242,15 +243,10 @@ async function initSettings() {
 
     updateUI(data);
 
+    document.getElementById('profile-form')?.classList.remove('pointer-events-none');
+    document.getElementById('subscription')?.classList.remove('pointer-events-none');
+
     initializeStripeConnect(data.subscription_plan);
-
-    requestAnimationFrame(() => {
-        const profileForm = document.getElementById('profile-form');
-        const subscription = document.getElementById('subscription');
-
-        profileForm?.classList.remove('opacity-0', 'pointer-events-none');
-        subscription?.classList.remove('opacity-0', 'pointer-events-none');
-    });
 
     if (window.location.hash === '#subscription') {
         requestAnimationFrame(() => {

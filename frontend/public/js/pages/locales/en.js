@@ -64,7 +64,7 @@ window.FastSignLocales.en = {
 
     invalidFullName: 'enter a valid full name',
     invalidEmail: 'enter a valid email address',
-    completeRequiredFields: 'complete all required recipient fields',
+    completeRequiredFields: 'complete all required information',
     drawSignatureError: 'draw your signature',
     agreeLegalTerms: 'agree to the legal terms',
 

@@ -2121,11 +2121,8 @@ function openRecipientFieldForm(
 
     // Keep your existing checkbox-specific
     // label / help / required text behaviour.
-    if (
-        typeof updateRecipientFieldFormForType ===
-        'function'
-    ) {
-        updateRecipientFieldFormForType();
+    if (typeof updateRecipientFieldFormForType === 'function') {
+        recipientFieldTypeInput.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
 
@@ -4272,7 +4269,7 @@ let currentPaymentToken = null;
 let currentPaymentData = null;
 let currentPaymentCurrency = null;
 
-function setPaymentCurrency(currency) {
+function setPaymentCurrency(currency, minimumAmount = null) {
     const code = String(currency || '').toUpperCase();
 
     if (!/^[A-Z]{3}$/.test(code)) {
@@ -4292,7 +4289,7 @@ function setPaymentCurrency(currency) {
 
     label.textContent = code;
     input.step = wholeOnly ? '1' : '0.01';
-    input.min = ['JPY', 'KRW'].includes(code) ? '50' : wholeOnly ? '1' : '0.50';
+    input.min = minimumAmount != null ? String(minimumAmount) : (wholeOnly ? '1' : '0.01');
     input.max = factor === 1 ? '1000000' : wholeOnly ? '999999' : '999999.99';
     input.placeholder = wholeOnly ? '250' : '250.00';
 }
@@ -4394,7 +4391,7 @@ function populatePaymentForm(payment) {
     }
 
     currentPaymentData = payment;
-    setPaymentCurrency(payment.currency);
+    setPaymentCurrency(payment.currency, payment.minimum_amount);
 
     modalTitle.textContent =
         payment.status === 'paid'
@@ -4559,7 +4556,7 @@ async function openPaymentModal(token) {
                 );
                 return;
             }
-            setPaymentCurrency(connectStatus.currency);
+            setPaymentCurrency(connectStatus.currency, connectStatus.minimum_amount);
         }
 
         populatePaymentForm(payment);
@@ -5890,7 +5887,11 @@ async function loadSignersList() {
 function updateSendSignersButtonState() {
     const btn = document.getElementById('send-to-signers-btn');
     if (!btn) return;
-    btn.disabled = currentSignersList.length < 2;
+
+    const allSigned = currentSignersList.length >= 2 &&
+        currentSignersList.every(s => s.status === 'signed');
+
+    btn.disabled = currentSignersList.length < 2 || allSigned;
     btn.textContent = 'Send to All Signers';
 }
 
@@ -5900,6 +5901,15 @@ function renderSignersList() {
     const allSigned = currentSignersList.length >= 2 && currentSignersList.every(s => s.status === 'signed');
     const bannerEl = document.getElementById('all-signers-complete-banner');
     if (bannerEl) bannerEl.classList.toggle('hidden', !allSigned);
+
+    ['new-signer-email-input', 'new-signer-name-input', 'add-signer-btn'].forEach(id => {
+        const element = document.getElementById(id);
+        if (!element) return;
+
+        element.disabled = allSigned;
+        element.classList.toggle('opacity-50', allSigned);
+        element.classList.toggle('cursor-not-allowed', allSigned);
+    });
 
     if (currentSignersList.length === 0) {
         listEl.innerHTML = `<p class="text-sm text-gray-400 text-center py-4">No signers added yet.</p>`;
@@ -5984,7 +5994,8 @@ document.getElementById('add-signer-btn').addEventListener('click', async () => 
         errorEl.classList.remove('hidden');
     } finally {
         btn.textContent = originalText;
-        btn.disabled = false;
+        btn.disabled = currentSignersList.length >= 2 &&
+            currentSignersList.every(s => s.status === 'signed');
     }
 });
 
@@ -6180,6 +6191,42 @@ function stopSSE() {
     }
 }
 
+let checkingAccountAccess = false;
+
+async function recheckAccountAccessOnReturn() {
+    if (checkingAccountAccess || localStorage.getItem('fastsign_logged_in') !== 'true') return;
+
+    checkingAccountAccess = true;
+
+    try {
+        const res = await apiFetch('/api/auth/me');
+
+        if (res.status === 401) {
+            await redirectToExpiredLogin(res);
+            return;
+        }
+
+        if (!res.ok) return;
+
+        const data = await res.json();
+
+        if (!data || typeof data.subscription_plan !== 'string' ||
+            !Number.isFinite(Number(data.documents_count))) return;
+
+        userPlan = data.subscription_plan;
+
+        if (userPlan !== 'pro' && Number(data.documents_count) >= 5) {
+            showUploadLimitBanner();
+        } else {
+            document.getElementById('limit-banner')?.classList.add('hidden');
+        }
+    } catch (err) {
+        console.warn('Could not refresh account access:', err);
+    } finally {
+        checkingAccountAccess = false;
+    }
+}
+
 startSSE();
 
 document.addEventListener("visibilitychange", () => {
@@ -6187,6 +6234,7 @@ document.addEventListener("visibilitychange", () => {
         stopSSE();
     } else {
         startSSE();
+        recheckAccountAccessOnReturn();
         refreshCurrentList();
     }
 });

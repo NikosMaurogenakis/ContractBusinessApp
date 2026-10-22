@@ -64,7 +64,7 @@ window.FastSignLocales.cs = {
 
     invalidFullName: 'zadejte platné celé jméno',
     invalidEmail: 'zadejte platnou e-mailovou adresu',
-    completeRequiredFields: 'vyplňte všechna povinná pole příjemce',
+    completeRequiredFields: 'vyplňte všechny povinné údaje',
     drawSignatureError: 'nakreslete svůj podpis',
     agreeLegalTerms: 'souhlaste s právními podmínkami',
 

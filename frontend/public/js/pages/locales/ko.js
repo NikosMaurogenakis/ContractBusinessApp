@@ -64,7 +64,7 @@ window.FastSignLocales.ko = {
 
     invalidFullName: '유효한 성명을 입력해 주세요',
     invalidEmail: '유효한 이메일 주소를 입력해 주세요',
-    completeRequiredFields: '모든 필수 수신자 필드를 입력해 주세요',
+    completeRequiredFields: '모든 필수 정보를 입력하세요',
     drawSignatureError: '서명을 그려 주세요',
     agreeLegalTerms: '법적 조건에 동의해 주세요',
 

@@ -64,7 +64,7 @@ window.FastSignLocales.nl = {
 
     invalidFullName: 'voer een geldige volledige naam in',
     invalidEmail: 'voer een geldig e-mailadres in',
-    completeRequiredFields: 'vul alle verplichte velden in',
+    completeRequiredFields: 'vul alle verplichte gegevens in',
     drawSignatureError: 'teken uw handtekening',
     agreeLegalTerms: 'ga akkoord met de juridische voorwaarden',
 

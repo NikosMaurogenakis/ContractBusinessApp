@@ -8,6 +8,65 @@
     <link rel="icon" type="image/png" href="favicon/img.png">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
+
+        /* Shared dropdown appearance */
+        #prepare-field-dropdown-btn,
+        #recipient-field-type-trigger {
+            border-radius: 12px;
+            min-height: 42px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        #prepare-field-dropdown-menu,
+        #recipient-field-type-menu {
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 14px;
+            padding: 5px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.10);
+            max-height: 240px;
+            overflow-x: hidden;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            scrollbar-width: thin;
+            scrollbar-color: #cbd5e1 white;
+        }
+
+        #prepare-field-dropdown-menu button,
+        #recipient-field-type-menu button {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            min-height: 39px;
+            padding: 10px 12px;
+            border: 0;
+            border-radius: 9px;
+            background: transparent;
+            font-size: 14px;
+            font-weight: 500;
+            color: #374151;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        #prepare-field-dropdown-menu button:not(:disabled):hover,
+        #prepare-field-dropdown-menu button:not(:disabled):focus-visible,
+        #recipient-field-type-menu button:not(:disabled):hover,
+        #recipient-field-type-menu button:not(:disabled):focus-visible {
+            background: #f3f4f6;
+            outline: none;
+        }
+
+        #recipient-field-type-menu {
+            position: fixed;
+            z-index: 100;
+        }
+
+        #recipient-field-type-menu.hidden {
+            display: none;
+        }
+
         body { font-family: 'Inter', sans-serif; }
         
     </style>
@@ -553,7 +612,7 @@
                                 max="1000000"
                                 step="0.01"
                                 placeholder="250.00"
-                                class="w-full pl-9 pr-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black">
+                                class="w-full pl-16 pr-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-black">
                             </div>
 
                     <p class="mt-2 text-xs text-gray-500 leading-relaxed">
@@ -1020,20 +1079,38 @@
                                 </div>
 
                                 <div class="mb-4">
-                                    <label class="block text-xs font-bold text-gray-600 mb-1.5">
+                                    <label for="recipient-field-type-trigger" class="block text-xs font-bold text-gray-600 mb-1.5">
                                         Field type
                                     </label>
 
-                                    <select
-                                        id="recipient-field-type"
-                                        class="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black">
-
+                                    <select id="recipient-field-type" class="hidden" tabindex="-1" aria-hidden="true">
                                         <option value="text">Text</option>
                                         <option value="number">Number</option>
                                         <option value="date">Date</option>
                                         <option value="checkbox">Checkbox</option>
-
                                     </select>
+
+                                    <button id="recipient-field-type-trigger"
+                                        type="button"
+                                        aria-haspopup="listbox"
+                                        aria-controls="recipient-field-type-menu"
+                                        aria-expanded="false"
+                                        class="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-black flex items-center justify-between gap-3">
+
+                                        <span id="recipient-field-type-label">Text</span>
+
+                                        <svg class="w-4 h-4 text-gray-400 flex-shrink-0"
+                                            fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                        </svg>
+                                    </button>
+
+                                    <div id="recipient-field-type-menu"
+                                        role="listbox"
+                                        aria-label="Field type"
+                                        class="hidden bg-white border border-gray-200 rounded-xl shadow-lg">
+                                    </div>
                                 </div>
 
                                 <label class="flex items-center gap-2 mb-4 cursor-pointer">
@@ -1274,6 +1351,138 @@
 
         </div>
     </div>
+
+    <script>
+        (() => {
+            const select = document.getElementById('recipient-field-type');
+            const trigger = document.getElementById('recipient-field-type-trigger');
+            const label = document.getElementById('recipient-field-type-label');
+            const menu = document.getElementById('recipient-field-type-menu');
+            const form = document.getElementById('recipient-field-form');
+
+            if (!select || !trigger || !label || !menu || !form) return;
+
+            document.body.appendChild(menu);
+
+            const isOpen = () => !menu.classList.contains('hidden');
+
+            const close = () => {
+                menu.classList.add('hidden');
+                trigger.setAttribute('aria-expanded', 'false');
+            };
+
+            const sync = () => {
+                label.textContent = select.selectedOptions[0]?.textContent || 'Select type';
+                menu.querySelectorAll('[data-value]').forEach(button => {
+                    button.setAttribute('aria-selected', String(button.dataset.value === select.value));
+                });
+            };
+
+            const render = () => {
+                menu.replaceChildren();
+
+                Array.from(select.options).forEach(option => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.setAttribute('role', 'option');
+                    button.dataset.value = option.value;
+                    button.textContent = option.textContent;
+                    button.disabled = option.disabled;
+                    menu.appendChild(button);
+                });
+
+                sync();
+            };
+
+            const position = () => {
+                const rect = trigger.getBoundingClientRect();
+                const available = Math.max(32, window.innerHeight - rect.bottom - 14);
+
+                menu.style.left = `${rect.left}px`;
+                menu.style.top = `${rect.bottom + 6}px`;
+                menu.style.width = `${rect.width}px`;
+                menu.style.maxHeight = `${Math.min(240, available)}px`;
+            };
+
+            const open = () => {
+                render();
+                position();
+                menu.classList.remove('hidden');
+                trigger.setAttribute('aria-expanded', 'true');
+            };
+
+            trigger.addEventListener('click', () => isOpen() ? close() : open());
+
+            trigger.addEventListener('keydown', event => {
+                if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+                event.preventDefault();
+                if (!isOpen()) open();
+
+                const options = Array.from(menu.querySelectorAll('button:not(:disabled)'));
+                const selected = options.findIndex(button => button.dataset.value === select.value);
+                const index = event.key === 'ArrowDown'
+                    ? Math.min(selected + 1, options.length - 1)
+                    : Math.max(selected - 1, 0);
+
+                options[index]?.focus();
+            });
+
+            menu.addEventListener('click', event => {
+                const button = event.target.closest('button[data-value]');
+                if (!button || button.disabled) return;
+
+                select.value = button.dataset.value;
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                close();
+                trigger.focus();
+            });
+
+            menu.addEventListener('keydown', event => {
+                const options = Array.from(menu.querySelectorAll('button:not(:disabled)'));
+                const index = options.indexOf(document.activeElement);
+
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    const step = event.key === 'ArrowDown' ? 1 : -1;
+                    options[(index + step + options.length) % options.length]?.focus();
+                } else if (event.key === 'Home') {
+                    event.preventDefault();
+                    options[0]?.focus();
+                } else if (event.key === 'End') {
+                    event.preventDefault();
+                    options[options.length - 1]?.focus();
+                }
+            });
+
+            document.addEventListener('keydown', event => {
+                if (event.key === 'Escape' && isOpen()) {
+                    event.preventDefault();
+                    close();
+                    trigger.focus();
+                }
+            });
+
+            document.addEventListener('pointerdown', event => {
+                if (isOpen() && !trigger.contains(event.target) && !menu.contains(event.target)) close();
+            });
+
+            document.addEventListener('scroll', event => {
+                if (isOpen() && event.target !== menu && !menu.contains(event.target)) close();
+            }, true);
+
+            window.addEventListener('resize', () => {
+                if (isOpen()) position();
+            });
+
+            new MutationObserver(() => {
+                if (form.classList.contains('hidden')) close();
+                sync();
+            }).observe(form, { attributes: true, attributeFilter: ['class'] });
+
+            select.addEventListener('change', sync);
+            render();
+        })();
+        </script>
 
     <script src="js/api.js"></script>
     <script src="js/toast.js"></script>

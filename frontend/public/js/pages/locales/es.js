@@ -64,7 +64,7 @@ window.FastSignLocales.es = {
 
     invalidFullName: 'introduce un nombre completo válido',
     invalidEmail: 'introduce una dirección de correo electrónico válida',
-    completeRequiredFields: 'completa todos los campos obligatorios',
+    completeRequiredFields: 'complete toda la información obligatoria',
     drawSignatureError: 'dibuja tu firma',
     agreeLegalTerms: 'acepta los términos legales',
 

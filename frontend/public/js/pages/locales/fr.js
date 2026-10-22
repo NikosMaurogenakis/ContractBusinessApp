@@ -64,7 +64,7 @@ window.FastSignLocales.fr = {
 
     invalidFullName: 'saisissez un nom complet valide',
     invalidEmail: 'saisissez une adresse e-mail valide',
-    completeRequiredFields: 'remplissez tous les champs obligatoires',
+    completeRequiredFields: 'renseigner toutes les informations obligatoires',
     drawSignatureError: 'dessinez votre signature',
     agreeLegalTerms: 'acceptez les conditions légales',
 

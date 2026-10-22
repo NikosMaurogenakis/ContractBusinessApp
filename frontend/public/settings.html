@@ -77,15 +77,15 @@
                     <div class="p-8">
                         <h3 class="text-xl font-bold text-gray-900 mb-1">Profile Information</h3>
                         <p class="text-sm text-gray-500 mb-6">Update your personal details here.</p>
-                        <form id="profile-form" class="space-y-5 opacity-0 pointer-events-none transition-opacity duration-150">
+                        <form id="profile-form" class="space-y-5 pointer-events-none">
                             <div>
                                 <label class="block text-sm font-bold text-gray-900 mb-2">Full Name</label>
-                                <input type="text" id="profile-name" autocomplete="name" maxlength="20" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-black outline-none transition font-medium">
+                                <input placeholder="Loading account..." type="text" id="profile-name" autocomplete="name" maxlength="20" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-black outline-none transition font-medium">
                             </div>
                             <div>
                                 <label class="block text-sm font-bold text-gray-900 mb-2">Work Email</label>
                                 <div class="relative">
-                                    <input type="email" id="profile-email" disabled class="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 text-gray-500 cursor-not-allowed pr-10 font-medium font-mono text-sm">
+                                    <input placeholder="Loading account..." type="email" id="profile-email" disabled class="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 text-gray-500 cursor-not-allowed pr-10 font-medium font-mono text-sm">
                                     <div class="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
                                         <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
                                     </div>
@@ -422,7 +422,7 @@
                     Billing
                 </h2>
 
-                <div id="subscription" class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm opacity-0 pointer-events-none transition-opacity duration-150">
+                <div id="subscription" class="bg-white rounded-3xl border border-gray-200 p-8 shadow-sm pointer-events-none">
                     <h3 class="text-xl font-bold text-gray-900 mb-1">Subscription & Billing</h3>
                     <p class="text-sm text-gray-500 mb-6">Manage your plan and payment methods.</p>
                     
@@ -430,7 +430,7 @@
                         <div>
                             <p class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">Current Plan</p>
                             <div class="flex items-center gap-2">
-                                <span id="plan-status-dot" class="w-2.5 h-2.5 bg-green-500 rounded-full"></span>
+                                <span id="plan-status-dot" class="w-2.5 h-2.5 bg-gray-300 rounded-full"></span>
                                 <p id="plan-name-display" class="text-lg font-extrabold text-gray-900">
                                     Loading...
                                 </p>
@@ -502,7 +502,7 @@
                             <option value="">Loading countries...</option>
                         </select>
                         <p class="text-xs text-gray-500 mt-2">
-                            Select the country where your business is legally established.
+                            Select the country where your business is legally established. Stripe onboarding availability may vary by country.
                         </p>
                     </div>
 

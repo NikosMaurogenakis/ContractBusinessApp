@@ -64,7 +64,7 @@ window.FastSignLocales.uk = {
 
     invalidFullName: 'введіть коректне повне ім’я',
     invalidEmail: 'введіть коректну електронну адресу',
-    completeRequiredFields: 'заповніть усі обов’язкові поля одержувача',
+    completeRequiredFields: 'заповніть усі обов’язкові дані',
     drawSignatureError: 'намалюйте свій підпис',
     agreeLegalTerms: 'погодьтеся з юридичними умовами',
 

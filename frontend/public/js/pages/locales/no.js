@@ -64,7 +64,7 @@ window.FastSignLocales.no = {
 
     invalidFullName: 'skriv inn et gyldig fullt navn',
     invalidEmail: 'skriv inn en gyldig e-postadresse',
-    completeRequiredFields: 'fyll ut alle obligatoriske mottakerfelt',
+    completeRequiredFields: 'fyll ut alle obligatoriske opplysninger',
     drawSignatureError: 'tegn signaturen din',
     agreeLegalTerms: 'godta de juridiske vilkårene',
 

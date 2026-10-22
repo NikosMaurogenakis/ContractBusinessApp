@@ -64,7 +64,7 @@ window.FastSignLocales.ro = {
 
     invalidFullName: 'introduceți un nume complet valid',
     invalidEmail: 'introduceți o adresă de e-mail validă',
-    completeRequiredFields: 'completați toate câmpurile obligatorii ale destinatarului',
+    completeRequiredFields: 'completați toate informațiile obligatorii',
     drawSignatureError: 'desenați semnătura',
     agreeLegalTerms: 'acceptați condițiile legale',
 

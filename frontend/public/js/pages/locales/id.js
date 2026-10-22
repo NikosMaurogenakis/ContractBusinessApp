@@ -64,7 +64,7 @@ window.FastSignLocales.id = {
 
     invalidFullName: 'masukkan nama lengkap yang valid',
     invalidEmail: 'masukkan alamat email yang valid',
-    completeRequiredFields: 'lengkapi semua kolom penerima yang wajib',
+    completeRequiredFields: 'lengkapi semua informasi yang wajib diisi',
     drawSignatureError: 'gambar tanda tangan Anda',
     agreeLegalTerms: 'setujui ketentuan hukum',
 

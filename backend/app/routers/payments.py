@@ -29,7 +29,7 @@ router = APIRouter(
 
 ZERO_DECIMAL_CURRENCIES = {
     "bif", "clp", "djf", "gnf", "jpy", "kmf",
-    "krw", "mga", "pyg", "rwf", "ugx", "vnd",
+    "krw", "mga", "pyg", "rwf", "vnd",
     "vuv", "xaf", "xof", "xpf"
 }
 
@@ -38,9 +38,20 @@ WHOLE_AMOUNT_ONLY_CURRENCIES = ZERO_DECIMAL_CURRENCIES | {"isk", "ugx"}
 def _currency_factor(currency: str) -> int:
     return 1 if currency.lower() in ZERO_DECIMAL_CURRENCIES else 100
 
+MINIMUM_CHARGE_AMOUNTS = {
+    "aed": "2", "ars": "0.50", "aud": "0.50", "brl": "0.50",
+    "cad": "0.50", "chf": "0.50", "cop": "0.50", "czk": "15",
+    "dkk": "2.50", "eur": "0.50", "gbp": "0.30", "hkd": "4",
+    "huf": "175", "idr": "0.50", "ils": "0.50", "inr": "0.50",
+    "jpy": "50", "krw": "50", "mxn": "10", "myr": "2",
+    "nok": "3", "nzd": "0.50", "php": "0.50", "pln": "2",
+    "ron": "2", "rub": "0.50", "sek": "3", "sgd": "0.50",
+    "thb": "10", "usd": "0.50", "zar": "0.50"
+}
+
 class PaymentRequestBody(BaseModel):
     amount: Decimal = Field(
-        ge=Decimal("0.50"),
+        gt=Decimal("0"),
         le=Decimal("1000000.00"),
         max_digits=9,
         decimal_places=2
@@ -99,6 +110,7 @@ def _payment_response(
             else f"{payment.amount_cents / 100:.2f}"
         ),
         "currency": payment.currency.upper(),
+        "minimum_amount": MINIMUM_CHARGE_AMOUNTS.get(payment.currency.lower()),
         "description": payment.description,
         "status": payment.status,
         "paid_at": (
@@ -475,6 +487,7 @@ def get_connect_status(
             and account.payouts_enabled
         ),
         "currency": currency.upper() if currency else None,
+        "minimum_amount": MINIMUM_CHARGE_AMOUNTS.get(currency.lower()) if currency else None,
     }
 
 @router.get(
@@ -567,6 +580,14 @@ def set_document_payment(
 
     currency = payment.currency.lower() if payment else account_currency
     factor = _currency_factor(currency)
+
+    minimum = MINIMUM_CHARGE_AMOUNTS.get(currency)
+
+    if minimum is not None and data.amount < Decimal(minimum):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Minimum payment amount is {minimum} {currency.upper()}."
+        )
 
     if currency in WHOLE_AMOUNT_ONLY_CURRENCIES and data.amount != data.amount.to_integral_value():
         raise HTTPException(status_code=400, detail="This currency does not support decimal amounts.")
@@ -862,7 +883,14 @@ def create_document_checkout(
                     "paid": True,
                     "url": None
                 }
-
+            
+            if existing_session.status == "complete" and payment.status != "failed":
+                payment.status = "processing"
+                db.commit()
+                raise HTTPException(
+                    status_code=409,
+                    detail="The previous payment is still being processed."
+                )
         except stripe.error.InvalidRequestError:
             pass
 
@@ -1083,6 +1111,9 @@ async def stripe_connect_webhook(
         }
 
     if payment.status == "paid":
+        return {"status": "ok"}
+
+    if payment.status == "failed" and event_type == "checkout.session.completed" and session.get("payment_status") != "paid":
         return {"status": "ok"}
 
     previous_status = payment.status

@@ -18,7 +18,7 @@ from urllib.parse import quote
 from typing import Optional
 import pymupdf as fitz
 from PIL import Image
-import asyncio, json, os, uuid, shutil, re, hashlib
+import asyncio, json, os, uuid, shutil, re, hashlib, stripe
 from jose import jwt, JWTError
 from dotenv import load_dotenv
 
@@ -2259,6 +2259,14 @@ async def get_document_status(secure_token: str, request: Request, signer: Optio
     if not document:
         raise HTTPException(status_code=404, detail="Document not found or deleted")
 
+    # Disable the original generic signing link
+    # when the agreement has assigned signers.
+    if document.signers and not signer:
+        raise HTTPException(
+            status_code=410,
+            detail="This signing link is no longer active"
+        )
+
     is_owner = _is_document_owner(
         request,
         document
@@ -2820,6 +2828,36 @@ async def decline_document(
         "status": "declined"
     }
 
+def _protect_payment_before_document_delete(document: Document):
+    payment = document.payment
+
+    if not payment or payment.status == "paid" or not payment.stripe_checkout_session_id:
+        return
+
+    try:
+        session = stripe.checkout.Session.retrieve(
+            payment.stripe_checkout_session_id,
+            stripe_account=payment.stripe_connected_account_id
+        )
+
+        if session.payment_status == "paid" or session.status == "complete":
+            raise HTTPException(
+                status_code=409,
+                detail="Payment completed or processing. Refresh its status before deleting."
+            )
+
+        if session.status == "open":
+            stripe.checkout.Session.expire(
+                session.id,
+                stripe_account=payment.stripe_connected_account_id
+            )
+
+    except stripe.error.StripeError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=exc.user_message or "Could not close the Stripe checkout."
+        )
+    
 @router.delete("/{secure_token}")
 async def delete_document(
     secure_token: str, 
@@ -2830,11 +2868,13 @@ async def delete_document(
         Document.secure_token == secure_token,
         Document.owner_id == current_user.id,
         Document.is_deleted == False
-    ).first()
+    ).with_for_update().first()
     
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
         
+    _protect_payment_before_document_delete(document)
+
     document.is_deleted = True
     document.deleted_at = datetime.now(timezone.utc)
     db.commit()
@@ -3109,10 +3149,12 @@ async def permanently_delete_document(secure_token: str, db: Session = Depends(g
         Document.secure_token == secure_token,
         Document.owner_id == current_user.id,
         Document.is_deleted == True
-    ).first()
+    ).with_for_update().first()
 
     if not document:
         raise HTTPException(status_code=404, detail="Document not found in trash.")
+    
+    _protect_payment_before_document_delete(document)
 
     if document.file_url and os.path.exists(document.file_url):
         try:
@@ -3701,6 +3743,12 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
     _raise_if_document_cancelled(document)
     _raise_if_document_declined(document)
     _raise_if_document_expired(document)
+
+    if document.status == "signed":
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot send invitations for a completed agreement"
+        )
 
     if len(document.signers) < 2:
         raise HTTPException(status_code=400, detail="Add at least 2 signers before sending")

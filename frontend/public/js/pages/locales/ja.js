@@ -64,7 +64,7 @@ window.FastSignLocales.ja = {
 
     invalidFullName: '有効な氏名を入力してください',
     invalidEmail: '有効なメールアドレスを入力してください',
-    completeRequiredFields: '必須の受取人フィールドをすべて入力してください',
+    completeRequiredFields: '必要な情報をすべて入力してください',
     drawSignatureError: '署名を描いてください',
     agreeLegalTerms: '法的条件に同意してください',
 

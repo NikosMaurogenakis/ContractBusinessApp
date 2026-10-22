@@ -64,7 +64,7 @@ window.FastSignLocales.da = {
 
     invalidFullName: 'indtast et gyldigt fuldt navn',
     invalidEmail: 'indtast en gyldig e-mailadresse',
-    completeRequiredFields: 'udfyld alle obligatoriske modtagerfelter',
+    completeRequiredFields: 'udfyld alle obligatoriske oplysninger',
     drawSignatureError: 'tegn din underskrift',
     agreeLegalTerms: 'accepter de juridiske vilkår',
 

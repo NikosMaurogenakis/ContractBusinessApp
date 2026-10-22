@@ -64,7 +64,7 @@ window.FastSignLocales.tr = {
 
     invalidFullName: 'geçerli bir ad soyad girin',
     invalidEmail: 'geçerli bir e-posta adresi girin',
-    completeRequiredFields: 'gerekli tüm alıcı alanlarını doldurun',
+    completeRequiredFields: 'gerekli tüm bilgileri doldurun',
     drawSignatureError: 'imzanızı çizin',
     agreeLegalTerms: 'yasal şartları kabul edin',
 
