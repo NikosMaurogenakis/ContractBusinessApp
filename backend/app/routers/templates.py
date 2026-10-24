@@ -55,8 +55,10 @@ async def upload_template(request: Request, file: UploadFile = File(...), db: Se
     if file.content_type != "application/pdf" and not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
 
-    file_bytes = await file.read()
-    if len(file_bytes) > 5 * 1024 * 1024:
+    MAX_PDF_BYTES = 5 * 1024 * 1024
+    file_bytes = await file.read(MAX_PDF_BYTES + 1)
+
+    if len(file_bytes) > MAX_PDF_BYTES:
         raise HTTPException(status_code=400, detail="File size exceeds the 5MB limit.")
     if not file_bytes.startswith(b"%PDF-"):
         raise HTTPException(status_code=400, detail="Security Alert: Invalid PDF signature (Magic bytes mismatch).")

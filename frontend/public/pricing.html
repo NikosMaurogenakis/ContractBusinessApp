@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Simple FastSign pricing: try five PDF documents free or choose FastSign Unlimited from €9.90/month. Compare monthly and annual billing.">
+    <title>Pricing | FastSign.</title>
+    <script>
+        if (localStorage.getItem('fastsign_logged_in') === 'true') {
+            document.documentElement.classList.add('auth-pending');
+        }
+    </script>
+    <link href="output.css" rel="stylesheet">
+    <link rel="icon" type="image/png" href="favicon/img.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .auth-pending #nav-auth-section, .auth-pending [data-auth-cta] { opacity: 0; visibility: hidden; }
+        #nav-auth-section, [data-auth-cta] { transition: opacity 150ms ease; }
+        details > summary { cursor: pointer; list-style: none; }
+        details > summary::-webkit-details-marker { display: none; }
+        details[open] .faq-plus { transform: rotate(45deg); }
+        @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    </style>
+</head>
+<body class="bg-[#F5F2EB] text-[#1A1A1A] antialiased selection:bg-black selection:text-white min-h-screen flex flex-col">
+    <header class="sticky top-0 z-50 border-b border-[#E8E4D9] bg-[#F5F2EB]">
+        <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center gap-4">
+            <a href="index.html" class="font-extrabold text-2xl tracking-tight hover:opacity-70 transition shrink-0" aria-label="FastSign homepage">FastSign<span class="text-blue-600">.</span></a>
+            <nav class="flex items-center gap-4 md:gap-8 text-sm font-medium text-[#5C5952]" aria-label="Main navigation">
+                <a href="index.html" class="hidden sm:inline hover:text-black transition">Home</a>
+                <a href="features.html" class="hidden sm:inline hover:text-black transition">Features</a>
+                <a href="pricing.html" aria-current="page" class="text-black font-bold border-b-2 border-blue-600 pb-1">Pricing</a>
+                <div id="nav-auth-section" class="flex items-center gap-3 md:gap-4">
+                    <a href="login.html" class="hover:text-black transition font-semibold">Log in</a>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <main class="flex-grow">
+        <section class="max-w-4xl mx-auto px-6 pt-20 md:pt-28 pb-12 text-center">
+            <p class="text-xs uppercase tracking-widest font-extrabold text-blue-600 mb-5">One clear plan. No surprises.</p>
+            <h1 class="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight leading-tight">Simple pricing for every agreement.</h1>
+            <p class="text-lg text-[#5C5952] max-w-2xl mx-auto mt-6 leading-relaxed">Start with five documents for free. Upgrade when you are ready — without paying for a complicated collection of add-ons.</p>
+        </section>
+
+        <section class="max-w-5xl mx-auto px-6 pb-20 md:pb-28" aria-labelledby="plans-heading">
+            <h2 id="plans-heading" class="sr-only">FastSign plans</h2>
+            <div class="flex flex-wrap items-center justify-center gap-3 mb-9">
+                <div role="group" aria-label="Billing frequency" class="flex rounded-xl bg-white border border-[#E8E4D9] p-1 shadow-sm">
+                    <button id="billing-monthly" type="button" aria-pressed="true" class="rounded-lg px-5 py-2.5 text-sm font-bold bg-[#1A1A1A] text-white transition">Monthly</button>
+                    <button id="billing-annual" type="button" aria-pressed="false" class="rounded-lg px-5 py-2.5 text-sm font-bold text-[#5C5952] hover:text-black transition">Annually</button>
+                </div>
+                <span class="text-xs font-bold rounded-full bg-[#E7F3E7] text-green-800 border border-[#CBE3CB] px-3 py-1.5">Save 20% with annual billing</span>
+            </div>
+
+            <div class="grid md:grid-cols-2 gap-6 lg:gap-8 items-stretch">
+                <article class="rounded-3xl bg-white border border-[#E8E4D9] p-7 sm:p-9 flex flex-col shadow-sm">
+                    <div class="mb-7">
+                        <p class="text-xs font-extrabold uppercase tracking-widest text-[#8A857A] mb-2">Start here</p>
+                        <h3 class="text-2xl font-extrabold mb-3">Free</h3>
+                        <p class="text-4xl font-extrabold tracking-tight">€0 <span class="text-sm font-medium text-[#8A857A]">/ forever</span></p>
+                        <p class="text-[#5C5952] text-sm leading-relaxed mt-4">See how FastSign fits your workflow before you commit.</p>
+                    </div>
+                    <a href="register.html" data-auth-cta id="free-plan-btn" class="block w-full text-center bg-[#F1EEE8] text-[#1A1A1A] border border-[#DCD7CB] px-6 py-3.5 rounded-xl font-bold text-sm hover:bg-[#E8E4D9] transition">Try 5 documents free</a>
+                    <div class="h-px bg-[#E8E4D9] my-7"></div>
+                    <ul class="space-y-4 text-sm text-[#5C5952] flex-grow">
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold" aria-hidden="true">✓</span>5 total document uploads</li>
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold" aria-hidden="true">✓</span>Core signing features</li>
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold" aria-hidden="true">✓</span>Free trial watermark</li>
+                        <li class="flex gap-3"><span class="text-blue-600 font-bold" aria-hidden="true">✓</span>No payments collection</li>
+                    </ul>
+                    <p class="text-xs text-[#8A857A] mt-7 leading-relaxed">Free documents include a trial watermark and are not intended for commercial or legal use.</p>
+                </article>
+
+                <article class="rounded-3xl bg-[#1A1A1A] text-white border-2 border-[#1A1A1A] p-7 sm:p-9 flex flex-col shadow-xl relative overflow-hidden">
+                    <span class="absolute top-0 right-0 bg-blue-600 text-white text-[10px] font-extrabold uppercase tracking-widest rounded-bl-xl px-4 py-2">One full-featured plan</span>
+                    <div class="mb-7 pt-3">
+                        <p class="text-xs font-extrabold uppercase tracking-widest text-[#B8B2A8] mb-2">For your work</p>
+                        <h3 class="text-2xl font-extrabold mb-3">Unlimited</h3>
+                        <p class="flex items-baseline gap-1"><span id="unlimited-price" class="text-5xl font-extrabold tracking-tight" aria-live="polite">€9.90</span><span class="text-[#C9C2B7] text-sm">/ month</span></p>
+                        <p id="billing-description" class="text-[#C9C2B7] text-sm mt-3">Billed €9.90 every month.</p>
+                        <p class="text-[#C9C2B7] text-sm leading-relaxed mt-4">More room to send, prepare and keep track of documents — all the essential signing tools in one plan.</p>
+                    </div>
+                    <button type="button" data-auth-cta id="unlimited-cta" class="block w-full text-center bg-white text-[#1A1A1A] px-6 py-3.5 rounded-xl font-bold text-sm hover:bg-[#F5F2EB] transition disabled:opacity-60 disabled:cursor-not-allowed">Get FastSign Unlimited</button>
+                    <p id="checkout-feedback" role="status" class="text-xs text-[#DDD7CB] mt-3 min-h-[1rem] text-center"></p>
+                    <p class="mt-2 text-xs text-[#C9C2B7] text-center leading-relaxed">
+                        No refunds for paid subscription periods, except where required by applicable law. Cancel anytime.
+                    </p>
+                    <div class="h-px bg-[#48443E] my-6"></div>
+                    <ul class="space-y-4 text-sm text-[#EEE9E0] flex-grow">
+                        <li class="flex gap-3"><span class="text-[#82B1FF] font-bold" aria-hidden="true">✓</span>Unlimited total documents and signatures*</li>
+                        <li class="flex gap-3"><span class="text-[#82B1FF] font-bold" aria-hidden="true">✓</span>All signing features</li>
+                        <li class="flex gap-3"><span class="text-[#82B1FF] font-bold" aria-hidden="true">✓</span>No Free Trial watermark</li>
+                        <li class="flex gap-3"><span class="text-[#82B1FF] font-bold" aria-hidden="true">✓</span>Collect Payments</li>
+                    </ul>
+                    <p class="text-xs text-[#C9C2B7] mt-7 leading-relaxed">*Fair Use applies: up to 5 MB per PDF, and safety limits on document creation and outgoing emails. View our <a href="terms.html" class="underline hover:text-white">Terms of Service</a>.</p>
+                </article>
+            </div>
+            <div class="mt-7 text-center text-xs text-[#8A857A] leading-relaxed">
+                The displayed price is in EUR. Your final payment details are shown in Stripe Checkout; applicable taxes may vary.
+            </div>
+        </section>
+
+        <section class="bg-white border-y border-[#E8E4D9] py-20 md:py-24" aria-labelledby="faq-heading">
+            <div class="max-w-3xl mx-auto px-6">
+                <p class="text-blue-600 font-extrabold uppercase tracking-widest text-xs mb-4 text-center">The details, without the fine print</p>
+                <h2 id="faq-heading" class="text-3xl md:text-4xl text-center font-extrabold tracking-tight mb-11">Questions? Clear answers.</h2>
+                <div class="divide-y divide-[#E8E4D9] border-y border-[#E8E4D9]">
+                    <details class="group py-5"><summary class="flex items-center justify-between gap-4 font-bold text-[#1A1A1A]">What happens after my five free documents?<span class="faq-plus text-blue-600 text-xl transition-transform">+</span></summary><p class="text-[#5C5952] leading-relaxed mt-4 pr-8 text-sm">Once you have used your five free uploads, you can upgrade to Unlimited to create additional documents. Your existing documents remain in your account unless you delete them.</p></details>
+                    <details class="group py-5"><summary class="flex items-center justify-between gap-4 font-bold text-[#1A1A1A]">Does Unlimited really mean unlimited?<span class="faq-plus text-blue-600 text-xl transition-transform">+</span></summary><p class="text-[#5C5952] leading-relaxed mt-4 pr-8 text-sm">There is no fixed lifetime document count for Unlimited. To protect performance and prevent abuse, fair-use safeguards apply, including limits on file size, document creation rates and outgoing email volume.</p></details>
+                    <details class="group py-5"><summary class="flex items-center justify-between gap-4 font-bold text-[#1A1A1A]">Can I cancel my subscription?<span class="faq-plus text-blue-600 text-xl transition-transform">+</span></summary><p class="text-[#5C5952] leading-relaxed mt-4 pr-8 text-sm">Yes. You can manage your subscription through the billing settings. Access remains subject to the terms and the subscription's paid billing period.</p></details>
+                    <details class="group py-5"><summary class="flex items-center justify-between gap-4 font-bold text-[#1A1A1A]">What is included with annual billing?<span class="faq-plus text-blue-600 text-xl transition-transform">+</span></summary><p class="text-[#5C5952] leading-relaxed mt-4 pr-8 text-sm">The same Unlimited features, billed as €94.80 once a year — equivalent to €7.90 per month. This is approximately 20% less than paying €9.90 each month.</p></details>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="border-t border-[#E8E4D9] py-12 bg-[#F5F2EB]">
+        <div class="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 text-sm text-[#8A857A]">
+            <div class="font-semibold">© 2026 FastSign. All rights reserved.</div>
+            <div class="flex flex-wrap gap-5">
+                <a href="terms.html" class="hover:text-black transition">Terms of Service</a>
+                <a href="privacy.html" class="hover:text-black transition">Privacy Policy</a>
+                <a href="dpa.html" class="hover:text-black transition">DPA</a>
+                <a href="support.html" class="hover:text-black transition">Contact Support</a>
+            </div>
+        </div>
+    </footer>
+
+    <button id="back-to-top" type="button" class="fixed bottom-6 right-6 z-40 bg-black text-white p-3 rounded-full shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 hover:bg-gray-800" aria-label="Back to top">↑</button>
+    <div id="cookie-notice" class="fixed bottom-0 left-0 right-0 z-50 bg-black text-white translate-y-full transition-transform duration-500 ease-out">
+        <div class="max-w-7xl mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <p class="text-sm text-[#D6D2C4] text-center sm:text-left">We use cookies to keep you logged in and improve your experience. See our <a href="privacy.html" class="underline hover:text-white">Privacy Policy</a>.</p>
+            <div class="flex gap-3 shrink-0"><button id="decline-cookies" class="text-sm font-bold text-[#D6D2C4] px-3 py-2 hover:text-white">Decline</button><button id="accept-cookies" class="rounded-lg bg-[#F5F2EB] text-black px-5 py-2 text-sm font-bold hover:bg-white">Got it</button></div>
+        </div>
+    </div>
+    <script src="js/api.js"></script>
+    <script src="js/toast.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/pages/pricing.js"></script>
+</body>
+</html>

@@ -58,17 +58,6 @@ window.addEventListener('pageshow', function (event) {
     }
 });
 
-document.getElementById('pricing-cta-button').addEventListener('click', async () => {
-    const response = await apiFetch('/api/stripe/create-checkout-session', { method: 'POST' });
-
-    if (response.ok) {
-        const data = await response.json();
-        window.location.href = data.url;
-    } else {
-        showToast("Something went wrong with the payment.", "error");
-    }
-});
-
 document.addEventListener('DOMContentLoaded', () => {
     const urlParams = new URLSearchParams(window.location.search);
 

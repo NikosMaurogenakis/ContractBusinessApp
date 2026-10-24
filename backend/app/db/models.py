@@ -160,6 +160,7 @@ class DocumentSigner(Base):
     name = Column(String, nullable=True)
     status = Column(String, default="pending")
     signed_at = Column(DateTime(timezone=True), nullable=True)
+    ip_address = Column(String(45), nullable=True)
     order_index = Column(Integer, default=0)
     invited_at = Column(DateTime(timezone=True), nullable=True)
     reminder_sent = Column(Boolean, default=False)

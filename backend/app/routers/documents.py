@@ -274,9 +274,10 @@ async def upload_document(
     if file.content_type != "application/pdf" and not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
 
-    file_bytes = await file.read()
+    MAX_PDF_BYTES = 5 * 1024 * 1024
+    file_bytes = await file.read(MAX_PDF_BYTES + 1)
 
-    if len(file_bytes) > 5 * 1024 * 1024:
+    if len(file_bytes) > MAX_PDF_BYTES:
         raise HTTPException(status_code=400, detail="File size exceeds the 5MB limit.")
 
     if not file_bytes.startswith(b"%PDF-"):
@@ -545,34 +546,38 @@ async def stream_documents(
 
 @router.get("/all")
 def get_all_documents(skip: int = 0, limit: int = 6, search: str = "", current_user = Depends(get_current_user), db: Session = Depends(get_db)):
-    
-    all_docs = (
-        db.query(Document)
-        .options(
-            selectinload(Document.payment),
-            selectinload(Document.signers)
-        )
-        .filter(
-            Document.owner_id
-            == current_user.id,
-            Document.is_deleted == False
-        )
-        .order_by(Document.created_at.desc())
-        .all()
+    skip = max(skip, 0)
+    limit = max(1, min(limit, 50))
+
+    query = db.query(Document).filter(
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
     )
 
-    if search:
-        normalized_search = normalize_text(search)
+    if search.strip():
+        normalized_search = normalize_text(search.strip())
+        all_docs = query.options(
+            selectinload(Document.payment),
+            selectinload(Document.signers)
+        ).order_by(Document.created_at.desc(), Document.id.desc()).all()
+
         filtered_docs = [
             doc for doc in all_docs
             if normalized_search in normalize_text(doc.title)
             or (doc.signer_email and normalized_search in normalize_text(doc.signer_email))
         ]
-    else:
-        filtered_docs = all_docs
 
-    total_docs = len(filtered_docs)
-    paginated_docs = filtered_docs[skip : skip + limit]
+        total_docs = len(filtered_docs)
+        paginated_docs = filtered_docs[skip:skip + limit]
+    else:
+        total_docs = query.count()
+        paginated_docs = query.options(
+            selectinload(Document.payment),
+            selectinload(Document.signers)
+        ).order_by(
+            Document.created_at.desc(),
+            Document.id.desc()
+        ).offset(skip).limit(limit).all()
 
     return {
         "total": total_docs,
@@ -1738,6 +1743,7 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
     current_signer.status = "signed"
     current_signer.name = signer_name
     current_signer.signed_at = datetime.now(timezone.utc)
+    current_signer.ip_address = client_ip
 
     _add_document_activity(
         db,
@@ -1790,25 +1796,53 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
     page.insert_text(fitz.Point(170, y), str(document.secure_token), fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
     y += 35
 
-    for idx, s in enumerate(sorted(document.signers, key=lambda x: x.order_index)):
-        page.insert_text(fitz.Point(50, y), f"Signer {idx + 1}:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
-        page.insert_text(fitz.Point(170, y), f"{s.name} <{s.email}>", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+    audit_page_indices = [page.number]
+
+    def add_audit_page():
+        next_page = pdf_doc.new_page(width=595, height=842)
+        next_page.draw_rect(fitz.Rect(30, 30, 565, 812), color=(0.9, 0.9, 0.9), width=1)
+        next_page.insert_text(fitz.Point(50, 70), logo_text, fontsize=22, fontname="hebo", color=(0, 0, 0))
+        next_page.insert_text(fitz.Point(50 + text_width, 70), ".", fontsize=22, fontname="hebo", color=(37/255, 99/255, 235/255))
+        next_page.insert_text(fitz.Point(50, 100), "DIGITAL SIGNATURE AUDIT TRAIL (CONTINUED)", fontsize=13, fontname="hebo", color=(0.2, 0.2, 0.2))
+        next_page.draw_line(fitz.Point(50, 115), fitz.Point(545, 115), color=(0.8, 0.8, 0.8), width=1)
+
+        if unicode_font_file:
+            next_page.insert_font(fontname="UniversalFont", fontfile=unicode_font_file)
+
+        audit_page_indices.append(next_page.number)
+        return next_page
+
+    for idx, signer in enumerate(sorted(document.signers, key=lambda s: s.order_index), start=1):
+        if y + 75 > 745:
+            page = add_audit_page()
+            y = 150
+
+        page.insert_text(fitz.Point(50, y), f"Signer {idx}:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+        page.insert_text(fitz.Point(170, y), f"{signer.name} <{signer.email}>", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
         y += 20
+
         page.insert_text(fitz.Point(50, y), "Signed At:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
-        page.insert_text(fitz.Point(170, y), s.signed_at.strftime("%Y-%m-%d %H:%M:%S UTC") if s.signed_at else "-", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+        page.insert_text(fitz.Point(170, y), signer.signed_at.strftime("%Y-%m-%d %H:%M:%S UTC") if signer.signed_at else "-", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+        y += 20
+
+        page.insert_text(fitz.Point(50, y), "IP Address:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+        page.insert_text(fitz.Point(170, y), signer.ip_address or "Not recorded", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
         y += 30
 
-    page.insert_text(fitz.Point(50, y), "Client IP (last signer):", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
-    page.insert_text(fitz.Point(220, y), client_ip, fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
-    y += 25
+    if y + 25 > 745:
+        page = add_audit_page()
+        y = 150
+
     page.insert_text(fitz.Point(50, y), "Status:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
     page.insert_text(fitz.Point(170, y), "COMPLETED & LEGALLY BINDING", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
 
-    page.insert_text(
-        fitz.Point(50, 780),
-        "This document was electronically signed via FastSign in compliance with eIDAS & global regulations.",
-        fontsize=8, fontname="hebo", color=(0.5, 0.5, 0.5)
-    )
+
+    for audit_index in audit_page_indices:
+        pdf_doc[audit_index].insert_text(
+            fitz.Point(50, 780),
+            "This document was electronically signed via FastSign in compliance with eIDAS & global regulations.",
+            fontsize=8, fontname="hebo", color=(0.5, 0.5, 0.5)
+        )
 
     if not document.owner or document.owner.subscription_plan != "pro":
         watermark_text = "GENERATED VIA FASTSIGN FREE TRIAL - NOT FOR COMMERCIAL OR LEGAL USE."
@@ -1856,7 +1890,8 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
 
     print(f"\n{'='*60}")
     print(f"🎉 [MULTI-SIGNER DOCUMENT FULLY SIGNED]")
-    print(f"📍 Last signer IP: {client_ip}")
+    for idx, signer in enumerate(sorted(document.signers, key=lambda s: s.order_index), start=1):
+        print(f"Signer {idx} ({signer.email}) IP: {signer.ip_address or 'Not recorded'}")
     print(f"🔗 Download Link: {download_url}")
     print(f"{'='*60}\n")
 

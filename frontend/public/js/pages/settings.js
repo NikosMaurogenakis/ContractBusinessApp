@@ -215,8 +215,8 @@ btnMonthly.addEventListener('click', () => {
     btnAnnual.classList.remove('bg-gray-100', 'text-gray-900');
     btnAnnual.classList.add('text-gray-500');
 
-    priceDisplay.innerHTML = '$29<span class="text-base text-gray-500 font-medium">/mo</span>';
-    billingSubtext.textContent = 'Billed $29 every month';
+    priceDisplay.innerHTML = '€9.90<span class="text-base text-gray-500 font-medium">/mo</span>';
+    billingSubtext.textContent = 'Billed €9.90 every month';
 });
 
 btnAnnual.addEventListener('click', () => {
@@ -226,8 +226,8 @@ btnAnnual.addEventListener('click', () => {
     btnMonthly.classList.remove('bg-gray-100', 'text-gray-900');
     btnMonthly.classList.add('text-gray-500');
 
-    priceDisplay.innerHTML = '$24<span class="text-base text-gray-500 font-medium">/mo</span>';
-    billingSubtext.textContent = 'Billed $288 every year (-20%)';
+    priceDisplay.innerHTML = '€7.90<span class="text-base text-gray-500 font-medium">/mo</span>';
+    billingSubtext.textContent = 'Billed €94.80 every year (-20%)';
 });
 
 async function initSettings() {

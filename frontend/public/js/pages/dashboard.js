@@ -1376,6 +1376,20 @@ confirmRecipientFieldBtn?.addEventListener(
             return;
         }
 
+        if (editingRecipientFieldIndex !== null) {
+            const existing = recipientFields[editingRecipientFieldIndex];
+
+            if (
+                existing &&
+                label === existing.label.trim() &&
+                recipientFieldTypeInput.value === existing.field_type &&
+                recipientFieldRequiredInput.checked === Boolean(existing.required)
+            ) {
+                showToast('No changes to save.', 'info');
+                closeRecipientFieldForm();
+                return;
+            }
+        }
 
         const previousFields =
             recipientFields.map(
@@ -4437,6 +4451,7 @@ async function loadRecentAgreements() {
 let currentTokenToRename = null;
 let currentTemplateToRename = null;
 let currentTokenToExpiration = null;
+let initialExpirationDate = null;
 let currentTokenToDelete = null;
 let currentTokenToCancel = null;
 let currentSignerToRemove = null;
@@ -4848,6 +4863,17 @@ async function savePaymentRequest() {
 
     errorEl.classList.add('hidden');
 
+    const description = descriptionInput.value.trim() || null;
+
+    if (
+        currentPaymentData?.status === 'unpaid' &&
+        Math.round(amountNumber * factor) === Number(currentPaymentData.amount_cents) &&
+        description === (currentPaymentData.description || null)
+    ) {
+        showToast('No changes to save.', 'info');
+        return;
+    }
+
     const originalText =
         btn.textContent;
 
@@ -5039,6 +5065,7 @@ function openExpirationModal(token, expiresOn = null) {
     if (!checkTokenExp()) return;
 
     currentTokenToExpiration = token;
+    initialExpirationDate = expiresOn || null;
 
     const modal =
         document.getElementById('expiration-modal');
@@ -5254,6 +5281,11 @@ document
                 );
         }
 
+        if (expiresOn === initialExpirationDate) {
+            showToast('No changes to save.', 'info');
+            return;
+        }
+
         const btn = this;
         const originalText = btn.textContent;
 
@@ -5319,6 +5351,7 @@ function renameDocument(token, currentTitle) {
     currentTokenToRename = token;
     currentTemplateToRename = null;
     document.getElementById('rename-input').value = currentTitle;
+    document.getElementById('rename-input').dataset.originalTitle = (currentTitle || '').trim();
     document.getElementById('rename-modal').classList.remove('hidden');
 }
 
@@ -5327,6 +5360,7 @@ function renameTemplate(id, currentTitle) {
     currentTemplateToRename = id;
     currentTokenToRename = null;
     document.getElementById('rename-input').value = currentTitle;
+    document.getElementById('rename-input').dataset.originalTitle = (currentTitle || '').trim();
     document.getElementById('rename-modal').classList.remove('hidden');
 }
 
@@ -5341,12 +5375,19 @@ document.getElementById('confirm-rename-btn').addEventListener('click', async fu
     if (!checkTokenExp()) return;
     if (!currentTokenToRename && !currentTemplateToRename) return;
 
-    const newTitle = document.getElementById('rename-input').value.trim();
+    const renameInput = document.getElementById('rename-input');
+    const newTitle = renameInput.value.trim();
     if (!newTitle) return;
+
+    if (newTitle === renameInput.dataset.originalTitle) {
+        showToast('No changes to save.', 'info');
+        return;
+    }
 
     const btn = this;
     const originalText = btn.innerHTML;
     btn.innerHTML = "Saving...";
+    btn.disabled = true;
 
     try {
         const path = currentTokenToRename
@@ -5380,6 +5421,7 @@ document.getElementById('confirm-rename-btn').addEventListener('click', async fu
         showToast("Network error.", "error");
     } finally {
         btn.innerHTML = originalText;
+        btn.disabled = false;
     }
 });
 

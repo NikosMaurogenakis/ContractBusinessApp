@@ -67,8 +67,7 @@
         .auth-pending #nav-auth-section,
         .auth-pending #hero-cta-button,
         .auth-pending #logged-out-subtexts,
-        .auth-pending #logged-in-subtext,
-        .auth-pending #pricing-cta-button {
+        .auth-pending #logged-in-subtext {
             opacity: 0;
             visibility: hidden;
         }
@@ -76,8 +75,7 @@
         #nav-auth-section,
         #hero-cta-button,
         #logged-out-subtexts,
-        #logged-in-subtext,
-        #pricing-cta-button {
+        #logged-in-subtext {
             transition: opacity 150ms ease;
         }
 
@@ -85,12 +83,13 @@
 </head>
 <body class="bg-[#F5F2EB] text-gray-900 antialiased selection:bg-black selection:text-white">
 
-    <header class="border-b border-[#E8E4D9]">
+    <header class="sticky top-0 z-50 border-b border-[#E8E4D9] bg-[#F5F2EB]">
         <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
             <a href="index.html" class="font-extrabold text-2xl tracking-tight hover:opacity-70 transition">FastSign<span class="text-blue-600">.</span></a>
-            <nav class="hidden md:flex space-x-8 text-sm font-medium text-gray-600 items-center">
-                <a href="#features" class="hover:text-black transition">Features</a>
-                <a href="#pricing" class="hover:text-black transition">Pricing</a>
+            <nav class="hidden md:flex space-x-8 text-sm font-medium text-gray-600 items-center" aria-label="Main navigation">
+                <a href="index.html" aria-current="page" class="text-black font-bold border-b-2 border-blue-600 pb-1">Home</a>
+                <a href="features.html" class="hover:text-black transition">Features</a>
+                <a href="pricing.html" class="hover:text-black transition">Pricing</a>
                 
                 <div id="nav-auth-section" class="flex items-center space-x-4 transition-opacity duration-150">
                     <a href="login.html" class="hover:text-black transition font-semibold">Log in</a>
@@ -163,9 +162,9 @@
                 <span>✦ Unlimited documents</span>
                 <span>✦ Multi-signer support</span>
                 <span>✦ Custom signature position</span>
-                <span>✦ Auto reminders</span>
+                <span>✦ Track signing progress</span>
                 <span>✦ No feature paywalls</span>
-                <span>✦ Legally binding — eIDAS</span>
+                <span>✦ Signed PDFs + audit trail</span>
                 <span>✦ Audit trail included</span>
                 <span>✦ Templates & reuse</span>
             </span>
@@ -173,9 +172,9 @@
                 <span>✦ Unlimited documents</span>
                 <span>✦ Multi-signer support</span>
                 <span>✦ Custom signature position</span>
-                <span>✦ Auto reminders</span>
+                <span>✦ Track signing progress</span>
                 <span>✦ No feature paywalls</span>
-                <span>✦ Legally binding — eIDAS</span>
+                <span>✦ Signed PDFs + audit trail</span>
                 <span>✦ Audit trail included</span>
                 <span>✦ Templates & reuse</span>
             </span>
@@ -193,46 +192,18 @@
                 <div>
                     <div class="text-4xl font-extrabold text-[#E8E4D9] mb-4">02.</div>
                     <h3 class="text-xl font-bold mb-3">Share</h3>
-                    <p class="text-[#5C5952] leading-relaxed">Send the generated secure agreement link to your client via Email, Viber or WhatsApp for signing.</p>
+                    <p class="text-[#5C5952] leading-relaxed">Share a signing link with your client, however you prefer.</p>
                 </div>
                 <div>
                     <div class="text-4xl font-extrabold text-[#E8E4D9] mb-4">03.</div>
                     <h3 class="text-xl font-bold mb-3">Get Signed</h3>
-                    <p class="text-[#5C5952] leading-relaxed">Your client signs directly on their screen. If they forget, our system automatically follows up. Deal closed. Instantly.</p>
+                    <p class="text-[#5C5952] leading-relaxed">Your client signs directly on their screen. Follow progress from your dashboard. Keep things moving.</p>
                 </div>
             </div>
-        </div>
-    </section>
-
-    <section class="max-w-4xl mx-auto px-6 py-20">
-        <div class="text-center mb-12">
-            <h2 class="text-3xl font-extrabold text-[#1A1A1A] mb-4">Multiple signers, zero friction</h2>
-            <p class="text-[#5C5952] text-lg max-w-xl mx-auto">Need more than one person to sign? Add as many signers as you need. Each gets their own link, signs their own spot — no order required.</p>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div class="bg-white rounded-2xl border border-[#E8E4D9] p-6 shadow-sm">
-                <div class="flex items-center gap-3 mb-4">
-                    <span class="w-3 h-3 rounded-full bg-[#2563eb] inline-block"></span>
-                    <span class="font-bold text-[#1A1A1A]">Signer A</span>
-                    <span class="ml-auto text-xs font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full border border-green-200">Signed ✓</span>
-                </div>
-                <p class="text-sm text-[#8A857A]">Signs on page 2 — their spot, their link, done.</p>
-            </div>
-            <div class="bg-white rounded-2xl border border-[#E8E4D9] p-6 shadow-sm">
-                <div class="flex items-center gap-3 mb-4">
-                    <span class="w-3 h-3 rounded-full bg-[#16a34a] inline-block"></span>
-                    <span class="font-bold text-[#1A1A1A]">Signer B</span>
-                    <span class="ml-auto text-xs font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full border border-orange-200">Pending</span>
-                </div>
-                <p class="text-sm text-[#8A857A]">Signs on page 5 — reminder sent automatically.</p>
-            </div>
-            <div class="bg-white rounded-2xl border border-[#E8E4D9] p-6 shadow-sm">
-                <div class="flex items-center gap-3 mb-4">
-                    <span class="w-3 h-3 rounded-full bg-[#9333ea] inline-block"></span>
-                    <span class="font-bold text-[#1A1A1A]">Signer C</span>
-                    <span class="ml-auto text-xs font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full border border-orange-200">Pending</span>
-                </div>
-                <p class="text-sm text-[#8A857A]">Signs on page 7 — waiting, no manual follow-up.</p>
+            <div class="mt-12 text-center">
+                <a href="features.html" class="inline-flex items-center gap-2 text-sm font-bold text-[#1A1A1A] border-b-2 border-[#2563eb] pb-1 hover:text-blue-600 transition">
+                    Explore all FastSign features <span aria-hidden="true">↗</span>
+                </a>
             </div>
         </div>
     </section>
@@ -250,7 +221,7 @@
                         <span class="mr-3">❌</span> Requires time to learn & set up
                     </li>
                     <li class="flex items-start">
-                        <span class="mr-3">❌</span> Expensive per-user pricing ($40+/mo)
+                        <span class="mr-3">❌</span> Complex pricing with expensive add-ons
                     </li>
                     <li class="flex items-start">
                         <span class="mr-3">❌</span> Manually chasing clients to sign
@@ -273,7 +244,7 @@
                         <span class="mr-3">✔️</span> Affordable, Simple flat-rate pricing
                     </li>
                     <li class="flex items-start">
-                        <span class="mr-3">✔️</span> Automated reminders chase clients for you
+                        <span class="mr-3">✔️</span> Keep tabs on signatures still pending
                     </li>
                     <li class="flex items-start">
                         <span class="mr-3">✔️</span> Every feature included — no paywalls
@@ -283,49 +254,20 @@
         </div>
     </section>
 
-    <section id="pricing" class="bg-black text-[#F5F2EB] py-24">
-        <div class="max-w-xl mx-auto px-6 text-center">
-            <h2 class="text-4xl font-extrabold mb-4">Simple, transparent pricing.</h2>
-            <p class="text-[#A39E93] mb-12">Stop paying per user. One flat fee.</p>
-            
-            <div class="bg-[#F5F2EB] text-black rounded-3xl p-10 text-left border-4 border-[#E8E4D9] relative shadow-2xl">
-                <h3 class="text-2xl font-bold mb-2">FastSign Unlimited</h3>
-                <div class="text-5xl font-extrabold mb-6">$29 <span class="text-lg text-[#5C5952] font-medium tracking-normal">/ month</span></div>
-                
-                <ul class="space-y-4 mb-8 text-[#1A1A1A] font-medium">
-                    <li class="flex items-center">
-                        <svg class="w-5 h-5 text-black mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                        Unlimited PDF Agreements & Signatures
-                    </li>
-                    <li class="flex items-center">
-                        <svg class="w-5 h-5 text-black mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                        Automated follow-ups to close deals faster
-                    </li>
-                    <li class="flex items-center">
-                        <svg class="w-5 h-5 text-black mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                        Notified when clients open your agreement
-                    </li>
-                    <li class="flex items-center">
-                        <svg class="w-5 h-5 text-black mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                        Legally binding signatures (eIDAS & Audit Trail included)
-                    </li>
-                    <li class="flex items-center">
-                        <svg class="w-5 h-5 text-black mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                        Everything included — no feature paywalls
-                    </li>
-                </ul>
-                <a href="register.html" id="pricing-cta-button" class="block text-center w-full bg-black text-[#F5F2EB] py-4 rounded-xl font-bold text-lg hover:bg-gray-800 transition">Get Started Now</a>
-                
-                <div class="mt-6 flex items-center justify-center gap-3">
-                    <svg class="w-5 h-5 text-[#8A857A] flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
-                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15v-2H9v-2h2v-2H9V9h2V7h2v2h2v2h-2v2h2v2h-2v2h-2z"/>
-                    </svg>
-
-                    <div class="flex flex-col items-start text-left text-[#8A857A] text-[10px] md:text-xs font-bold uppercase tracking-wider leading-snug">
-                        <span>Cancel anytime. No refunds.</span>
-                        <span>Guaranteed safe checkout powered by Stripe.</span>
-                    </div>
-                </div>
+    <section class="bg-[#1A1A1A] text-[#F5F2EB] py-16 md:py-20" aria-labelledby="home-pricing-title">
+        <div class="max-w-5xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-8 md:gap-12">
+            <div class="text-center md:text-left max-w-xl">
+                <p class="text-xs uppercase tracking-widest font-bold text-[#B6B0A6] mb-3">Straightforward pricing</p>
+                <h2 id="home-pricing-title" class="text-3xl md:text-4xl font-extrabold tracking-tight mb-3">A simpler way to get signatures.</h2>
+                <p class="text-[#CCC6BA] leading-relaxed">Start with 5 free documents. Upgrade to Unlimited anytime.</p>
+            </div>
+            <div class="text-center md:text-right shrink-0">
+                <p class="text-xs text-[#B6B0A6] font-semibold uppercase tracking-wide mb-1">Unlimited from</p>
+                <p class="text-5xl font-extrabold tracking-tight">€9.90 <span class="text-base font-medium text-[#CCC6BA]">/ month</span></p>
+                <a href="pricing.html" class="inline-flex items-center justify-center mt-5 bg-[#F5F2EB] text-[#1A1A1A] px-7 py-3.5 rounded-xl font-bold text-sm hover:bg-white transition shadow-sm">Explore pricing <span class="ml-2" aria-hidden="true">↗</span></a>
+                <p class="mt-3 text-xs text-[#B6B0A6] leading-relaxed">
+                    No refunds for paid subscription periods, except where required by applicable law. Cancel anytime.
+                </p>
             </div>
         </div>
     </section>
