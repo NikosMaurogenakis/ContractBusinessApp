@@ -153,6 +153,28 @@
                                 <button type="submit" class="bg-black text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-gray-800 transition shadow-sm">Update Password</button>
                             </div>
                         </form>
+                        <div class="border-t border-gray-100 mt-8 pt-6">
+                            <details>
+                                <summary class="cursor-pointer select-none text-gray-900">
+                                    <span class="font-bold">Security Activity</span>
+                                    <span class="block text-sm text-gray-500 mt-1 ml-5">
+                                        Recent sign-ins, security warnings and account changes.
+                                    </span>
+                                </summary>
+                                <div class="mt-4 pr-2" style="max-height: 320px; overflow-y: auto;">
+                                    <div id="security-activity" aria-live="polite" class="space-y-3 text-sm text-gray-500">
+                                        Loading security activity...
+                                    </div>
+                                </div>
+                            </details>
+                        </div>
+                        <div class="border-t border-gray-100 mt-8 pt-6">
+                            <h4 class="font-bold text-gray-900 mb-1">Log out of all devices</h4>
+                            <p class="text-sm text-gray-500 mb-4">Immediately revoke active sessions, including this one. You'll need to log in again.</p>
+                            <label for="logout-all-password" class="block text-sm font-semibold text-gray-900 mb-2">Confirm your current password</label>
+                            <input id="logout-all-password" type="password" autocomplete="current-password" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-black outline-none transition mb-3" />
+                            <button id="logout-all-devices" type="button" class="px-6 py-3 rounded-xl text-sm font-bold text-white bg-gray-900 hover:bg-black transition">Log out of all devices</button>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -471,7 +493,7 @@
                                     Upgrade to Unlimited
                                 </button>
                                 <p id="trial-notice" class="text-[11px] text-green-600 font-extrabold mt-2 hidden text-center sm:text-right uppercase tracking-wider">
-                                    €0 due today. Billing starts after trial.
+                                    $0 due today. Billing starts after trial.
                                 </p>
                             </div>
                         </div>
@@ -502,7 +524,7 @@
                             <option value="">Loading countries...</option>
                         </select>
                         <p class="text-xs text-gray-500 mt-2">
-                            Select the country where your business is legally established. Stripe onboarding availability may vary by country.
+                            Select the country where your business is legally established.
                         </p>
                     </div>
 

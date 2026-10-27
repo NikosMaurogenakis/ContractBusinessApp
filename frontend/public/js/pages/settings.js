@@ -188,11 +188,10 @@ function updateUI(userData) {
 
             if (docCount < 5) {
                 planNameEl.innerHTML = `Free Plan <span class="text-sm font-medium text-gray-500 ml-1">(${docCount}/5 uploads used)</span>`;
-                statusDot.className = 'w-2.5 h-2.5 bg-green-500 rounded-full';
             } else {
                 planNameEl.innerHTML = `Free Plan <span class="text-sm font-bold text-red-500 ml-1">(Limit Reached)</span>`;
-                statusDot.className = 'w-2.5 h-2.5 bg-red-500 rounded-full';
             }
+            statusDot.className = `w-2.5 h-2.5 ${docCount < 5 ? 'bg-green-500' : 'bg-red-500'} rounded-full`;
             if (trialNotice) trialNotice.classList.add('hidden');
 
             manageBtn.classList.add('hidden');
@@ -242,11 +241,12 @@ async function initSettings() {
     if (!data) return;
 
     updateUI(data);
+    loadSecurityActivity();
+
+    initializeStripeConnect(data.subscription_plan);
 
     document.getElementById('profile-form')?.classList.remove('pointer-events-none');
     document.getElementById('subscription')?.classList.remove('pointer-events-none');
-
-    initializeStripeConnect(data.subscription_plan);
 
     if (window.location.hash === '#subscription') {
         requestAnimationFrame(() => {
@@ -960,9 +960,9 @@ document.getElementById('password-form').addEventListener('submit', async (e) =>
         }
 
         if (response.ok) {
-            showToast("Password updated successfully!", "success");
-            document.getElementById('password-form').reset();
-            Object.values(rules).forEach(rule => updateRuleUI(rule.element, false));
+            localStorage.removeItem('fastsign_logged_in');
+            localStorage.removeItem('fastsign_user_name');
+            window.location.replace('login.html');
         } else {
             const errorData = await response.json();
             showToast(errorData.detail || "Failed to update password.", "error");
@@ -1222,5 +1222,75 @@ document.getElementById('confirm-delete-account-btn').addEventListener('click', 
         showToast("Network error. Please try again.", "error");
         btn.textContent = originalText;
         btn.disabled = false;
+    }
+});
+
+async function loadSecurityActivity() {
+    const area = document.getElementById('security-activity');
+    if (!area) return;
+    try {
+        const response = await apiFetch('/api/auth/security/activity');
+        if (!response.ok) throw new Error('Could not load security activity');
+        const data = await response.json();
+        area.replaceChildren();
+        if (!data.events.length) {
+            area.textContent = 'No security activity recorded yet.';
+            return;
+        }
+        const labels = {
+            sign_in: 'Sign-in', new_device: 'New browser detected',
+            repeated_failed_logins: 'Unsuccessful sign-in attempts',
+            password_changed: 'Password changed', password_reset: 'Password reset',
+            sessions_revoked: 'All sessions revoked'
+        };
+        for (const event of data.events) {
+            const item = document.createElement('div');
+            const warning = event.type === 'new_device' || event.type === 'repeated_failed_logins';
+            item.className = warning
+                ? 'rounded-xl border border-amber-200 bg-amber-50 p-3'
+                : 'rounded-xl border border-gray-100 bg-gray-50 p-3';
+            const heading = document.createElement('p');
+            heading.className = 'font-semibold text-gray-900';
+            heading.textContent = labels[event.type] || 'Security event';
+            const details = document.createElement('p');
+            details.className = 'text-xs text-gray-600 mt-1';
+            details.textContent = event.details;
+            const meta = document.createElement('p');
+            meta.className = 'text-xs text-gray-400 mt-2';
+            const date = event.created_at ? new Date(event.created_at).toLocaleString() : '';
+            meta.textContent = [date, event.device, event.ip].filter(Boolean).join(' · ');
+            item.append(heading, details, meta);
+            area.appendChild(item);
+        }
+    } catch (e) {
+        area.textContent = 'Security activity is temporarily unavailable.';
+    }
+}
+
+document.getElementById('logout-all-devices')?.addEventListener('click', async function () {
+    const password = document.getElementById('logout-all-password').value;
+    if (!password) {
+        showToast('Enter your current password first.', 'error');
+        return;
+    }
+    const button = this;
+    button.disabled = true;
+    try {
+        const response = await apiFetch('/api/auth/security/logout-all', {
+            method: 'POST', body: { current_password: password }
+        });
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            showToast(error.detail || 'Could not log out of all devices.', 'error');
+            return;
+        }
+        localStorage.removeItem('fastsign_logged_in');
+        localStorage.removeItem('fastsign_user_name');
+        window.location.replace('login.html');
+    } catch (_) {
+        showToast('Network error. Try again.', 'error');
+    } finally {
+        button.disabled = false;
+        document.getElementById('logout-all-password').value = '';
     }
 });

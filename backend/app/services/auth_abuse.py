@@ -227,3 +227,11 @@ def clear_auth_events(
     )
 
     db.commit()
+
+def count_auth_events(db: Session, subject: str, event_type: str, *, minutes: int) -> int:
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+    return db.query(models.AuthSecurityEvent).filter(
+        models.AuthSecurityEvent.subject_hash == _subject_hash(subject),
+        models.AuthSecurityEvent.event_type == event_type,
+        models.AuthSecurityEvent.created_at >= cutoff
+    ).count()

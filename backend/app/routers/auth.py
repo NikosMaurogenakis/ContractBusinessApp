@@ -2,6 +2,8 @@ from datetime import timedelta, datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Response, File, UploadFile
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func
+from pydantic import BaseModel
+from app.services.security_alerts import (record_event, warn_repeated_failures, recognize_login_device, DEVICE_COOKIE)
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from jose import jwt, JWTError, ExpiredSignatureError
@@ -27,6 +29,10 @@ from app.services.email_abuse import (
 )
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
+
+class LogoutAllRequest(BaseModel):
+    current_password: str
+
 
 def _reserve_auth_or_429(
     db: Session,
@@ -167,6 +173,8 @@ def login(request: Request, response: Response, user_credentials: schemas.UserLo
             email,
             "login_failure"
         )
+        if user and user.is_verified:
+            warn_repeated_failures(db, user, request, email)
 
         raise HTTPException(
             status_code=401,
@@ -194,6 +202,7 @@ def login(request: Request, response: Response, user_credentials: schemas.UserLo
     db.commit()
 
     response.set_cookie(key="fastsign_token", value=access_token, httponly=True, secure=True, samesite="strict", max_age=7 * 24 * 60 * 60)
+    recognize_login_device(db, user, request, response)
 
     return {"message": "Login successful", "full_name": user.full_name}
 
@@ -316,7 +325,7 @@ def forgot_password(request: Request, body: schemas.ForgotPasswordRequest, db: S
 
 
 @router.put("/password")
-def update_password(data: schemas.PasswordUpdateRequest, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+def update_password(request: Request, data: schemas.PasswordUpdateRequest, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
     if not verify_password(data.current_password, current_user.hashed_password):
         raise HTTPException(
             status_code=400,
@@ -344,6 +353,8 @@ def update_password(data: schemas.PasswordUpdateRequest, db: Session = Depends(g
     current_user.session_version = (current_user.session_version or 0) + 1
 
     db.commit()
+    record_event(db, current_user, request, "password_changed",
+                 "Your account password was changed. Existing sessions were revoked.", alert=True)
 
     return {
         "message":
@@ -376,6 +387,8 @@ def reset_password(request: Request, data: schemas.ResetPasswordRequest, db: Ses
     user.session_version = (user.session_version or 0) + 1
 
     db.commit()
+    record_event(db, user, request, "password_reset",
+                 "Your account password was reset. Existing sessions were revoked.", alert=True)
     return {"message": "Password has been reset successfully."}
 
 @router.get("/reset-password/verify")
@@ -429,6 +442,45 @@ def resend_verification(request: Request, body: schemas.ResendVerificationReques
     return {"message": "If an unverified account exists, a new verification link has been sent."}
 
 
+
+@router.get("/security/activity")
+def security_activity(db: Session = Depends(get_db),
+                      current_user: models.User = Depends(get_current_user)):
+    events = db.query(models.AccountSecurityEvent).filter(
+        models.AccountSecurityEvent.user_id == current_user.id
+    ).order_by(models.AccountSecurityEvent.created_at.desc(),
+               models.AccountSecurityEvent.id.desc()).limit(10).all()
+    return {"events": [
+        {"id": e.id, "type": e.event_type, "details": e.details,
+         "device": e.device_label, "ip": e.ip_address,
+         "created_at": e.created_at.isoformat() if e.created_at else None}
+        for e in events
+    ]}
+
+
+@router.post("/security/logout-all")
+@limiter.limit("3/hour")
+def logout_all_devices(request: Request, response: Response,
+                       body: LogoutAllRequest, db: Session = Depends(get_db),
+                       current_user: models.User = Depends(get_current_user)):
+    if not verify_password(body.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=400, detail="Incorrect current password")
+
+    # Lock the user row and atomically invalidate every existing session JWT.
+    user = db.query(models.User).filter(models.User.id == current_user.id).with_for_update().one()
+    user.session_version = (user.session_version or 0) + 1
+    db.query(models.KnownLoginDevice).filter(
+        models.KnownLoginDevice.user_id == user.id
+    ).delete(synchronize_session=False)
+    db.commit()
+
+    record_event(db, user, request, "sessions_revoked",
+                 "All active sessions were revoked by the account owner.", alert=True)
+    response.delete_cookie("fastsign_token", path="/", httponly=True, secure=True, samesite="strict")
+    response.delete_cookie(DEVICE_COOKIE, path="/", httponly=True, secure=True, samesite="strict")
+    return {"message": "All devices logged out. Please sign in again."}
+
+
 @router.delete("/account")
 def delete_user_account(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
     if current_user.stripe_customer_id:
@@ -441,22 +493,25 @@ def delete_user_account(db: Session = Depends(get_db), current_user: models.User
     db.query(models.ActivityLog).filter(models.ActivityLog.user_id == current_user.id).update({"user_id": None})
 
     user_docs = db.query(models.Document).filter(models.Document.owner_id == current_user.id).all()
-    for doc in user_docs:
-        if doc.file_url and os.path.exists(doc.file_url):
-            os.remove(doc.file_url)
-        if doc.signed_file_url and os.path.exists(doc.signed_file_url):
-            os.remove(doc.signed_file_url)
-
     user_templates = db.query(models.Template).filter(models.Template.owner_id == current_user.id).all()
-    for tpl in user_templates:
-        if tpl.file_path and os.path.exists(tpl.file_path):
-            os.remove(tpl.file_path)
 
-    db.query(models.Document).filter(models.Document.owner_id == current_user.id).delete()
-    db.query(models.Template).filter(models.Template.owner_id == current_user.id).delete()
+    file_paths = [p for doc in user_docs for p in (doc.file_url, doc.signed_file_url) if p]
+    file_paths += [tpl.file_path for tpl in user_templates if tpl.file_path]
 
-    db.delete(current_user)
-    db.commit()
+    try:
+        for doc in user_docs: db.delete(doc)
+        for tpl in user_templates: db.delete(tpl)
+        db.delete(current_user)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    for path in file_paths:
+        try:
+            if os.path.isfile(path): os.remove(path)
+        except OSError as exc:
+            print(f"Account file cleanup failed: {exc}", flush=True)
     return {"message": "Account, Stripe subscriptions, and all associated documents deleted successfully"}
 
 

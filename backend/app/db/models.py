@@ -36,6 +36,31 @@ class User(Base):
     documents = relationship("Document", back_populates="owner")
     templates = relationship("Template", back_populates="owner", cascade="all, delete-orphan")
 
+
+
+class AccountSecurityEvent(Base):
+    __tablename__ = "account_security_events"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    event_type = Column(String(40), nullable=False)
+    details = Column(String(255), nullable=False)
+    ip_address = Column(String(64), nullable=True)
+    device_label = Column(String(100), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    __table_args__ = (Index("ix_security_event_user_date", "user_id", "created_at"),)
+
+
+class KnownLoginDevice(Base):
+    __tablename__ = "known_login_devices"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    device_hash = Column(String(64), nullable=False)
+    device_label = Column(String(100), nullable=False)
+    last_seen_at = Column(DateTime(timezone=True), nullable=False)
+    __table_args__ = (Index("ux_known_device_user_hash", "user_id", "device_hash", unique=True),)
+
 class Document(Base):
     __tablename__ = "documents"
 
@@ -160,7 +185,6 @@ class DocumentSigner(Base):
     name = Column(String, nullable=True)
     status = Column(String, default="pending")
     signed_at = Column(DateTime(timezone=True), nullable=True)
-    ip_address = Column(String(45), nullable=True)
     order_index = Column(Integer, default=0)
     invited_at = Column(DateTime(timezone=True), nullable=True)
     reminder_sent = Column(Boolean, default=False)

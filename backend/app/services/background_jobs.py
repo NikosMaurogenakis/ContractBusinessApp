@@ -263,7 +263,15 @@ async def cleanup_deleted_documents():
                     synchronize_session=False
                 )
             )
-            if (expired_docs or deleted_email_events or deleted_creation_events or deleted_auth_events):
+            ninety_days_ago = datetime.now(timezone.utc) - timedelta(days=90)
+            deleted_security_events = db.query(models.AccountSecurityEvent).filter(
+                models.AccountSecurityEvent.created_at < ninety_days_ago
+            ).delete(synchronize_session=False)
+            old_devices = db.query(models.KnownLoginDevice).filter(
+                models.KnownLoginDevice.last_seen_at < datetime.now(timezone.utc) - timedelta(days=180)
+            ).delete(synchronize_session=False)
+
+            if (expired_docs or deleted_email_events or deleted_creation_events or deleted_auth_events or deleted_security_events or old_devices):
                 db.commit()
 
                 if expired_docs:

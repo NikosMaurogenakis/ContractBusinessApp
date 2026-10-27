@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from app.db.models import Document, User, Template, ActivityLog, DocumentActivity, DocumentSignatureField, DocumentSigner, DocumentRecipientField, DocumentRecipientFieldValue, DocumentPdfField
 from app.db import models
 from app.db.database import get_db, SessionLocal
-from app.core.security import limiter, get_current_user
+from app.core.security import limiter, get_current_user, SESSION_ABSOLUTE_CAP_DAYS
 from app.core.config import settings
 from app.functions import normalize_text
 from app.services.realtime import (notify_user, notify_document_event, subscribe_user, unsubscribe_user)
@@ -117,27 +117,23 @@ def _add_document_activity(
 
     db.add(activity)
 
+
 def _is_document_owner(request: Request, document: Document) -> bool:
     token = request.cookies.get("fastsign_token")
-
-    if not token:
+    owner = document.owner
+    if not token or not owner or not owner.is_verified:
         return False
 
     try:
-        payload = jwt.decode(
-            token,
-            SECRET_KEY,
-            algorithms=[ALGORITHM]
-        )
-
-        return bool(
-            document.owner
-            and document.owner.email == payload.get("sub")
-        )
-
-    except JWTError:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        if payload.get("type") != "session" or payload.get("sub") != owner.email:
+            return False
+        if int(payload.get("sv", 0)) != (owner.session_version or 0):
+            return False
+        issued_at = datetime.fromtimestamp(int(payload["iat"]), tz=timezone.utc)
+        return datetime.now(timezone.utc) - issued_at <= timedelta(days=SESSION_ABSOLUTE_CAP_DAYS)
+    except (JWTError, KeyError, ValueError, TypeError, OverflowError, OSError):
         return False
-
 
 def _signing_session_cookie_name(
     secure_token: str,
@@ -445,104 +441,51 @@ def get_recent_documents(
         for document in recent_docs
     ]
 
-def _get_sse_user_id(email: str):
-    db = SessionLocal()
 
+def _sse_session_is_valid(user_id: str, session_version: int) -> bool:
+    db = SessionLocal()
     try:
-        return (
-            db.query(User.id)
-            .filter(User.email == email)
-            .scalar()
-        )
+        row = db.query(User.session_version, User.is_verified).filter(User.id == user_id).first()
+        return bool(row and row.is_verified and (row.session_version or 0) == session_version)
     finally:
         db.close()
 
 @router.get("/stream")
-async def stream_documents(
-    request: Request
-):
-    token = request.cookies.get(
-        "fastsign_token"
-    )
-
-    if not token:
-        raise HTTPException(
-            status_code=401,
-            detail="Not authenticated"
-        )
-
-    try:
-        payload = jwt.decode(
-            token,
-            SECRET_KEY,
-            algorithms=[ALGORITHM]
-        )
-
-        email = payload.get("sub")
-
-    except JWTError:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid token"
-        )
-
-    user_id = await asyncio.to_thread(
-        _get_sse_user_id,
-        email
-    )
-
-    if not user_id:
-        raise HTTPException(
-            status_code=401,
-            detail="User not found"
-        )
-
-    queue = await subscribe_user(
-        user_id
-    )
+async def stream_documents(request: Request, current_user: User = Depends(get_current_user)):
+    payload = jwt.decode(request.cookies["fastsign_token"], SECRET_KEY, algorithms=[ALGORITHM])
+    expires_at = int(payload["exp"])
+    absolute_expires_at = int(payload["iat"]) + SESSION_ABSOLUTE_CAP_DAYS * 86400
+    user_id, session_version = current_user.id, (current_user.session_version or 0)
+    queue = await subscribe_user(user_id)
 
     async def event_generator():
         try:
-            # Tell EventSource to wait 5 seconds
-            # before reconnecting after a disconnect.
             yield "retry: 5000\n\n"
-
             while True:
+                if await request.is_disconnected():
+                    break
+
                 try:
-                    data = await asyncio.wait_for(
-                        queue.get(),
-                        timeout=20
-                    )
-
-                    yield (
-                        f"data: "
-                        f"{json.dumps(data)}"
-                        f"\n\n"
-                    )
-
+                    data = await asyncio.wait_for(queue.get(), timeout=20)
                 except asyncio.TimeoutError:
-                    # SSE heartbeat.
-                    # Keeps proxies/load balancers from
-                    # considering the connection idle.
-                    yield ": keep-alive\n\n"
+                    data = None
+
+                now = datetime.now(timezone.utc).timestamp()
+                if now >= min(expires_at, absolute_expires_at):
+                    break
+                if not await asyncio.to_thread(_sse_session_is_valid, user_id, session_version):
+                    break
+
+                yield f"data: {json.dumps(data)}\n\n" if data is not None else ": keep-alive\n\n"
 
         except asyncio.CancelledError:
             raise
-
         finally:
-            unsubscribe_user(
-                user_id,
-                queue
-            )
+            unsubscribe_user(user_id, queue)
 
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no"
-        }
-    )
+    return StreamingResponse(event_generator(), media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache", "X-Accel-Buffering": "no"
+    })
 
 @router.get("/all")
 def get_all_documents(skip: int = 0, limit: int = 6, search: str = "", current_user = Depends(get_current_user), db: Session = Depends(get_db)):
