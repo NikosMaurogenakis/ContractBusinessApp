@@ -52,11 +52,10 @@ async function checkAuthOptional() {
             <a href="dashboard.html" class="text-sm font-semibold text-[#1A1A1A] hover:text-blue-600 transition mr-4">Dashboard</a>
             <div class="relative inline-block text-left" id="avatar-container">
                 <button id="avatar-btn" class="flex items-center justify-center w-10 h-10 rounded-full bg-black text-[#F5F2EB] font-bold text-sm focus:outline-none hover:ring-2 hover:ring-offset-2 hover:ring-black transition shadow-sm" aria-expanded="false" aria-haspopup="true">
-                    ${initials}
                 </button>
                 <div id="avatar-dropdown" class="hidden origin-top-right absolute right-0 mt-2 w-56 rounded-2xl shadow-lg bg-white border border-[#E8E4D9] ring-1 ring-black ring-opacity-5 focus:outline-none z-50 overflow-hidden transform transition-all">
                     <div class="px-4 py-3 bg-gray-50 border-b border-[#E8E4D9]">
-                        <p id="dropdown-name" class="text-sm font-semibold text-[#1A1A1A] truncate">${cachedName}</p>
+                        <p id="dropdown-name" class="text-sm font-semibold text-[#1A1A1A] truncate"></p>
                         <p id="dropdown-email" class="text-xs text-[#5C5952] truncate mt-0.5">Loading...</p>
                     </div>
                     <div class="py-1">
@@ -69,6 +68,10 @@ async function checkAuthOptional() {
                 </div>
             </div>
         `;
+
+        // Values from localStorage are not trusted; write them as text.
+        document.getElementById('dropdown-name').textContent = cachedName;
+        document.getElementById('avatar-btn').textContent = initials;
 
         const avatarBtn = document.getElementById('avatar-btn');
         const dropdown = document.getElementById('avatar-dropdown');

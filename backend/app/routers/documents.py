@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request, Header, Query, Form, Response, Body
 from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import EmailStr
 from sqlalchemy.orm import Session, selectinload
 from datetime import datetime, timedelta, timezone
 from app.db.models import Document, User, Template, ActivityLog, DocumentActivity, DocumentSignatureField, DocumentSigner, DocumentRecipientField, DocumentRecipientFieldValue, DocumentPdfField
@@ -10,6 +11,7 @@ from app.core.config import settings
 from app.functions import normalize_text
 from app.services.realtime import (notify_user, notify_document_event, subscribe_user, unsubscribe_user)
 from app.services.pdf_service import vectors_to_image, get_unicode_font_path, apply_digital_seal
+from app.services.pdf_constraints import validated_pdf_filename, require_existing_pdf_pages
 from app.services.email_service import send_multi_signer_reminder_email, send_reminder_email, create_signing_magic_token
 from app.services.email_abuse import (OutboundEmailLimitExceeded, reserve_outbound_emails)
 from app.services.account_abuse import (AccountCreationLimitExceeded, reserve_account_creations)
@@ -215,6 +217,11 @@ def _get_signing_session(
 
     return None
 
+def _client_ip(request: Request) -> str:
+    # Never trust user-supplied X-Forwarded-For here. Deploy behind a
+    # correctly configured trusted proxy if the real client IP is needed.
+    return request.client.host if request.client else "Unknown IP"
+
 def _is_document_expired(document: Document) -> bool:
     if document.status == "signed":
         return False
@@ -246,6 +253,60 @@ def _raise_if_document_declined(document: Document):
             detail="document_declined"
         )
     
+def _require_document_editable(document: Document) -> None:
+    """Allow agreement configuration changes only before first recipient access/invitation."""
+    if (
+        document.is_deleted
+        or document.status != "pending"
+        or document.email_sent_at is not None
+        or document.is_viewed
+        or _is_document_expired(document)
+        or any(
+            signer.invited_at is not None or signer.status != "pending"
+            for signer in document.signers
+        )
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="This agreement can no longer be edited after sharing, signing, or closing.",
+        )
+
+def _expiration_change_mode(document: Document) -> str:
+    if (
+        document.is_deleted
+        or document.status != "pending"
+        or _is_document_expired(document)
+    ):
+        return "locked"
+
+    shared = (
+        document.email_sent_at is not None
+        or bool(document.is_viewed)
+        or any(
+            s.invited_at is not None or s.status != "pending"
+            for s in document.signers
+        )
+    )
+
+    if not shared:
+        return "edit"
+
+    return "set" if document.expires_on is None else "extend"
+
+def _pending_expiration_recipients(document: Document) -> list[str]:
+    if document.signers:
+        return [
+            s.email
+            for s in document.signers
+            if s.invited_at is not None
+            and s.status == "pending"
+        ]
+
+    if document.signer_email and document.email_sent_at is not None:
+        return [document.signer_email]
+
+    return []
+
 os.makedirs(TEMPLATE_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(SIGNED_DIR, exist_ok=True)
@@ -255,7 +316,7 @@ os.makedirs(SIGNED_DIR, exist_ok=True)
 async def upload_document(
     request: Request,
     file: UploadFile = File(...),
-    signer_email: Optional[str] = Form(None),
+    signer_email: Optional[EmailStr] = Form(None),
     is_template: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     current_user = Depends(get_current_user)
@@ -267,8 +328,8 @@ async def upload_document(
             detail="You have reached the limit of 5 free documents. Please upgrade to Pro for unlimited access."
         )
     
-    if file.content_type != "application/pdf" and not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
+    # Upload metadata belongs to the client. Validate it before using it in paths.
+    safe_filename, title = validated_pdf_filename(file.filename)
 
     MAX_PDF_BYTES = 5 * 1024 * 1024
     file_bytes = await file.read(MAX_PDF_BYTES + 1)
@@ -296,10 +357,20 @@ async def upload_document(
         creation_operations
     )
 
+    quota_user = (
+        db.query(User)
+        .filter(User.id == current_user.id)
+        .populate_existing()
+        .with_for_update()
+        .one()
+    )
+    if quota_user.subscription_plan != "pro" and (quota_user.total_uploads or 0) >= 5:
+        raise HTTPException(status_code=403, detail="Limit reached. Please upgrade to Unlimited.")
+
     try:
         pdf_doc = fitz.open(stream=file_bytes, filetype="pdf")
         
-        if current_user.subscription_plan != "pro":
+        if quota_user.subscription_plan != "pro":
             watermark_text = "GENERATED VIA FASTSIGN FREE TRIAL - NOT FOR COMMERCIAL OR LEGAL USE."
             for page in pdf_doc:
                 page.insert_text(
@@ -315,13 +386,12 @@ async def upload_document(
     except Exception:
         raise HTTPException(status_code=400, detail="Security Alert: Corrupted or disguised file detected.")
 
-    filename = f"{uuid.uuid4()}_{file.filename}"
+    filename = f"{uuid.uuid4()}_{safe_filename}"
     file_path = os.path.join(UPLOAD_DIR, filename)
 
     with open(file_path, "wb") as buffer:
         buffer.write(final_file_bytes)
 
-    title = os.path.splitext(file.filename)[0]
     secure_token = str(uuid.uuid4())
 
     new_doc = Document(
@@ -335,7 +405,7 @@ async def upload_document(
     
     saved_as_template = False
     if save_as_template_requested:
-        template_filename = f"{uuid.uuid4()}_{file.filename}"
+        template_filename = f"{uuid.uuid4()}_{safe_filename}"
         template_path = os.path.join(TEMPLATE_DIR, template_filename)
         shutil.copyfile(file_path, template_path)
         
@@ -347,15 +417,12 @@ async def upload_document(
         db.add(new_template)
         saved_as_template = True
 
-    client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
+    client_ip = _client_ip(request)
     new_log = ActivityLog(user_id=current_user.id, action="UPLOAD", details=f"Uploaded file: {title}", ip_address=client_ip)
     db.add(new_log)
 
-    if current_user.subscription_plan != "pro":
-        if (current_user.total_uploads or 0) >= 5:
-            raise HTTPException(status_code=403, detail="Limit reached. Please upgrade to Unlimited.")
-
-        current_user.total_uploads = (current_user.total_uploads or 0) + 1
+    if quota_user.subscription_plan != "pro":
+        quota_user.total_uploads = (quota_user.total_uploads or 0) + 1
 
     db.commit()
     db.refresh(new_doc)
@@ -411,6 +478,16 @@ def _document_list_item(
 
     data["has_signers"] = bool(
         document.signers
+    )
+
+    data["expiration_edit_mode"] = _expiration_change_mode(document)
+
+    data["multi_signers_sent"] = (
+        len(document.signers) >= 2
+        and all(
+            signer.invited_at is not None
+            for signer in document.signers
+        )
     )
 
     return data
@@ -652,7 +729,7 @@ def create_signing_session(
     secure_token: str,
     request: Request,
     response: Response,
-    magic: str = Body(...),
+    magic: str = Body(..., min_length=1, max_length=4096),
     signer: Optional[str] = Body(None),
     db: Session = Depends(get_db)
 ):
@@ -847,8 +924,9 @@ async def set_signer_email(
 ):
     document = db.query(Document).filter(
         Document.secure_token == secure_token,
-        Document.owner_id == current_user.id
-    ).first()
+        Document.owner_id == current_user.id,
+        Document.is_deleted == False
+    ).with_for_update().first()
     
     if not document:
         raise HTTPException(
@@ -859,6 +937,7 @@ async def set_signer_email(
     _raise_if_document_cancelled(document)
     _raise_if_document_declined(document)
     _raise_if_document_expired(document)
+    _require_document_editable(document)
 
     if document.signers:
         raise HTTPException(status_code=400, detail="This document already has multiple signers set up. Remove them first if you want to send it to a single recipient instead.")
@@ -878,8 +957,15 @@ async def set_signer_email(
             "email_type": "invitation"
         }]
     )
-    
-    client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
+
+    # The email quota reservation commits, releasing the earlier lock.
+    # Lock and recheck before changing the recipient.
+    db.refresh(document, with_for_update=True)
+    _require_document_editable(document)
+    if document.signers:
+        raise HTTPException(status_code=409, detail="Agreement already has signers")
+
+    client_ip = _client_ip(request)
     new_log = ActivityLog(user_id=current_user.id, action="SEND_EMAIL", details=f"Sent document '{document.title}' to {data.signer_email.lower().strip()}", ip_address=client_ip)
     db.add(new_log)
 
@@ -916,6 +1002,11 @@ async def set_signer_email(
     print(f"📧 [SIMULATED EMAIL] SENT TO: {document.signer_email}")
     print(f"Subject: {current_user.full_name} sent you a document to sign")
     print(f"Link: {magic_link}")
+    if document.expires_on:
+        print(
+            f"Signing deadline: {document.expires_on.isoformat()} "
+            "(23:59 UTC)"
+        )
     print(f"{'='*60}\n")
     
     return {"message": "Signer email saved successfully."}
@@ -1570,7 +1661,45 @@ def stamp_document_pdf_fields(
                 align=fitz.TEXT_ALIGN_CENTER
             )
 
+def _discard_staged_file(path: str) -> None:
+    """Best-effort cleanup; never mask the original signing error."""
+    try:
+        if os.path.isfile(path):
+            os.remove(path)
+    except OSError as exc:
+        print(f"Failed to remove temporary signing file: {exc}", flush=True)
+
+
+def _discard_old_document_version(path: str) -> None:
+    """Only delete obsolete PDF versions from our managed uploads directory."""
+    uploads = os.path.realpath(UPLOAD_DIR)
+    resolved = os.path.realpath(path)
+    if os.path.dirname(resolved) == uploads:
+        _discard_staged_file(resolved)
+
+
 async def sign_multi_signer_document(document: Document, signer_id: Optional[str], data: schemas.SignDocumentRequest, request: Request, db: Session):
+    temporary_paths: set[str] = set()
+    try:
+        return await _sign_multi_signer_document_impl(
+            document, signer_id, data, request, db, temporary_paths
+        )
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        for temporary_path in temporary_paths:
+            _discard_staged_file(temporary_path)
+
+
+async def _sign_multi_signer_document_impl(
+    document: Document,
+    signer_id: Optional[str],
+    data: schemas.SignDocumentRequest,
+    request: Request,
+    db: Session,
+    temporary_paths: set[str]
+):
     if not signer_id:
         raise HTTPException(status_code=400, detail="Missing signer identifier")
 
@@ -1589,13 +1718,14 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
         data.recipient_field_values,
         current_signer.id
     )
-    forwarded_for = request.headers.get("x-forwarded-for")
-    client_ip = forwarded_for.split(",")[0].strip() if forwarded_for else (request.client.host or "Unknown IP")
+    client_ip = _client_ip(request)
 
     signer_name = data.signer_name
 
     sig_img_path = await asyncio.to_thread(vectors_to_image, data.signature_data)
-    pdf_doc = fitz.open(document.file_url)
+    temporary_paths.add(sig_img_path)
+    original_pdf_path = document.file_url
+    pdf_doc = fitz.open(original_pdf_path)
 
     my_fields = [f for f in document.signature_fields if f.signer_id == current_signer.id]
     unicode_font_path = get_unicode_font_path()
@@ -1668,13 +1798,17 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
         signer_id=current_signer.id
     )
     
-    temp_path = document.file_url + ".tmp"
-    pdf_doc.save(temp_path)
-    pdf_doc.close()
-    os.replace(temp_path, document.file_url)
-
-    if os.path.exists(sig_img_path):
-        os.remove(sig_img_path)
+    # Stage a NEW immutable PDF version. Never overwrite the DB's current
+    # file before commit: a failed transaction must leave the old PDF intact.
+    next_pdf_path = os.path.join(
+        UPLOAD_DIR, f"step_{document.secure_token}_{uuid.uuid4().hex}.pdf"
+    )
+    temporary_paths.add(next_pdf_path)
+    try:
+        pdf_doc.save(next_pdf_path)
+    finally:
+        pdf_doc.close()
+    document.file_url = next_pdf_path
 
     save_recipient_field_values(
         db,
@@ -1686,26 +1820,25 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
     current_signer.status = "signed"
     current_signer.name = signer_name
     current_signer.signed_at = datetime.now(timezone.utc)
-    current_signer.ip_address = client_ip
-
     _add_document_activity(
         db,
         document,
         "signed",
-        current_signer.email
-    )
-
-    db.commit()
-
-    await notify_document_event(
-        document.owner_id,
-        document.secure_token,
-        "signer_signed"
+        current_signer.email,
+        details=f"IP: {client_ip}"
     )
 
     all_signed = all(s.status == "signed" for s in document.signers)
 
     if not all_signed:
+        db.commit()
+        temporary_paths.discard(next_pdf_path)
+        _discard_old_document_version(original_pdf_path)
+        await notify_document_event(
+            document.owner_id,
+            document.secure_token,
+            "signer_signed"
+        )
         return {
             "message": "Your signature has been recorded. Waiting for other signers.",
             "all_signed": False
@@ -1755,6 +1888,16 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
         audit_page_indices.append(next_page.number)
         return next_page
 
+    # Fetch committed and pending signing evidence in the same transaction.
+    db.flush()
+    signer_ips = {}
+    for activity in db.query(DocumentActivity).filter(
+        DocumentActivity.document_id == document.id,
+        DocumentActivity.event_type == "signed"
+    ).order_by(DocumentActivity.id.asc()).all():
+        if activity.actor_email and activity.details and activity.details.startswith("IP: "):
+            signer_ips[activity.actor_email.lower().strip()] = activity.details[4:]
+
     for idx, signer in enumerate(sorted(document.signers, key=lambda s: s.order_index), start=1):
         if y + 75 > 745:
             page = add_audit_page()
@@ -1769,7 +1912,7 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
         y += 20
 
         page.insert_text(fitz.Point(50, y), "IP Address:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
-        page.insert_text(fitz.Point(170, y), signer.ip_address or "Not recorded", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+        page.insert_text(fitz.Point(170, y), signer_ips.get(signer.email.lower().strip(), "Not recorded"), fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
         y += 30
 
     if y + 25 > 745:
@@ -1793,12 +1936,19 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
             p = pdf_doc[i]
             p.insert_text(fitz.Point(30, p.rect.height - 20), watermark_text, fontsize=10, fontname="hebo", color=(0.8, 0, 0))
 
-    signed_filename = f"signed_{document.secure_token}.pdf"
+    signed_filename = f"signed_{document.secure_token}_{uuid.uuid4().hex}.pdf"
     signed_file_path = os.path.join(SIGNED_DIR, signed_filename)
-    pdf_doc.save(signed_file_path)
-    pdf_doc.close()
-
-    await asyncio.to_thread(apply_digital_seal, signed_file_path)
+    staged_signed_path = os.path.join(SIGNED_DIR, f".{uuid.uuid4().hex}_{signed_filename}")
+    temporary_paths.add(staged_signed_path)
+    try:
+        pdf_doc.save(staged_signed_path)
+        pdf_doc.close()
+        await asyncio.to_thread(apply_digital_seal, staged_signed_path)
+        os.replace(staged_signed_path, signed_file_path)
+        temporary_paths.discard(staged_signed_path)
+        temporary_paths.add(signed_file_path)
+    finally:
+        _discard_staged_file(staged_signed_path)
 
     document.status = "signed"
     document.signed_file_url = signed_file_path
@@ -1810,7 +1960,15 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
     )
 
     db.commit()
+    temporary_paths.discard(next_pdf_path)
+    temporary_paths.discard(signed_file_path)
+    _discard_old_document_version(original_pdf_path)
 
+    await notify_document_event(
+        document.owner_id,
+        document.secure_token,
+        "signer_signed"
+    )
     await notify_document_event(
         document.owner_id,
         document.secure_token,
@@ -1834,7 +1992,7 @@ async def sign_multi_signer_document(document: Document, signer_id: Optional[str
     print(f"\n{'='*60}")
     print(f"🎉 [MULTI-SIGNER DOCUMENT FULLY SIGNED]")
     for idx, signer in enumerate(sorted(document.signers, key=lambda s: s.order_index), start=1):
-        print(f"Signer {idx} ({signer.email}) IP: {signer.ip_address or 'Not recorded'}")
+        print(f"Signer {idx} ({signer.email}) IP: {signer_ips.get(signer.email.lower().strip(), 'Not recorded')}")
     print(f"🔗 Download Link: {download_url}")
     print(f"{'='*60}\n")
 
@@ -1852,7 +2010,7 @@ async def sign_document(
     document = db.query(Document).filter(
         Document.secure_token == secure_token,
         Document.is_deleted == False
-    ).first()
+    ).with_for_update().first()
 
     if not document:
         raise HTTPException(
@@ -1884,7 +2042,13 @@ async def sign_document(
             request,
             db
         )
-
+    
+    if document.payment and not document.signer_email:
+        raise HTTPException(
+            status_code=409,
+            detail="Send this payment agreement to a recipient before signing."
+        )
+    
     if document.signer_email:
         signing_session = _get_signing_session(
             request,
@@ -1905,19 +2069,13 @@ async def sign_document(
         data.recipient_field_values
     )
 
-    forwarded_for = request.headers.get("x-forwarded-for")
-    if forwarded_for:
-        client_ip = forwarded_for.split(",")[0].strip()
-    else:
-        client_ip = request.client.host or "Unknown IP"
+    client_ip = _client_ip(request)
 
     signer_email = (document.signer_email or data.signer_email)
     signer_name = data.signer_name
     
-    if data.signer_timestamp:
-        signed_time_display = data.signer_timestamp
-    else:
-        signed_time_display = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    # Audit timestamps are evidence: never accept a client-supplied clock.
+    signed_time_display = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
     sig_img_path = await asyncio.to_thread(vectors_to_image, data.signature_data)
 
@@ -2037,7 +2195,7 @@ async def sign_document(
         ("Document ID:", secure_token),
         ("Signer Name:", signer_name),
         ("Signer Email:", signer_email),
-        ("Signed At (Local):", signed_time_display),
+        ("Signed At (UTC):", signed_time_display),
         ("IP Address:", client_ip),
         ("Status:", "COMPLETED & LEGALLY BINDING")
     ]
@@ -2121,16 +2279,20 @@ async def sign_document(
                 color=(0.8, 0, 0)
             )
 
-    signed_filename = f"signed_{document.secure_token}.pdf"
+    signed_filename = f"signed_{document.secure_token}_{uuid.uuid4().hex}.pdf"
 
     signed_file_path = os.path.join(SIGNED_DIR, signed_filename)
-    pdf_doc.save(signed_file_path)
-    pdf_doc.close()
-    
-    if os.path.exists(sig_img_path):
-        os.remove(sig_img_path)
-        
-    await asyncio.to_thread(apply_digital_seal, signed_file_path)
+    staged_signed_path = os.path.join(SIGNED_DIR, f".{uuid.uuid4().hex}_{signed_filename}")
+    try:
+        pdf_doc.save(staged_signed_path)
+        pdf_doc.close()
+        await asyncio.to_thread(apply_digital_seal, staged_signed_path)
+        os.replace(staged_signed_path, signed_file_path)
+    finally:
+        if os.path.exists(staged_signed_path):
+            os.remove(staged_signed_path)
+        if os.path.exists(sig_img_path):
+            os.remove(sig_img_path)
     
     document.status = "signed"
     document.signed_file_url = signed_file_path
@@ -2149,7 +2311,13 @@ async def sign_document(
         document
     )
 
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        if os.path.exists(signed_file_path):
+            os.remove(signed_file_path)
+        raise
 
     await notify_document_event(
         document.owner_id,
@@ -2356,6 +2524,10 @@ async def get_document_status(secure_token: str, request: Request, signer: Optio
         return {
             "status": document.status,
             "title": document.title,
+            "expires_on": (
+                document.expires_on.isoformat()
+                if document.expires_on else None
+            ),
             "sender_name": sender_name,
             "sender_email": sender_email,
             "company_name": document.owner.company_name if document.owner else None,
@@ -2438,6 +2610,10 @@ async def get_document_status(secure_token: str, request: Request, signer: Optio
     return {
         "status": document.status,
         "title": document.title,
+        "expires_on": (
+            document.expires_on.isoformat()
+            if document.expires_on else None
+        ),
         "sender_name": sender_name,
         "sender_email": sender_email,
         "company_name": document.owner.company_name if document.owner else None,
@@ -2526,10 +2702,12 @@ async def rename_document(
         Document.secure_token == secure_token,
         Document.owner_id == current_user.id,
         Document.is_deleted == False
-    ).first()
+    ).with_for_update().first()
     
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
+
+    _require_document_editable(document)
         
     document.title = data.new_title.strip()
     db.commit()
@@ -2551,7 +2729,7 @@ async def set_document_expiration(
         Document.secure_token == secure_token,
         Document.owner_id == current_user.id,
         Document.is_deleted == False
-    ).first()
+    ).with_for_update().first()
 
     if not document:
         raise HTTPException(
@@ -2562,23 +2740,136 @@ async def set_document_expiration(
     _raise_if_document_cancelled(document)
     _raise_if_document_declined(document)
 
-    if document.status == "signed":
+    mode = _expiration_change_mode(document)
+
+    if mode == "locked":
         raise HTTPException(
-            status_code=400,
-            detail="Cannot set expiration on an already-signed document"
+            status_code=409,
+            detail="Expiration can no longer be changed for this agreement."
         )
 
-    if (
-        data.expires_on is not None
-        and data.expires_on < datetime.now(timezone.utc).date()
+    today = datetime.now(timezone.utc).date()
+    requested = data.expires_on
+    previous = document.expires_on
+
+    if requested is not None and requested < today:
+        raise HTTPException(
+            status_code=400,
+            detail="Expiration date cannot be in the past."
+        )
+
+    if mode == "set" and (
+        requested is None or requested <= today
     ):
         raise HTTPException(
-            status_code=400,
-            detail="Expiration date cannot be in the past"
+            status_code=409,
+            detail="Choose a future expiration date."
         )
 
-    document.expires_on = data.expires_on
+    if mode == "extend" and (
+        requested is None or requested <= previous
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="After sending, only a later expiration date is allowed."
+        )
+
+    if requested == previous:
+        return {
+            "message": "Expiration unchanged",
+            "expires_on": (
+                previous.isoformat() if previous else None
+            )
+        }
+
+    shared = mode in {"set", "extend"}
+
+    recipients = (
+        _pending_expiration_recipients(document)
+        if shared else []
+    )
+
+    if recipients:
+        _reserve_emails_or_429(
+            db,
+            current_user,
+            [
+                {
+                    "document_id": document.id,
+                    "recipient_email": email,
+                    "email_type": "expiration_update"
+                }
+                for email in recipients
+            ]
+        )
+
+        # Quota reservation commits and releases the document lock.
+        # Recheck the document before applying the change.
+        db.refresh(document, with_for_update=True)
+
+        if (
+            _expiration_change_mode(document) != mode
+            or document.expires_on != previous
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Agreement changed. Please reload and try again."
+            )
+
+        db.expire(document, ["signers"])
+        recipients = _pending_expiration_recipients(document)
+
+    document.expires_on = requested
+
+    before = (
+        previous.isoformat()
+        if previous else "No expiration"
+    )
+
+    after = (
+        requested.isoformat()
+        if requested else "No expiration"
+    )
+
+    _add_document_activity(
+        db,
+        document,
+        "expiration_updated",
+        current_user.email,
+        details=f"From {before} to {after}"
+    )
+
+    for email in recipients:
+        _add_document_activity(
+            db,
+            document,
+            "expiration_notice_sent",
+            email
+        )
+
     db.commit()
+
+    # Development-only email simulation.
+    for email in recipients:
+        print(
+            "\n--- MOCK EMAIL (EXPIRATION UPDATE) ---",
+            flush=True
+        )
+        print(f"To: {email}", flush=True)
+        print(
+            f"Subject: Signing deadline updated: {document.title}",
+            flush=True
+        )
+        print(f"Previous deadline: {before}", flush=True)
+        print(
+            f"New deadline: {after} (23:59 UTC)",
+            flush=True
+        )
+        print(
+            "Open your original signing invitation link to sign.",
+            flush=True
+        )
+        print("--------------------------------------\n", flush=True)
 
     await notify_document_event(
         current_user.id,
@@ -2589,10 +2880,9 @@ async def set_document_expiration(
     return {
         "message": "Document expiration updated successfully",
         "expires_on": (
-            document.expires_on.isoformat()
-            if document.expires_on
-            else None
-        )
+            requested.isoformat() if requested else None
+        ),
+        "recipients_notified": len(recipients)
     }
 
 @router.put("/{secure_token}/cancel")
@@ -2605,7 +2895,7 @@ async def cancel_document(
         Document.secure_token == secure_token,
         Document.owner_id == current_user.id,
         Document.is_deleted == False
-    ).first()
+    ).with_for_update().first()
 
     if not document:
         raise HTTPException(
@@ -2657,7 +2947,7 @@ async def decline_document(
     document = db.query(Document).filter(
         Document.secure_token == secure_token,
         Document.is_deleted == False
-    ).first()
+    ).with_for_update().first()
 
     if not document:
         raise HTTPException(
@@ -3077,6 +3367,11 @@ async def resend_invitation_email(
     print(f"📧 [SIMULATED EMAIL - RESEND] SENT TO: {document.signer_email}")
     print(f"Subject: {current_user.full_name} sent you a document to sign")
     print(f"Link: {magic_link}")
+    if document.expires_on:
+        print(
+            f"Signing deadline: {document.expires_on.isoformat()} "
+            "(23:59 UTC)"
+        )
     print(f"{'='*60}\n")
 
     document.email_sent_at = now
@@ -3084,11 +3379,7 @@ async def resend_invitation_email(
     # A resend starts a fresh reminder cycle.
     document.reminder_sent = False
 
-    client_ip = (
-        request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-        if request.headers.get("x-forwarded-for")
-        else request.client.host
-    )
+    client_ip = _client_ip(request)
 
     db.add(
         ActivityLog(
@@ -3195,13 +3486,15 @@ def get_document_signature_positions(secure_token: str, db: Session = Depends(ge
 
 @router.put("/{secure_token}/signature-positions")
 async def set_document_signature_positions(secure_token: str, data: schemas.SetSignaturePositionsRequest, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    document = db.query(Document).filter(Document.secure_token == secure_token, Document.owner_id == current_user.id, Document.is_deleted == False).first()
+    document = db.query(Document).filter(Document.secure_token == secure_token, Document.owner_id == current_user.id, Document.is_deleted == False).with_for_update().first()
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
 
     _raise_if_document_cancelled(document)
     _raise_if_document_declined(document)
+    _require_document_editable(document)
 
+    require_existing_pdf_pages(document.file_url, (pos.page for pos in data.positions))
     valid_signer_ids = {s.id for s in document.signers}
 
     for pos in data.positions:
@@ -3266,7 +3559,7 @@ async def set_document_recipient_fields(
         Document.secure_token == secure_token,
         Document.owner_id == current_user.id,
         Document.is_deleted == False
-    ).first()
+    ).with_for_update().first()
 
     if not document:
         raise HTTPException(
@@ -3276,6 +3569,7 @@ async def set_document_recipient_fields(
 
     _raise_if_document_cancelled(document)
     _raise_if_document_declined(document)
+    _require_document_editable(document)
 
     valid_signer_ids = {
         signer.id
@@ -3470,7 +3764,7 @@ async def set_document_pdf_fields(
         Document.secure_token == secure_token,
         Document.owner_id == current_user.id,
         Document.is_deleted == False
-    ).first()
+    ).with_for_update().first()
 
     if not document:
         raise HTTPException(
@@ -3480,6 +3774,7 @@ async def set_document_pdf_fields(
 
     _raise_if_document_cancelled(document)
     _raise_if_document_declined(document)
+    _require_document_editable(document)
 
     valid_signer_ids = {
         signer.id
@@ -3496,6 +3791,7 @@ async def set_document_pdf_fields(
         for field in document.recipient_fields
     }
 
+    require_existing_pdf_pages(document.file_url, (item.page for item in data.fields))
     resolved = []
 
     for item in data.fields:
@@ -3611,7 +3907,8 @@ def get_document_signers(secure_token: str, db: Session = Depends(get_db), curre
     return [{
         "id": s.id, "email": s.email, "name": s.name,
         "status": s.status, "signed_at": s.signed_at.isoformat() if s.signed_at else None,
-        "reminder_sent": s.reminder_sent
+        "reminder_sent": s.reminder_sent,
+        "invited_at": s.invited_at.isoformat() if s.invited_at else None
     } for s in signers_sorted]
 
 
@@ -3621,7 +3918,7 @@ async def add_document_signers(secure_token: str, data: schemas.AddSignersReques
         Document.secure_token == secure_token,
         Document.owner_id == current_user.id,
         Document.is_deleted == False
-    ).first()
+    ).with_for_update().first()
 
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -3631,6 +3928,8 @@ async def add_document_signers(secure_token: str, data: schemas.AddSignersReques
 
     if document.status == "signed":
         raise HTTPException(status_code=400, detail="Cannot add signers to an already-signed document")
+
+    _require_document_editable(document)
 
     if document.payment:
         raise HTTPException(status_code=400, detail=(
@@ -3681,13 +3980,14 @@ async def remove_document_signer(secure_token: str, signer_id: str, db: Session 
         Document.secure_token == secure_token,
         Document.owner_id == current_user.id,
         Document.is_deleted == False
-    ).first()
+    ).with_for_update().first()
 
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
 
     _raise_if_document_cancelled(document)
     _raise_if_document_declined(document)
+    _require_document_editable(document)
 
     signer = db.query(DocumentSigner).filter(DocumentSigner.id == signer_id, DocumentSigner.document_id == document.id).first()
     if not signer:
@@ -3710,7 +4010,7 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
         Document.secure_token == secure_token,
         Document.owner_id == current_user.id,
         Document.is_deleted == False
-    ).first()
+    ).with_for_update().first()
 
     if not document:
         raise HTTPException(
@@ -3737,8 +4037,11 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
 
     new_signers = [s for s in document.signers if s.invited_at is None]
 
-    if not new_signers:
-        return {"message": "All signers have already been notified."}
+    if len(new_signers) != len(document.signers):
+        raise HTTPException(
+            status_code=409,
+            detail="Invitations have already been sent for this agreement."
+        )
 
     _reserve_emails_or_429(
         db,
@@ -3752,6 +4055,12 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
             for signer in new_signers
         ]
     )
+    # Recheck after the reservation's commit (which releases the row lock).
+    db.refresh(document, with_for_update=True)
+    _require_document_editable(document)
+    if len(document.signers) < 2 or document.signer_email:
+        raise HTTPException(status_code=409, detail="Agreement signers changed")
+    new_signers = [s for s in document.signers if s.invited_at is None]
     for signer in new_signers:
         magic_token = create_signing_magic_token(
             signer.email,
@@ -3770,6 +4079,12 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
         print(f"To: {signer.email}", flush=True)
         print(f"Subject: Please sign: {document.title}", flush=True)
         print(f"Link: {sign_url}", flush=True)
+        if document.expires_on:
+            print(
+                f"Signing deadline: {document.expires_on.isoformat()} "
+                "(23:59 UTC)",
+                flush=True
+            )
         print(f"-----------------------------------------\n", flush=True)
 
         signer.invited_at = datetime.now(timezone.utc)

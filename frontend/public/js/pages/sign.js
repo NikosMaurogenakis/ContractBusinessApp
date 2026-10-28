@@ -1,3 +1,71 @@
+const EXPIRES_ON_LABELS = {
+    en: 'Expires on',
+    el: 'Λήγει στις',
+    de: 'Läuft ab am',
+    fr: 'Expire le',
+    es: 'Vence el',
+    it: 'Scade il',
+    pt: 'Expira em',
+    nl: 'Verloopt op',
+    pl: 'Wygasa',
+    zh: '截止日期',
+    ja: '有効期限',
+    ko: '만료일',
+    tr: 'Son geçerlilik tarihi',
+    id: 'Berakhir pada',
+    sv: 'Upphör att gälla',
+    da: 'Udløber den',
+    no: 'Utløper',
+    cs: 'Platnost končí',
+    ro: 'Expiră la',
+    uk: 'Термін дії до'
+};
+
+let currentSignerExpiration = null;
+
+function renderSignerExpiration(expiresOn) {
+    currentSignerExpiration = expiresOn || null;
+
+    const note = document.getElementById('sign-expiration-note');
+    if (!note) return;
+
+    const valid = /^\d{4}-\d{2}-\d{2}$/.test(
+        currentSignerExpiration || ''
+    );
+
+    note.classList.toggle('hidden', !valid);
+
+    if (!valid) return;
+
+    const lang = document.documentElement.lang || 'en';
+
+    const date = new Date(
+        `${currentSignerExpiration}T12:00:00Z`
+    );
+
+    document.getElementById('sign-expiration-label').textContent =
+        EXPIRES_ON_LABELS[lang] || EXPIRES_ON_LABELS.en;
+
+    document.getElementById('sign-expiration-date').textContent =
+        new Intl.DateTimeFormat(lang, {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            timeZone: 'UTC'
+        }).format(date);
+}
+
+new MutationObserver(() => {
+    if (currentSignerExpiration) {
+        renderSignerExpiration(currentSignerExpiration);
+    }
+}).observe(
+    document.documentElement,
+    {
+        attributes: true,
+        attributeFilter: ['lang']
+    }
+);
 let currentRecipientFields = [];
 let canDeclineAgreement = false;
 let currentAgreementPayment = null;
@@ -656,6 +724,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const data = await response.json();
 
+            renderSignerExpiration(data.expires_on);
+            
             currentAgreementPayment = data.payment || null;
 
             canDeclineAgreement =
@@ -788,28 +858,29 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (brandEl) {
                 if (data.company_name || data.company_logo_url) {
+                    const safeLogo = typeof data.company_logo_url === 'string' &&
+                        /^\/logos\/[a-z0-9_-]+_[0-9a-f]{8}\.(?:png|jpg|jpeg|webp|svg)$/i.test(data.company_logo_url)
+                        ? data.company_logo_url : null;
 
-                    if (data.company_logo_url) {
-                        brandEl.innerHTML = `
-                            <div style="display:flex; align-items:center; gap:8px;">
-                                <img
-                                    src="${data.company_logo_url}"
-                                    alt="${data.company_name || signT('companyLogo')}"
-                                    style="height:28px; width:auto; max-width:120px; object-fit:contain;"
-                                >
-                                ${data.company_name
-                                    ? `<span style="font-weight:800; font-size:1.1rem; color:#1A1A1A; letter-spacing:-0.01em;">${data.company_name}</span>`
-                                    : ''
-                                }
-                            </div>
-                        `;
-                    } else {
-                        brandEl.innerHTML = `
-                            <span class="font-extrabold text-xl tracking-tight text-[#1A1A1A]">
-                                ${data.company_name}
-                            </span>
-                        `;
+                    brandEl.replaceChildren();
+                    const wrapper = document.createElement('div');
+                    wrapper.style.cssText = 'display:flex; align-items:center; gap:8px;';
+
+                    if (safeLogo) {
+                        const logoImage = document.createElement('img');
+                        logoImage.src = safeLogo;
+                        logoImage.alt = data.company_name || signT('companyLogo');
+                        logoImage.style.cssText = 'height:28px; width:auto; max-width:120px; object-fit:contain;';
+                        wrapper.appendChild(logoImage);
                     }
+
+                    if (data.company_name) {
+                        const name = document.createElement('span');
+                        name.textContent = data.company_name;
+                        name.style.cssText = 'font-weight:800; font-size:1.1rem; color:#1A1A1A; letter-spacing:-0.01em;';
+                        wrapper.appendChild(name);
+                    }
+                    brandEl.appendChild(wrapper);
                 }
 
                 const logo = brandEl.querySelector('img');
@@ -1166,7 +1237,7 @@ function showPostSignState(allSigned, token, signerId) {
                     ${signT('allSignersCompleted')}
                 </p>
 
-                <a href="${API_URL}/documents/view-signed/${token}?signer=${signerId}"
+                <a href="${API_URL}/documents/view-signed/${encodeURIComponent(token)}?signer=${encodeURIComponent(signerId || '')}"
                    target="_blank"
                    rel="noopener noreferrer"
                    class="inline-flex items-center gap-2 bg-black text-white font-bold px-8 py-4 rounded-xl hover:bg-gray-800 transition">

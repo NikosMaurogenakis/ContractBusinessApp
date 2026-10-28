@@ -25,6 +25,15 @@ function toggleDocs(userId) {
     }
 }
 
+function escapeAdminHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function renderTable(usersArray) {
     const tableBody = document.getElementById('users-table-body');
     const noResults = document.getElementById('no-results');
@@ -84,10 +93,10 @@ function renderTable(usersArray) {
                 docsHtml += `
                     <div class="flex justify-between items-center bg-gray-50 p-3 rounded-xl border border-gray-100 hover:border-gray-300 transition">
                         <div>
-                            <p class="text-sm font-bold text-gray-900">${doc.title}</p>
+                            <p class="text-sm font-bold text-gray-900">${escapeAdminHtml(doc.title)}</p>
                             <p class="text-xs text-gray-500 mt-1 flex items-center gap-1">
                                 ${doc.signer_email
-                                    ? `<svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg> ${doc.signer_email}`
+                                    ? `<svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg> ${escapeAdminHtml(doc.signer_email)}`
                                     : `<svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg> Open Link`}
                                 <span class="mx-1">&bull;</span>
                                 <svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg> ${dateStr}
@@ -103,7 +112,7 @@ function renderTable(usersArray) {
         let tplsHtml = '';
         if (userTpls.length > 0) {
             tplsHtml = `
-                <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3 mt-6 border-t border-gray-100 pt-4">Templates for ${user.full_name}</h4>
+                <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3 mt-6 border-t border-gray-100 pt-4">Templates for ${escapeAdminHtml(user.full_name)}</h4>
                 <div class="grid grid-cols-1 gap-2">
             `;
             userTpls.forEach(tpl => {
@@ -114,7 +123,7 @@ function renderTable(usersArray) {
                         <div>
                             <p class="text-sm font-bold text-gray-900 flex items-center gap-2">
                                 <span class="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">Template</span>
-                                ${tpl.title}
+                                ${escapeAdminHtml(tpl.title)}
                             </p>
                             <p class="text-xs text-gray-500 mt-1 flex items-center gap-1">
                                 <svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg> ${dateStr}
@@ -127,10 +136,10 @@ function renderTable(usersArray) {
         }
 
         const mainRow = `
-            <tr class="hover:bg-gray-50 transition cursor-pointer" onclick="toggleDocs('${user.id}')">
-                <td class="px-6 py-4 font-bold text-[#1A1A1A]">#${user.id}</td>
-                <td class="px-6 py-4 font-semibold text-[#1A1A1A]">${user.full_name}</td>
-                <td class="px-6 py-4 text-gray-600">${user.email}</td>
+            <tr class="hover:bg-gray-50 transition cursor-pointer" data-user-id="${escapeAdminHtml(user.id)}">
+                <td class="px-6 py-4 font-bold text-[#1A1A1A]">#${escapeAdminHtml(user.id)}</td>
+                <td class="px-6 py-4 font-semibold text-[#1A1A1A]">${escapeAdminHtml(user.full_name)}</td>
+                <td class="px-6 py-4 text-gray-600">${escapeAdminHtml(user.email)}</td>
                 <td class="px-6 py-4">${statusBadge}</td>
                 <td class="px-6 py-4 text-center font-bold text-[#1A1A1A]">
                     ${userDocs.length} <span class="text-gray-400 font-normal text-xs ml-1" title="Templates">/ ${userTpls.length}</span>
@@ -145,7 +154,7 @@ function renderTable(usersArray) {
             <tr id="docs-row-${user.id}" class="hidden bg-[#F5F2EB]/30">
                 <td colspan="6" class="px-6 py-4">
                     <div class="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm max-w-4xl mx-auto">
-                        <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Agreements for ${user.full_name}</h4>
+                        <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Agreements for ${escapeAdminHtml(user.full_name)}</h4>
                         ${docsHtml}
                         ${tplsHtml}
                     </div>
@@ -220,3 +229,9 @@ async function fetchAdminData(isManualSync = false) {
 }
 
 document.addEventListener('DOMContentLoaded', () => fetchAdminData(false));
+// One delegated listener also covers rows inserted after an API refresh.
+document.getElementById('sync-btn')?.addEventListener('click', () => fetchAdminData(true));
+document.getElementById('users-table-body')?.addEventListener('click', event => {
+    const row = event.target.closest('tr[data-user-id]');
+    if (row && event.currentTarget.contains(row)) toggleDocs(row.dataset.userId);
+});

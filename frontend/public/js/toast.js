@@ -22,7 +22,13 @@ function showToast(message, type = "info") {
     const icon = icons[type] || icons.info;
 
     toast.className = `fixed bottom-5 left-1/2 transform -translate-x-1/2 ${bgColor} text-white px-6 py-3.5 rounded-xl shadow-2xl transition-all duration-300 translate-y-[200%] opacity-0 z-50 flex items-center gap-3`;
-    toast.innerHTML = `${icon} <span class="font-bold text-sm tracking-wide">${message}</span>`;
+    // SVG artwork is a local constant. Messages may originate in API errors:
+    // never interpret them as HTML.
+    toast.innerHTML = icon;
+    const messageElement = document.createElement('span');
+    messageElement.className = 'font-bold text-sm tracking-wide';
+    messageElement.textContent = String(message ?? '');
+    toast.appendChild(messageElement);
 
     document.body.appendChild(toast);
 

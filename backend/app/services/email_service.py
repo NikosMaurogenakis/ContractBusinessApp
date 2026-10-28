@@ -8,6 +8,30 @@ from app.core.config import settings
 sender_email = settings.SUPER_ADMIN_EMAIL
 sender_password = settings.SUPER_SENDER_PASSWORD
 
+def send_payment_received_email_mock(
+    receiver_email: str,
+    payer_email: str | None,
+    doc_title: str,
+    amount: str,
+    currency: str,
+    payment_id: str
+) -> None:
+
+    title = " ".join((doc_title or "").split())
+    payer = " ".join((payer_email or "Not available").split())
+
+    print(
+        "\n--- MOCK EMAIL (PAYMENT RECEIVED) ---\n"
+        f"To: {receiver_email}\n"
+        f"Subject: Payment received for {title}\n"
+        f"Agreement: {title}\n"
+        f"Customer: {payer}\n"
+        f"Amount: {amount} {currency}\n"
+        f"Payment reference: {payment_id}\n"
+        "-------------------------------------\n",
+        flush=True
+    )
+
 SIGNING_MAGIC_TOKEN_LIFETIME = timedelta(
     days=7
 )

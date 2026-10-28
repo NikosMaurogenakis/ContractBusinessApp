@@ -89,3 +89,7 @@ form.addEventListener('submit', async (e) => {
         submitBtn.disabled = false;
     }
 });
+document.getElementById('forgot-try-again')?.addEventListener('click', event => {
+    event.preventDefault();
+    window.location.reload();
+});

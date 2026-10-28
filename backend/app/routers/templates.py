@@ -10,6 +10,7 @@ from app.schemas import documents as schemas
 from app.core.config import settings
 from app.core.security import limiter, get_current_user
 from app.services.realtime import notify_user
+from app.services.pdf_constraints import validated_pdf_filename, require_existing_pdf_pages
 from app.services.account_abuse import (AccountCreationLimitExceeded, reserve_account_creations)
 
 router = APIRouter(prefix="/documents/templates", tags=["Templates"])
@@ -52,8 +53,8 @@ def get_user_templates(db: Session = Depends(get_db), current_user = Depends(get
 @router.post("/upload")
 @limiter.limit("100/hour")
 async def upload_template(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db), current_user = Depends(get_current_user)):
-    if file.content_type != "application/pdf" and not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
+    # Upload metadata belongs to the client. Validate it before using it in paths.
+    safe_filename, title = validated_pdf_filename(file.filename)
 
     MAX_PDF_BYTES = 5 * 1024 * 1024
     file_bytes = await file.read(MAX_PDF_BYTES + 1)
@@ -77,12 +78,11 @@ async def upload_template(request: Request, file: UploadFile = File(...), db: Se
     except Exception:
         raise HTTPException(status_code=400, detail="Security Alert: Corrupted or disguised file detected.")
 
-    filename = f"{uuid.uuid4()}_{file.filename}"
+    filename = f"{uuid.uuid4()}_{safe_filename}"
     file_path = os.path.join(TEMPLATE_DIR, filename)
     with open(file_path, "wb") as buffer:
         buffer.write(file_bytes)
 
-    title = os.path.splitext(file.filename)[0]
     new_template = Template(title=title, file_path=file_path, owner_id=current_user.id)
     db.add(new_template)
     db.commit()
@@ -196,7 +196,7 @@ async def use_template(request: Request, template_id: str, data: schemas.UseTemp
             )
         )
 
-    client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
+    client_ip = request.client.host if request.client else "Unknown IP"
     new_log = ActivityLog(user_id=current_user.id, action="USE_TEMPLATE", details=f"Generated document from template: {template.title}", ip_address=client_ip)
     db.add(new_log)
 
@@ -270,6 +270,7 @@ async def set_signature_positions(
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
 
+    require_existing_pdf_pages(template.file_path, (pos.page for pos in data.positions))
     for pos in data.positions:
         if pos.page < 1:
             raise HTTPException(status_code=400, detail="Invalid page number")
@@ -514,6 +515,7 @@ async def set_template_pdf_fields(
         for field in template.recipient_fields
     }
 
+    require_existing_pdf_pages(template.file_path, (item.page for item in data.fields))
     resolved = []
 
     for item in data.fields:

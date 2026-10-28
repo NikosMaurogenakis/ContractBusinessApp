@@ -1,13 +1,16 @@
 from datetime import timedelta, datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Response, File, UploadFile
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func
+from sqlalchemy import func, and_, or_
 from pydantic import BaseModel
 from app.services.security_alerts import (record_event, warn_repeated_failures, recognize_login_device, DEVICE_COOKIE)
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from jose import jwt, JWTError, ExpiredSignatureError
-import httpx, os, stripe, uuid
+import httpx, os, stripe, uuid, re
+from io import BytesIO
+from pathlib import Path
+from PIL import Image, UnidentifiedImageError
 from disposable_email_domains import blocklist
 from app.db import models
 from app.db.database import get_db
@@ -31,6 +34,10 @@ from app.services.email_abuse import (
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
 
 class LogoutAllRequest(BaseModel):
+    current_password: str
+
+
+class DeleteAccountRequest(BaseModel):
     current_password: str
 
 
@@ -133,7 +140,7 @@ async def register_user(request: Request, user: schemas.UserCreate, db: Session 
         )
     db.refresh(new_user)
 
-    client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
+    client_ip = request.client.host if request.client else "Unknown IP"
     new_log = models.ActivityLog(user_id=new_user.id, action="REGISTER", details="Account created", ip_address=client_ip)
     db.add(new_log)
     db.commit()
@@ -194,7 +201,7 @@ def login(request: Request, response: Response, user_credentials: schemas.UserLo
 
     access_token = create_access_token(data={"sub": user.email, "type": "session", "sv": user.session_version or 0}, expires_delta=timedelta(days=7))
 
-    client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() if request.headers.get("x-forwarded-for") else request.client.host
+    client_ip = request.client.host if request.client else "Unknown IP"
     new_log = models.ActivityLog(user_id=user.id, action="LOGIN", details="User logged in", ip_address=client_ip)
     db.add(new_log)
 
@@ -242,6 +249,7 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "agreement_signed_notifications": getattr(current_user, "agreement_signed_notifications", True),
         "agreement_declined_notifications": getattr(current_user, "agreement_declined_notifications", True),
         "agreement_opened_notifications": getattr(current_user, "agreement_opened_notifications", False),
+        "payment_received_notifications": current_user.payment_received_notifications,
         "automated_reminders": getattr(current_user, "automated_reminders", True),
         "allow_recipient_decline": getattr(current_user,"allow_recipient_decline",True),
         "reminder_days": getattr(current_user, 'reminder_days', 3),
@@ -482,26 +490,80 @@ def logout_all_devices(request: Request, response: Response,
 
 
 @router.delete("/account")
-def delete_user_account(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    if current_user.stripe_customer_id:
+@limiter.limit("3/hour")
+def delete_user_account(
+    request: Request,
+    response: Response,
+    body: DeleteAccountRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    # A visible confirmation modal is not authorization. Reauthenticate on the server.
+    user = db.query(models.User).filter(
+        models.User.id == current_user.id
+    ).with_for_update().one()
+    if not verify_password(body.current_password, user.hashed_password):
+        raise HTTPException(status_code=400, detail="Incorrect current password")
+
+    if user.stripe_connect_account_id:
+        raise HTTPException(
+            status_code=409,
+            detail="Disconnect your Stripe Connect account through support before deleting your account."
+        )
+
+    if user.stripe_customer_id:
         try:
-            stripe.Customer.delete(current_user.stripe_customer_id)
-            print(f"Stripe Customer {current_user.stripe_customer_id} deleted successfully.")
-        except Exception as e:
-            print(f"Failed to delete Stripe customer for {current_user.email}: {e}")
+            subscriptions = stripe.Subscription.list(
+                customer=user.stripe_customer_id, status="all", limit=100
+            )
+        except stripe.error.InvalidRequestError as exc:
+            # Do not delete an account when billing status cannot be established.
+            raise HTTPException(status_code=502, detail="Could not verify the Stripe billing profile.") from exc
+        except stripe.error.StripeError as exc:
+            raise HTTPException(status_code=502, detail="Could not verify the Stripe subscriptions.") from exc
 
-    db.query(models.ActivityLog).filter(models.ActivityLog.user_id == current_user.id).update({"user_id": None})
+        if any(subscription.status not in {"canceled", "incomplete_expired"}
+               for subscription in subscriptions.auto_paging_iter()):
+            raise HTTPException(
+                status_code=409,
+                detail="Resolve or cancel your Stripe subscription before deleting your account."
+            )
 
+    # A payment that is being processed must be reconciled before erasing its document.
+    outstanding_payment = (
+        db.query(models.DocumentPayment.id)
+        .join(models.Document, models.DocumentPayment.document_id == models.Document.id)
+        .filter(
+            models.Document.owner_id == user.id,
+            or_(
+                models.DocumentPayment.status == "processing",
+                and_(
+                    models.DocumentPayment.stripe_checkout_session_id.isnot(None),
+                    models.DocumentPayment.status != "paid"
+                )
+            )
+        )
+        .first()
+    )
+    if outstanding_payment:
+        raise HTTPException(status_code=409, detail="An agreement payment has a pending checkout or is still processing.")
+
+    db.query(models.ActivityLog).filter(models.ActivityLog.user_id == user.id).update({"user_id": None})
+
+    stripe_customer_to_delete = user.stripe_customer_id
     user_docs = db.query(models.Document).filter(models.Document.owner_id == current_user.id).all()
     user_templates = db.query(models.Template).filter(models.Template.owner_id == current_user.id).all()
 
     file_paths = [p for doc in user_docs for p in (doc.file_url, doc.signed_file_url) if p]
     file_paths += [tpl.file_path for tpl in user_templates if tpl.file_path]
+    logo_path = _stored_user_logo_path_for_previous(user.company_logo_url, user.id)
+    if logo_path:
+        file_paths.append(str(logo_path))
 
     try:
         for doc in user_docs: db.delete(doc)
         for tpl in user_templates: db.delete(tpl)
-        db.delete(current_user)
+        db.delete(user)
         db.commit()
     except Exception:
         db.rollback()
@@ -512,7 +574,22 @@ def delete_user_account(db: Session = Depends(get_db), current_user: models.User
             if os.path.isfile(path): os.remove(path)
         except OSError as exc:
             print(f"Account file cleanup failed: {exc}", flush=True)
-    return {"message": "Account, Stripe subscriptions, and all associated documents deleted successfully"}
+    # Only delete the Stripe customer after the local transaction succeeded.
+    # Failure is surfaced, not silently claimed as successful Stripe cleanup.
+    stripe_cleanup_complete = True
+    if stripe_customer_to_delete:
+        try:
+            stripe.Customer.delete(stripe_customer_to_delete)
+        except stripe.error.StripeError as exc:
+            stripe_cleanup_complete = False
+            print(f"Stripe customer cleanup requires support: {exc}", flush=True)
+
+    response.delete_cookie("fastsign_token", path="/", httponly=True, secure=True, samesite="strict")
+    response.delete_cookie(DEVICE_COOKIE, path="/", httponly=True, secure=True, samesite="strict")
+    return {
+        "message": "FastSign account deleted.",
+        "stripe_cleanup_complete": stripe_cleanup_complete
+    }
 
 
 @router.put("/settings")
@@ -525,6 +602,8 @@ async def update_settings(settings_data: schemas.SettingsUpdate, db: Session = D
         current_user.agreement_declined_notifications = (settings_data.agreement_declined_notifications)
     if settings_data.agreement_opened_notifications is not None:
         current_user.agreement_opened_notifications = (settings_data.agreement_opened_notifications)
+    if settings_data.payment_received_notifications is not None:
+        current_user.payment_received_notifications = (settings_data.payment_received_notifications)
     if settings_data.allow_recipient_decline is not None:
         current_user.allow_recipient_decline = (settings_data.allow_recipient_decline)
     if settings_data.automated_reminders is not None:
@@ -533,10 +612,28 @@ async def update_settings(settings_data: schemas.SettingsUpdate, db: Session = D
         current_user.reminder_days = settings_data.reminder_days
     if 'company_name' in settings_data.model_fields_set:
         current_user.company_name = settings_data.company_name if settings_data.company_name else None
-    if settings_data.company_logo_url is not None:
-        current_user.company_logo_url = settings_data.company_logo_url or None
+    if "company_logo_url" in settings_data.model_fields_set:
+        raise HTTPException(status_code=400, detail="Use the logo upload/remove endpoints to change the logo.")
     db.commit()
     return {"message": "Settings updated"}
+
+def _stored_user_logo_path_for_previous(url: str | None, user_id: str) -> Path | None:
+    """Never use a client-controlled branding URL directly as a filesystem path."""
+    url = url or ""
+    filename = Path(url).name
+    # Legacy SVG images can still be removed, but new active SVG uploads are disabled.
+    valid_name = re.fullmatch(
+        rf"{re.escape(user_id)}_[0-9a-f]{{8}}\.(?:png|jpg|jpeg|webp|svg)",
+        filename,
+        flags=re.IGNORECASE,
+    )
+    if not valid_name or url != f"/logos/{filename}":
+        return None
+
+    logos_root = Path("logos").resolve()
+    path = (logos_root / filename).resolve()
+    return path if path.parent == logos_root else None
+
 
 @router.post("/logo")
 async def upload_company_logo(
@@ -545,27 +642,26 @@ async def upload_company_logo(
     db: Session = Depends(get_db)
 ):
     MAX_SIZE = 1 * 1024 * 1024
-    ALLOWED_TYPES = {"image/png", "image/jpeg", "image/svg+xml", "image/webp"}
-
-    if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(status_code=400, detail="Invalid file type. Use PNG, JPG, SVG or WebP.")
-
-    contents = await file.read()
+    allowed = {"PNG": ("image/png", "png"), "JPEG": ("image/jpeg", "jpg"), "WEBP": ("image/webp", "webp")}
+    contents = await file.read(MAX_SIZE + 1)
     if len(contents) > MAX_SIZE:
         raise HTTPException(status_code=400, detail="File too large. Maximum size is 1MB.")
 
+    try:
+        with Image.open(BytesIO(contents)) as image:
+            image_format = image.format
+            if image_format not in allowed or file.content_type != allowed[image_format][0]:
+                raise ValueError("Image type mismatch")
+            if image.width > 4096 or image.height > 4096:
+                raise ValueError("Image dimensions exceed 4096 pixels")
+            image.verify()
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        raise HTTPException(status_code=400, detail="Invalid logo image. Use PNG, JPG or WebP (up to 4096 pixels per side).")
+
     logos_dir = "logos"
     os.makedirs(logos_dir, exist_ok=True)
-
-    if current_user.company_logo_url:
-        old_path = current_user.company_logo_url.lstrip("/")
-        if os.path.exists(old_path):
-            try:
-                os.remove(old_path)
-            except Exception:
-                pass
-
-    ext = file.filename.rsplit(".", 1)[-1] if "." in file.filename else "png"
+    previous_logo_url = current_user.company_logo_url
+    ext = allowed[image_format][1]
     filename = f"{current_user.id}_{uuid.uuid4().hex[:8]}.{ext}"
     file_path = os.path.join(logos_dir, filename)
 
@@ -574,6 +670,13 @@ async def upload_company_logo(
 
     current_user.company_logo_url = f"/{file_path}"
     db.commit()
+
+    old_path = _stored_user_logo_path_for_previous(previous_logo_url, current_user.id)
+    if old_path and old_path.is_file():
+        try:
+            old_path.unlink()
+        except OSError:
+            pass
 
     return {"logo_url": f"/{file_path}"}
 
@@ -584,13 +687,13 @@ async def remove_company_logo(
     db: Session = Depends(get_db)
 ):
     if current_user.company_logo_url:
-        old_path = current_user.company_logo_url.lstrip("/")
-        if os.path.exists(old_path):
-            try:
-                os.remove(old_path)
-            except Exception:
-                pass
+        old_path = _stored_user_logo_path_for_previous(current_user.company_logo_url, current_user.id)
         current_user.company_logo_url = None
         db.commit()
+        if old_path and old_path.is_file():
+            try:
+                old_path.unlink()
+            except OSError:
+                pass
 
     return {"message": "Logo removed"}

@@ -195,7 +195,7 @@
                                 </h3>
                         
                                 <p class="text-sm text-gray-500">
-                                    Get notified when recipients open, fully sign, or decline an agreement.
+                                    Get notified when recipients open, fully sign, decline, or pay for an agreement.
                                 </p>
                             </div>
                         
@@ -334,7 +334,25 @@
                                     </div>
                                 </div>
                             </div>
-                        
+                            <div class="flex items-center gap-3">
+                                <input
+                                    type="checkbox"
+                                    id="payment-received-notification"
+                                    checked
+                                    class="w-4 h-4 accent-black cursor-pointer"
+                                />
+
+                                <label
+                                    for="payment-received-notification"
+                                    class="text-sm font-semibold text-gray-800 cursor-pointer"
+                                >
+                                    Payment received
+                                </label>
+
+                                <span class="text-xs text-gray-400">
+                                    When a client's payment is confirmed.
+                                </span>
+                            </div>
                         </div>
                     </div>
 
@@ -379,13 +397,13 @@
                                     class="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-black focus:border-black">
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Company Logo <span class="text-gray-400 font-normal">(optional — PNG, JPG, SVG, max 1MB)</span></label>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Company Logo <span class="text-gray-400 font-normal">(optional — PNG, JPG, WebP, max 1MB)</span></label>
                                 <div id="logo-dropzone" class="flex items-center gap-4 border-2 border-dashed border-gray-200 rounded-xl px-4 py-4 cursor-pointer hover:border-gray-400 transition">
                                     <div id="logo-preview-wrapper" class="hidden">
                                         <img id="logo-preview" src="" alt="Logo preview" class="h-10 object-contain rounded">
                                     </div>
                                     <div id="logo-upload-prompt" class="text-sm text-gray-400">Drag and drop your logo here, or click to browse</div>
-                                    <input type="file" id="company-logo-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hidden">
+                                    <input type="file" id="company-logo-file" accept="image/png,image/jpeg,image/webp" class="hidden">
                                 </div>
                                 <button id="remove-logo-btn" class="hidden mt-2 text-xs text-red-500 hover:text-red-700 transition">✕ Remove logo</button>
                             </div>
@@ -554,7 +572,7 @@
                         <h3 class="text-lg font-bold text-red-900 mb-1">Delete Account</h3>
                         <p class="text-sm text-red-700 font-medium">Permanently delete your account and all documents. This action cannot be undone.</p>
                     </div>
-                    <button type="button" onclick="openDeleteAccountModal()" class="px-6 py-3 bg-red-600 text-white text-sm font-bold rounded-xl hover:bg-red-700 transition shadow-sm whitespace-nowrap flex-shrink-0">
+                    <button type="button" id="open-delete-account-modal-btn" class="px-6 py-3 bg-red-600 text-white text-sm font-bold rounded-xl hover:bg-red-700 transition shadow-sm whitespace-nowrap flex-shrink-0">
                         Delete Account
                     </button>
                 </div>
@@ -568,9 +586,13 @@
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
                 </div>
                 <h3 class="text-xl font-bold text-gray-900 mb-2">Delete Entire Account?</h3>
-                <p class="text-sm text-gray-500 mb-6">This action is permanent. Your account and all your uploaded documents will be deleted immediately. You cannot undo this.</p>
+                <p class="text-sm text-gray-500 mb-4">This action is permanent. Your account and all your uploaded documents will be deleted immediately. You cannot undo this.</p>
+                <label for="delete-account-password" class="block text-sm font-semibold text-gray-700 mb-2">Confirm your current password</label>
+                <input id="delete-account-password" type="password" autocomplete="current-password" maxlength="128" required
+                    class="w-full rounded-xl border border-gray-300 px-4 py-3 mb-5 focus:outline-none focus:ring-2 focus:ring-red-200"
+                    placeholder="Current password" />
                 <div class="flex justify-end gap-3">
-                    <button onclick="closeDeleteAccountModal()" class="px-5 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors">Cancel</button>
+                    <button id="close-delete-account-modal-btn" class="px-5 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors">Cancel</button>
                     <button id="confirm-delete-account-btn" class="px-5 py-2.5 bg-red-600 text-white text-sm font-bold rounded-xl hover:bg-red-700 transition-colors">Yes, Delete My Account</button>
                 </div>
             </div>
@@ -583,7 +605,7 @@
                 </div>
                 <h3 class="text-xl font-bold text-gray-900 mb-2">Subscription Ended</h3>
                 <p class="text-sm text-gray-500 mb-6">Your FastSign Unlimited plan has expired. Your account has been safely transitioned back to the Free plan.</p>
-                <button onclick="document.getElementById('downgrade-modal').classList.add('hidden')" class="w-full px-5 py-3 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition-colors">I Understand</button>
+                <button id="acknowledge-downgrade-btn" class="w-full px-5 py-3 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition-colors">I Understand</button>
             </div>
         </div>
 

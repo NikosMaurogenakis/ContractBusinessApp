@@ -93,3 +93,4 @@ function resetResendForm() {
     resendEmail.value = '';
     resendEmail.focus();
 }
+document.getElementById('reset-resend-form-btn')?.addEventListener('click', resetResendForm);

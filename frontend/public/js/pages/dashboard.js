@@ -1,3 +1,12 @@
+function escapeSecurityHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
 function checkTokenExp() {
     const loggedIn = localStorage.getItem('fastsign_logged_in');
     if (loggedIn !== 'true') {
@@ -157,6 +166,7 @@ function openUploadShareModal(secureToken) {
     document.getElementById('upload-client-email-input').value = "";
     document.getElementById('upload-email-error-msg').classList.add('hidden');
     document.getElementById('upload-email-success-msg').classList.add('hidden');
+    document.getElementById('upload-payment-note').classList.toggle('hidden', userPlan !== 'pro');
 
     uploadShareModal.classList.remove('pointer-events-none', 'opacity-0');
     uploadShareModalContent.classList.remove('scale-95');
@@ -300,7 +310,7 @@ const cancelAfterReach = document.getElementById('cancel-after-reach');
 
 let currentDocumentUrl = "";
 
-function openShareModal(secureToken) {
+function openShareModal(secureToken, paymentAmount = null) {
     if (!checkTokenExp()) return;
     currentDocumentUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
     document.getElementById('client-email-input').value = "";
@@ -308,6 +318,22 @@ function openShareModal(secureToken) {
     shareModal.classList.remove('pointer-events-none', 'opacity-0');
     shareModalContent.classList.remove('scale-95');
     shareModalContent.classList.add('scale-100');
+
+    const paymentNote = document.getElementById('share-payment-note');
+    const paymentNoteText = document.getElementById('share-payment-note-text');
+
+    if (paymentAmount !== null) {
+        paymentNoteText.textContent =
+            `The payment amount (${paymentAmount}) and description cannot be changed after sending this agreement.`;
+    } else {
+        paymentNoteText.textContent =
+            'Payment requests cannot be added after sending this agreement.';
+    }
+
+    paymentNote.classList.toggle(
+        'hidden',
+        paymentAmount === null && userPlan !== 'pro'
+    );
 }
 
 function closeShareModal() {
@@ -427,6 +453,7 @@ let recipientFields = [];
 let recipientFieldsSavedSnapshot = "";
 let editingRecipientFieldIndex = null;
 let sigPositionOnDoneCallback = null;
+let pendingSignerInvitationsToken = null;
 let draggingFieldIndex = null;
 let draggingFieldCollection = null;
 let sigPositionSigners = [];
@@ -1970,9 +1997,9 @@ function renderSignerSelector() {
             const color = getSignerColor(index);
             const isActive = signer.id === sigPositionActiveSignerId;
             return `
-                <button onclick="setActiveSigner('${signer.id}')" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition" style="background-color: ${color}1A; color: ${color}; border: 2px solid ${isActive ? color : 'transparent'}; opacity: ${isActive ? '1' : '0.55'};">
+                <button ${fsAction('setActiveSigner', signer.id)} class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition" style="background-color: ${color}1A; color: ${color}; border: 2px solid ${isActive ? color : 'transparent'}; opacity: ${isActive ? '1' : '0.55'};">
                     <span class="w-2 h-2 rounded-full" style="background-color: ${color};"></span>
-                    ${signer.name || signer.email}
+                    ${escapeSecurityHtml(signer.name || signer.email)}
                 </button>
             `;
         }).join('');
@@ -1983,12 +2010,13 @@ function setActiveSigner(signerId) {
     renderSignerSelector();
 }
 
-function closeSignaturePositionModal() {
+function closeSignaturePositionModal(saved = false) {
     sigPositionModal.classList.add('hidden');
+
     if (sigPositionOnDoneCallback) {
         const cb = sigPositionOnDoneCallback;
         sigPositionOnDoneCallback = null;
-        cb();
+        cb(saved);
     }
 }
 
@@ -2008,6 +2036,52 @@ function updateSigPositionSaveState() {
     const hasChanges =
         signatureSnapshot !== sigPositionSavedSnapshot ||
         pdfSnapshot !== pdfPositionSavedSnapshot;
+
+    const preparingInvitations = Boolean(
+        pendingSignerInvitationsToken &&
+        sigPositionEntityType === 'document' &&
+        String(sigPositionEntityId) ===
+            String(pendingSignerInvitationsToken)
+    );
+
+    const note =
+        document.getElementById('multi-signer-spots-hint');
+
+    if (preparingInvitations) {
+        const missing = sigPositionSigners.filter(signer =>
+            !sigPositionFields.some(field =>
+                String(field.signer_id) === String(signer.id)
+            )
+        );
+
+        if (note) {
+            const missingSpots =
+                sigPositionSigners.length < 2 || missing.length > 0;
+
+            note.textContent =
+                sigPositionSigners.length < 2
+                    ? 'Could not load signers. Please try again.'
+                    : missing.length > 0
+                        ? 'Each signer needs a signature spot.'
+                        : '';
+
+            note.classList.toggle('hidden', !missingSpots);
+        }
+
+        saveSigPositionBtn.disabled =
+            sigPositionSigners.length < 2 ||
+            missing.length > 0;
+
+        saveSigPositionBtn.textContent =
+            'Save & Send Invitations';
+
+        return;
+    }
+
+    if (note) {
+        note.classList.add('hidden');
+        note.textContent = '';
+    }
 
     saveSigPositionBtn.disabled = !hasChanges;
 
@@ -3315,7 +3389,7 @@ saveSigPositionBtn.addEventListener(
                 );
 
 
-            closeSignaturePositionModal();
+            closeSignaturePositionModal(true);
 
 
         } catch (e) {
@@ -3498,7 +3572,10 @@ document.addEventListener("DOMContentLoaded", () => {
             opened: 'Opened by',
             declined: 'Declined by',
             reminder_sent: 'Reminder sent to',
-            signed: 'Signed by'
+            signed: 'Signed by',
+            payment_received: 'Payment received',
+            expiration_updated: 'Expiration updated by',
+            expiration_notice_sent: 'Expiration notice sent to',
         };
 
         return labels[eventType] || 'Activity';
@@ -3548,18 +3625,21 @@ document.addEventListener("DOMContentLoaded", () => {
                     activity.actor_email
                         ? `
                             <p class="text-sm text-gray-500 mt-1">
-                                ${activity.actor_email}
+                                ${escapeSecurityHtml(activity.actor_email)}
                             </p>
                         `
                         : '';
                 
                 const detailsHtml =
-                    activity.event_type === 'declined' &&
+                    (activity.event_type === 'declined' ||
+                    activity.event_type === 'expiration_updated') &&
                     activity.details
                         ? `
                             <div class="mt-2 px-3 py-2 bg-gray-50 border border-gray-100 rounded-lg">
                                 <p class="text-xs text-gray-600 whitespace-pre-wrap break-words">
-                                    <span class="font-bold text-gray-700">Reason:</span>
+                                    ${activity.event_type === 'declined'
+                                        ? '<span class="font-bold text-gray-700">Reason:</span>'
+                                        : ''}
                                     ${escapeActivityText(activity.details)}
                                 </p>
                             </div>
@@ -4121,7 +4201,7 @@ function getPaymentChipHtml(
         return `
             <button
                 type="button"
-                onclick="openPaymentModal('${docData.secure_token}')"
+                ${fsAction('openPaymentModal', docData.secure_token)}
                 class="inline-flex items-center px-2.5 py-1 rounded-lg border text-xs font-bold ${css} hover:opacity-80 transition-opacity whitespace-nowrap"
             >
                 ${formatPaymentAmount(payment)} · ${label}
@@ -4133,7 +4213,8 @@ function getPaymentChipHtml(
         !isSigned
         && !isInactive
         && !isExpired
-        && !docData.has_signers;
+        && !docData.has_signers
+        && !docData.email_sent_at;
 
     if (!canCollect || userPlan === null) {
         return '';
@@ -4143,7 +4224,7 @@ function getPaymentChipHtml(
         return `
             <button
                 type="button"
-                onclick="openPaymentModal('${docData.secure_token}')"
+                ${fsAction('openPaymentModal', docData.secure_token)}
                 class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-500 hover:text-black hover:border-gray-300 transition-colors whitespace-nowrap"
             >
                 <svg class="w-3.5 h-3.5"
@@ -4164,7 +4245,7 @@ function getPaymentChipHtml(
     return `
         <button
             type="button"
-            onclick="openPaymentModal('${docData.secure_token}')"
+            ${fsAction('openPaymentModal', docData.secure_token)}
             class="inline-flex items-center px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-600 hover:text-black hover:border-gray-300 transition-colors whitespace-nowrap"
         >
             + Collect payment
@@ -4213,10 +4294,10 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
         }
     }
 
-    const safeTitle = docData.title.replace(/'/g, "\\'");
+    const safeTitle = escapeSecurityHtml(JSON.stringify(docData.title));
 
     const mainActionButtons = isSigned ? `
-        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}', '${docData.secure_token}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">
+        <button ${fsAction('openPreviewModal', previewUrl, docData.title, docData.secure_token)} class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">
             Preview Signed
         </button>
 
@@ -4230,7 +4311,7 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
     ` : isInactive ? `
 
         <button
-            onclick="openPreviewModal('${previewUrl}', '${safeTitle}', '${docData.secure_token}')"
+            ${fsAction('openPreviewModal', previewUrl, docData.title, docData.secure_token)}
             class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors"
         >
             Preview
@@ -4238,11 +4319,11 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
 
     ` : `
 
-        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}', '${docData.secure_token}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">
+        <button ${fsAction('openPreviewModal', previewUrl, docData.title, docData.secure_token)} class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">
             Preview
         </button>
 
-        <button onclick="copyToClipboard('${signUrl}', this)" class="px-4 py-2 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
+        <button ${fsAction('copyToClipboard', signUrl)} class="px-4 py-2 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path>
             </svg>
@@ -4250,26 +4331,30 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
         </button>
     `;
 
+    const multiSignerLocked = Boolean(
+        docData.signer_email || docData.email_sent_at
+    );
+
     const visibleActions = `
-        ${!isSigned && !isInactive ? `<button onclick="openSignaturePositionModal('document', '${docData.secure_token}', () => {})" title="Prepare Document" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg></button>` : ''}
-        ${!isSigned && !isInactive && !docData.signer_email ? `<button onclick="openShareModal('${docData.secure_token}')" title="Send via Email" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg></button>` : ''}
-        ${!isSigned && !isInactive ? `<button onclick="openManageSignersModal('${docData.secure_token}')" title="Manage Signers" class="p-2 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg></button>` : ''}
+        ${!isSigned && !isInactive ? `<button ${fsAction('openSignaturePositionModal', "document", docData.secure_token)} title="Prepare Document" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg></button>` : ''}
+        ${!isSigned && !isInactive && !docData.signer_email ? `<button ${fsAction('openShareModal', docData.secure_token, docData.payment ? formatPaymentAmount(docData.payment) : null)} title="Send via Email" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg></button>` : ''}
+        ${(docData.has_signers || (!isSigned && !isInactive && !docData.signer_email && !docData.email_sent_at)) ? `<button ${multiSignerLocked ? 'disabled aria-disabled="true"' : fsAction('openManageSignersModal', docData.secure_token)} title="${multiSignerLocked ? 'Multi-signer unavailable: a single recipient is assigned' : 'Manage Signers'}" class="p-2 text-gray-400 ${multiSignerLocked ? 'opacity-40 cursor-not-allowed' : 'hover:text-purple-600 hover:bg-purple-50'} rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg></button>` : ''}
     `;
 
     const moreMenuId = `more-menu-${docData.secure_token}`;
     const moreActions = `
         <div class="relative">
-            <button onclick="toggleMoreMenu('${moreMenuId}')" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors">
+            <button ${fsAction('toggleMoreMenu', moreMenuId)} class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors">
                 <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
             </button>
             <div id="${moreMenuId}" class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[200px] py-1">
-                ${!isSigned && !isInactive ? `<button onclick="closeMoreMenu('${moreMenuId}'); openExpirationModal('${docData.secure_token}', '${docData.expires_on || ''}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3M5 11h14M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z"></path></svg> Set Expiration </button>` : ''}
-                ${!isSigned && !isInactive ? `<button onclick="closeMoreMenu('${moreMenuId}'); sendReminderNow('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>Send Reminder Now</button>` : ''}
-                ${!isSigned && !isInactive ? `<button onclick="closeMoreMenu('${moreMenuId}'); resendInvitationEmail('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 whitespace-nowrap"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>Resend Invitation Email</button>` : ''}
-                <button onclick="closeMoreMenu('${moreMenuId}'); renameDocument('${docData.secure_token}', '${safeTitle}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>Rename</button>
-                ${!isSigned && !isInactive ? `<button onclick="closeMoreMenu('${moreMenuId}'); openCancelAgreementModal('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 whitespace-nowrap"><svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg><span>Cancel Agreement</span></button>` : ''}
+                ${!isSigned && !isInactive && ['edit', 'set', 'extend'].includes(docData.expiration_edit_mode) ? `<button ${fsAction('openExpirationModalMenu', moreMenuId, docData.secure_token, docData.expires_on || "", docData.expiration_edit_mode)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3M5 11h14M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z"></path></svg> ${docData.expiration_edit_mode === 'extend' ? 'Extend Expiration' : 'Set Expiration'} </button>` : ''}
+                ${!isSigned && !isInactive ? `<button ${fsAction('sendReminderNowMenu', moreMenuId, docData.secure_token)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>Send Reminder Now</button>` : ''}
+                ${!isSigned && !isInactive && !!docData.signer_email && !docData.has_signers ? `<button ${fsAction('resendInvitationEmailMenu', moreMenuId, docData.secure_token)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 whitespace-nowrap"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>Resend Invitation Email</button>` : ''}
+                <button ${fsAction('renameDocumentMenu', moreMenuId, docData.secure_token, docData.title)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>Rename</button>
+                ${!isSigned && !isInactive ? `<button ${fsAction('openCancelAgreementModalMenu', moreMenuId, docData.secure_token)} class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 whitespace-nowrap"><svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg><span>Cancel Agreement</span></button>` : ''}
                 <div class="border-t border-gray-100 my-1"></div>
-                <button onclick="closeMoreMenu('${moreMenuId}'); deleteDocument('${docData.secure_token}')" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>Delete</button>
+                <button ${fsAction('deleteDocumentMenu', moreMenuId, docData.secure_token)} class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>Delete</button>
             </div>
         </div>
     `;
@@ -4286,13 +4371,17 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
 
                     ${docData.signer_email ? `
                         <span class="text-xs text-gray-400">
-                            (Sent to ${docData.signer_email})
+                            (Sent to ${escapeSecurityHtml(docData.signer_email)})
+                        </span>
+                    ` : docData.multi_signers_sent ? `
+                        <span class="text-xs text-gray-400">
+                            (Sent to multiple signers)
                         </span>
                     ` : ''}
 
                     ${!isSigned && !isInactive && docData.reminder_sent ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 select-none uppercase tracking-wider">🔔 Reminder Sent</span>` : ''}
                 </div>
-                <h4 id="doc-title-${docData.secure_token}" class="text-lg font-bold text-[#1A1A1A] line-clamp-2 break-words" title="${docData.title}">${docData.title}</h4>
+                <h4 id="doc-title-${docData.secure_token}" class="text-lg font-bold text-[#1A1A1A] line-clamp-2 break-words" title="${escapeSecurityHtml(docData.title)}">${escapeSecurityHtml(docData.title)}</h4>
                 <div class="flex flex-wrap items-center gap-2 mt-1">
                     <p class="text-sm text-[#8A857A]">
                         ${dateString}
@@ -4326,7 +4415,7 @@ function closeMoreMenu(menuId) {
 }
 
 document.addEventListener('click', (e) => {
-    if (!e.target.closest('[id^="more-menu-"]') && !e.target.closest('[id^="more-tpl-"]') && !e.target.closest('button[onclick*="toggleMoreMenu"]')) {
+    if (!e.target.closest('[id^="more-menu-"]') && !e.target.closest('[id^="more-tpl-"]') && !e.target.closest('button[data-fs-action="toggleMoreMenu"]')) {
         document.querySelectorAll('[id^="more-menu-"], [id^="more-tpl-"]').forEach(m => m.classList.add('hidden'));
     }
 });
@@ -4452,6 +4541,7 @@ let currentTokenToRename = null;
 let currentTemplateToRename = null;
 let currentTokenToExpiration = null;
 let initialExpirationDate = null;
+let initialExpirationMode = 'edit';
 let currentTokenToDelete = null;
 let currentTokenToCancel = null;
 let currentSignerToRemove = null;
@@ -4529,7 +4619,16 @@ function showPaymentState(stateId) {
         ?.classList.remove('hidden');
 }
 
+function resetPaymentRemoveConfirmation() {
+    document.getElementById('payment-remove-confirm')
+        ?.classList.add('hidden');
+
+    document.getElementById('payment-form-actions')
+        ?.classList.remove('hidden');
+}
+
 function closePaymentModal() {
+    resetPaymentRemoveConfirmation();
     currentPaymentToken = null;
     currentPaymentData = null;
 
@@ -4538,7 +4637,7 @@ function closePaymentModal() {
         .classList.add('hidden');
 }
 
-function populatePaymentForm(payment) {
+function populatePaymentForm(payment, canEdit = false) {
     const amountInput =
         document.getElementById(
             'payment-amount-input'
@@ -4637,7 +4736,8 @@ function populatePaymentForm(payment) {
     statusRow.classList.remove('hidden');
 
     const locked =
-        payment.status === 'paid'
+        !canEdit
+        || payment.status === 'paid'
         || payment.status === 'processing'
         || userPlan !== 'pro';
 
@@ -4645,7 +4745,8 @@ function populatePaymentForm(payment) {
     descriptionInput.disabled = locked;
 
     if (
-        payment.status !== 'paid'
+        canEdit
+        && payment.status !== 'paid'
         && payment.status !== 'processing'
     ) {
         removeBtn.classList.remove(
@@ -4683,7 +4784,7 @@ function populatePaymentForm(payment) {
 
 async function openPaymentModal(token) {
     if (!checkTokenExp()) return;
-
+    resetPaymentRemoveConfirmation();
     currentPaymentToken = token;
     currentPaymentData = null;
 
@@ -4777,7 +4878,7 @@ async function openPaymentModal(token) {
             setPaymentCurrency(connectStatus.currency, connectStatus.minimum_amount);
         }
 
-        populatePaymentForm(payment);
+        populatePaymentForm(payment, paymentResult.can_edit === true);
 
         showPaymentState(
             'payment-form-state'
@@ -4942,56 +5043,71 @@ async function savePaymentRequest() {
     }
 }
 
-async function removePaymentRequest() {
+function removePaymentRequest() {
     if (!currentPaymentToken) return;
 
-    const confirmed =
-        window.confirm(
-            'Remove this payment request from the agreement?'
-        );
+    document.getElementById('payment-form-actions')
+        .classList.add('hidden');
 
-    if (!confirmed) return;
+    document.getElementById('payment-remove-confirm')
+        .classList.remove('hidden');
 
-    const btn =
-        document.getElementById(
-            'remove-payment-btn'
-        );
+    document.getElementById('confirm-remove-payment-btn')
+        .focus();
+}
 
-    const originalText =
-        btn.textContent;
+function cancelRemovePaymentRequest() {
+    resetPaymentRemoveConfirmation();
+
+    document.getElementById('remove-payment-btn')
+        ?.focus();
+}
+
+async function confirmRemovePaymentRequest() {
+    if (!currentPaymentToken) return;
+
+    const token = currentPaymentToken;
+    const btn = document.getElementById(
+        'confirm-remove-payment-btn'
+    );
+
+    if (btn.disabled) return;
+
+    const errorEl = document.getElementById(
+        'payment-form-error'
+    );
+
+    const originalText = btn.textContent;
+
+    errorEl.textContent = '';
+    errorEl.classList.add('hidden');
 
     btn.textContent = 'Removing...';
     btn.disabled = true;
 
     try {
-        const response =
-            await apiFetch(
-                `/api/payments/documents/${currentPaymentToken}`,
-                {
-                    method: 'DELETE'
-                }
-            );
+        const response = await apiFetch(
+            `/api/payments/documents/${token}`,
+            { method: 'DELETE' }
+        );
 
         if (response.status === 401) {
-            await redirectToExpiredLogin(
-                response
-            );
+            await redirectToExpiredLogin(response);
             return;
         }
 
-        const data =
-            await response
-                .json()
-                .catch(() => ({}));
+        const data = await response.json()
+            .catch(() => ({}));
 
         if (!response.ok) {
             throw new Error(
-                data.detail
-                || 'Could not remove payment request.'
+                data.detail || 'Could not remove payment request.'
             );
         }
 
-        closePaymentModal();
+        if (currentPaymentToken === token) {
+            closePaymentModal();
+        }
 
         showToast(
             'Payment request removed.',
@@ -5001,16 +5117,14 @@ async function removePaymentRequest() {
         refreshCurrentList();
 
     } catch (error) {
-        showToast(
-            error.message
-            || 'Could not remove payment request.',
-            'error'
-        );
+        if (currentPaymentToken === token) {
+            errorEl.textContent =
+                error.message || 'Could not remove payment request.';
 
+            errorEl.classList.remove('hidden');
+        }
     } finally {
-        btn.textContent =
-            originalText;
-
+        btn.textContent = originalText;
         btn.disabled = false;
     }
 }
@@ -5061,11 +5175,12 @@ function updateExpirationInputState() {
     dateInput.disabled = !dateRadio.checked;
 }
 
-function openExpirationModal(token, expiresOn = null) {
+function openExpirationModal(token, expiresOn = null, mode = 'edit') {
     if (!checkTokenExp()) return;
 
     currentTokenToExpiration = token;
     initialExpirationDate = expiresOn || null;
+    initialExpirationMode = mode;
 
     const modal =
         document.getElementById('expiration-modal');
@@ -5092,7 +5207,7 @@ function openExpirationModal(token, expiresOn = null) {
         `${String(today.getMonth() + 1).padStart(2, '0')}-` +
         `${String(today.getDate()).padStart(2, '0')}`;
 
-    dateInput.min = localToday;
+    dateInput.min = new Date().toISOString().slice(0, 10);
 
     error.classList.add('hidden');
     error.textContent = '';
@@ -5132,8 +5247,64 @@ function openExpirationModal(token, expiresOn = null) {
         dateInput.value = '';
     }
 
-    updateExpirationInputState();
+    const modeNote = document.getElementById('expiration-mode-note');
+    const extending = mode === 'extend';
+    const afterSending = mode === 'set' || extending;
 
+    modal.querySelector('h3').textContent = extending
+        ? 'Extend expiration'
+        : 'Set expiration';
+
+    const noExpiryLabel = noneRadio.closest('label');
+
+    noneRadio.disabled = afterSending;
+    noExpiryLabel?.classList.toggle('hidden', afterSending);
+
+    presetRadios.forEach(radio => {
+        const tooSoon = extending &&
+            getExpirationDateFromDays(radio.value) <= expiresOn;
+
+        radio.disabled = tooSoon;
+        radio.closest('label')?.classList.toggle('hidden', tooSoon);
+    });
+
+    modeNote?.classList.toggle('hidden', !afterSending);
+
+    if (extending) {
+        const next = new Date(`${expiresOn}T00:00:00Z`);
+        next.setUTCDate(next.getUTCDate() + 1);
+
+        dateInput.min = next.toISOString().slice(0, 10);
+
+        dateRadio.checked = true;
+        noneRadio.checked = false;
+
+        presetRadios.forEach(radio => {
+            radio.checked = false;
+        });
+
+        dateInput.value = '';
+
+        if (modeNote) {
+            modeNote.textContent =
+                `Current expiration: ${expiresOn}. You can only choose a later date.`;
+        }
+    }
+
+    if (mode === 'set') {
+        dateRadio.checked = true;
+        noneRadio.checked = false;
+
+        dateInput.min = getExpirationDateFromDays(1);
+        dateInput.value = '';
+
+        if (modeNote) {
+            modeNote.textContent =
+                'Pending recipients will be notified of the new deadline.';
+        }
+    }
+
+    updateExpirationInputState();
     modal.classList.remove('hidden');
 }
 
@@ -5279,6 +5450,26 @@ document
                 getExpirationDateFromDays(
                     selectedOption.value
                 );
+        }
+
+        if (
+            initialExpirationMode === 'extend' &&
+            (!expiresOn || expiresOn <= initialExpirationDate)
+        ) {
+            error.textContent =
+                'Choose a date later than the current expiration.';
+
+            error.classList.remove('hidden');
+            return;
+        }
+
+        if (
+            initialExpirationMode === 'set' &&
+            (!expiresOn || expiresOn <= getExpirationDateFromDays(0))
+        ) {
+            error.textContent = 'Choose a future expiration date.';
+            error.classList.remove('hidden');
+            return;
         }
 
         if (expiresOn === initialExpirationDate) {
@@ -5581,10 +5772,13 @@ const SSE_ACTIVITY_EVENTS = new Set([
     'reminder_sent',
     'signer_signed',
     'signed',
-    'declined'
+    'declined',
+    'payment_updated',
+    'expiration_updated',
 ]);
 
 const SSE_SIGNER_EVENTS = new Set([
+    'sent',
     'signer_signed',
     'reminder_sent'
 ]);
@@ -5856,7 +6050,7 @@ async function loadTemplates() {
         const sliced = templates.slice(0, 4);
 
         const templatesHtml = sliced.map((tpl, index) => {
-            const safeTitle = tpl.title.replace(/'/g, "\\'");
+            const safeTitle = escapeSecurityHtml(JSON.stringify(tpl.title));
             const previewUrl = `${API_URL}/documents/templates/${tpl.id}/view`;
 
             let dateString = "Unknown date";
@@ -5880,34 +6074,34 @@ async function loadTemplates() {
                         <div class="flex items-center gap-2 mb-1">
                             <span class="text-xs font-bold text-blue-600 tracking-wider uppercase">TEMPLATE</span>
                         </div>
-                        <h4 class="text-lg font-bold text-[#1A1A1A] line-clamp-2 break-words" title="${tpl.title}">${tpl.title}</h4>
+                        <h4 class="text-lg font-bold text-[#1A1A1A] line-clamp-2 break-words" title="${escapeSecurityHtml(tpl.title)}">${escapeSecurityHtml(tpl.title)}</h4>
 
                         <p class="text-sm text-[#8A857A]">${dateString}</p>
                     </div>
                     <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
-                        <button onclick="openPreviewModal('${previewUrl}', '${safeTitle}')" class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">
+                        <button ${fsAction('openPreviewModal', previewUrl, tpl.title)} class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">
                             Preview
                         </button>
 
-                        <button id="use-btn-${tpl.id}" onclick="useTemplate('${tpl.id}', '${safeTitle}')" class="px-4 py-2 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
+                        <button id="use-btn-${tpl.id}" ${fsAction('useTemplate', tpl.id, tpl.title)} class="px-4 py-2 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
                             Use Template
                         </button>
                         <div class="flex items-center gap-1 border-l border-gray-200 pl-2">
                             <div class="relative">
-                                <button onclick="toggleMoreMenu('more-tpl-${tpl.id}')" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors">
+                                <button ${fsAction('toggleMoreMenu', `more-tpl-${tpl.id}`)} class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors">
                                     <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
                                 </button>
                                 <div id="more-tpl-${tpl.id}" class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[180px] py-1">
-                                    <button onclick="closeMoreMenu('more-tpl-${tpl.id}'); openSignaturePositionModal('template', '${tpl.id}', () => {})" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
+                                    <button ${fsAction('openSignaturePositionModalMenu', `more-tpl-${tpl.id}`, "template", tpl.id)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                                         Prepare Document
                                     </button>
-                                    <button onclick="closeMoreMenu('more-tpl-${tpl.id}'); renameTemplate('${tpl.id}', '${safeTitle}')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
+                                    <button ${fsAction('renameTemplateMenu', `more-tpl-${tpl.id}`, tpl.id, tpl.title)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                                         Rename
                                     </button>
                                     <div class="border-t border-gray-100 my-1"></div>
-                                    <button onclick="closeMoreMenu('more-tpl-${tpl.id}'); deleteTemplate('${tpl.id}', ${tpl.has_signature_position})" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2">
+                                    <button ${fsAction('deleteTemplateMenu', `more-tpl-${tpl.id}`, tpl.id, tpl.has_signature_position)} class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                         Delete
                                     </button>
@@ -5975,6 +6169,7 @@ function useTemplate(templateId, title) {
     document.getElementById('use-template-name-input').value = title;
     document.getElementById('use-template-email-input').value = "";
     document.getElementById('use-template-error-msg').classList.add('hidden');
+    document.getElementById('use-template-payment-note').classList.toggle('hidden', userPlan !== 'pro');
     document.getElementById('use-template-modal').classList.remove('hidden');
 }
 
@@ -6076,12 +6271,12 @@ async function processTemplateUse(action) {
             closeUseTemplateModal();
 
             showInteractiveToast(
-                "Agreement created & sent! <u class='font-bold ml-1 text-blue-300'>View in Agreements &rarr;</u>"
+                "Agreement created & sent!"
             );
         } else {
             await navigator.clipboard.writeText(signUrl);
             closeUseTemplateModal();
-            showInteractiveToast("Agreement created & signing link copied! <u class='font-bold ml-1 text-blue-300'>View in Agreements &rarr;</u>");
+            showInteractiveToast("Agreement created & signing link copied!");
         }
 
         userDocCount++;
@@ -6104,12 +6299,20 @@ async function processTemplateUse(action) {
     }
 }
 
-function showInteractiveToast(htmlContent) {
+function showInteractiveToast(message) {
     const toast = document.createElement("div");
 
     toast.className = `fixed top-5 right-5 bg-gray-900 text-white px-6 py-4 rounded-xl shadow-2xl transform transition-all duration-300 translate-y-[-100%] opacity-0 z-50 flex items-center gap-3 cursor-pointer hover:bg-black border border-gray-800`;
 
-    toast.innerHTML = `<svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> <span class="text-sm">${htmlContent}</span>`;
+    toast.innerHTML = `<svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+    const label = document.createElement('span');
+    label.className = 'text-sm';
+    label.textContent = String(message ?? '');
+    const linkHint = document.createElement('u');
+    linkHint.className = 'font-bold ml-1 text-blue-300';
+    linkHint.textContent = 'View in Agreements →';
+    label.appendChild(linkHint);
+    toast.appendChild(label);
 
     toast.addEventListener('click', () => {
         switchTab('agreements');
@@ -6153,18 +6356,177 @@ function getSignerColor(index) {
 
 async function openManageSignersModal(token) {
     if (!checkTokenExp()) return;
+
     currentSignersDocToken = token;
+    currentSignersList = [];
+
+    const sendBtn = document.getElementById('send-to-signers-btn');
+    sendBtn.disabled = true;
+    sendBtn.textContent = 'Send to All Signers';
+
+    document.getElementById('add-signers-section')
+        ?.classList.add('hidden');
+    currentSignersList = [];
+
     document.getElementById('new-signer-email-input').value = '';
     document.getElementById('new-signer-name-input').value = '';
     document.getElementById('signer-add-error').classList.add('hidden');
-    document.getElementById('manage-signers-modal').classList.remove('hidden');
-    await loadSignersList();
+
+    const modal = document.getElementById('manage-signers-modal');
+    const gate = document.getElementById('signers-payment-gate');
+    const note = document.getElementById('signers-payment-gate-text');
+    const errorEl = document.getElementById('signers-payment-gate-error');
+    const removeBtn = document.getElementById('remove-payment-for-signers-btn');
+    const editor = document.getElementById('manage-signers-editor');
+    const footer = document.getElementById('manage-signers-footer');
+
+    gate.classList.remove('hidden');
+    note.textContent = 'Checking payment request...';
+
+    errorEl.textContent = '';
+    errorEl.classList.add('hidden');
+
+    removeBtn.classList.add('hidden');
+    editor.classList.add('hidden');
+    footer.classList.add('hidden');
+
+    modal.classList.remove('hidden');
+
+    try {
+        const res = await apiFetch(
+            `/api/payments/documents/${token}`
+        );
+
+        if (res.status === 401) {
+            await redirectToExpiredLogin(res);
+            return;
+        }
+
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(
+                data.detail || 'Could not check payment request.'
+            );
+        }
+
+        const data = await res.json();
+
+        if (
+            currentSignersDocToken !== token ||
+            modal.classList.contains('hidden')
+        ) return;
+
+        if (data.payment) {
+            const payment = data.payment;
+
+            const canRemove =
+                ['unpaid', 'failed'].includes(
+                    String(payment.status).toLowerCase()
+                ) && data.can_edit !== false;
+
+            note.textContent = canRemove
+                ? `Collect Payment (${formatPaymentAmount(payment)}) only supports single-signer agreements. Remove this payment request to add multiple signers. This cannot be undone.`
+                : `This payment request (${formatPaymentAmount(payment)}) cannot be removed, so you cannot add multiple signers.`;
+
+            removeBtn.classList.toggle('hidden', !canRemove);
+            return;
+        }
+
+        gate.classList.add('hidden');
+        editor.classList.remove('hidden');
+        footer.classList.remove('hidden');
+
+        updateSendSignersButtonState();
+        await loadSignersList();
+
+    } catch (error) {
+        if (currentSignersDocToken !== token) return;
+
+        note.textContent = 'Could not check the payment request.';
+        errorEl.textContent = error.message || 'Please try again.';
+        errorEl.classList.remove('hidden');
+    }
 }
 
 function closeManageSignersModal() {
     document.getElementById('manage-signers-modal').classList.add('hidden');
     currentSignersDocToken = null;
 }
+
+document.getElementById('signers-payment-cancel-btn')
+    .addEventListener('click', closeManageSignersModal);
+
+document.getElementById('remove-payment-for-signers-btn')
+    .addEventListener('click', async function () {
+
+    if (
+        !checkTokenExp() ||
+        !currentSignersDocToken ||
+        this.disabled
+    ) return;
+
+    const token = currentSignersDocToken;
+    const errorEl = document.getElementById('signers-payment-gate-error');
+    const originalText = this.textContent;
+
+    this.disabled = true;
+    this.textContent = 'Removing...';
+    errorEl.classList.add('hidden');
+
+    try {
+        const res = await apiFetch(
+            `/api/payments/documents/${token}`,
+            { method: 'DELETE' }
+        );
+
+        if (res.status === 401) {
+            await redirectToExpiredLogin(res);
+            return;
+        }
+
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(
+                data.detail || 'Could not remove payment request.'
+            );
+        }
+
+        if (currentSignersDocToken !== token) return;
+
+        currentSignersList = [];
+        updateSendSignersButtonState();
+
+        document.getElementById('signers-payment-gate')
+            .classList.add('hidden');
+
+        document.getElementById('manage-signers-editor')
+            .classList.remove('hidden');
+
+        document.getElementById('manage-signers-footer')
+            .classList.remove('hidden');
+
+        await loadSignersList();
+
+        refreshCurrentList();
+
+        showToast(
+            'Payment request removed. You can now add signers.',
+            'success'
+        );
+
+    } catch (error) {
+        if (currentSignersDocToken !== token) return;
+
+        errorEl.textContent =
+            error.message || 'Could not remove payment request.';
+
+        errorEl.classList.remove('hidden');
+
+    } finally {
+        this.disabled = false;
+        this.textContent = originalText;
+    }
+});
 
 async function loadSignersList() {
     const listEl = document.getElementById('signers-list');
@@ -6182,6 +6544,12 @@ async function loadSignersList() {
     }
 }
 
+function haveSignerInvitationsBeenSent() {
+    return currentSignersList.some(
+        signer => signer.invited_at != null
+    );
+}
+
 function updateSendSignersButtonState() {
     const btn = document.getElementById('send-to-signers-btn');
     if (!btn) return;
@@ -6189,14 +6557,32 @@ function updateSendSignersButtonState() {
     const allSigned = currentSignersList.length >= 2 &&
         currentSignersList.every(s => s.status === 'signed');
 
-    btn.disabled = currentSignersList.length < 2 || allSigned;
-    btn.textContent = 'Send to All Signers';
+    const invitationsSent = haveSignerInvitationsBeenSent();
+
+    btn.disabled =
+        currentSignersList.length < 2 ||
+        allSigned ||
+        invitationsSent;
+
+    btn.textContent = invitationsSent
+        ? 'Invitations Sent'
+        : 'Send to All Signers';
+
+    document.getElementById('send-signers-hint')
+        ?.classList.toggle('hidden', invitationsSent);
 }
 
 function renderSignersList() {
     const listEl = document.getElementById('signers-list');
 
     const allSigned = currentSignersList.length >= 2 && currentSignersList.every(s => s.status === 'signed');
+    const invitationsSent = haveSignerInvitationsBeenSent();
+
+    document.getElementById('add-signers-section')
+        ?.classList.toggle(
+            'hidden',
+            invitationsSent || allSigned
+        );
     const bannerEl = document.getElementById('all-signers-complete-banner');
     if (bannerEl) bannerEl.classList.toggle('hidden', !allSigned);
 
@@ -6204,9 +6590,11 @@ function renderSignersList() {
         const element = document.getElementById(id);
         if (!element) return;
 
-        element.disabled = allSigned;
-        element.classList.toggle('opacity-50', allSigned);
-        element.classList.toggle('cursor-not-allowed', allSigned);
+        const locked = allSigned || invitationsSent;
+
+        element.disabled = locked;
+        element.classList.toggle('opacity-50', locked);
+        element.classList.toggle('cursor-not-allowed', locked);
     });
 
     if (currentSignersList.length === 0) {
@@ -6222,17 +6610,17 @@ function renderSignersList() {
                 ? `<span title="Reminder sent" class="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">🔔</span>`
                 : '';
 
-            const removeBtn = signer.status === 'signed'
+            const removeBtn = signer.status === 'signed' || invitationsSent
                 ? ''
-                : `<button onclick="removeSigner('${signer.id}')" class="text-gray-300 hover:text-red-600 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>`;
+                : `<button ${fsAction('removeSigner', signer.id)} class="text-gray-300 hover:text-red-600 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>`;
 
             return `
                 <div class="flex items-center justify-between bg-gray-50 rounded-xl px-3 py-2.5 gap-2">
                     <div class="flex items-center gap-2 min-w-0">
                         <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${color};"></span>
                         <div class="min-w-0">
-                            <p class="text-sm font-semibold text-[#1A1A1A] truncate">${signer.name || signer.email}</p>
-                            ${signer.name ? `<p class="text-xs text-gray-500 truncate">${signer.email}</p>` : ''}
+                            <p class="text-sm font-semibold text-[#1A1A1A] truncate">${escapeSecurityHtml(signer.name || signer.email)}</p>
+                            ${signer.name ? `<p class="text-xs text-gray-500 truncate">${escapeSecurityHtml(signer.email)}</p>` : ''}
                         </div>
                     </div>
                     <div class="flex items-center gap-2 flex-shrink-0">
@@ -6249,6 +6637,7 @@ function renderSignersList() {
 }
 
 document.getElementById('add-signer-btn').addEventListener('click', async () => {
+    if (haveSignerInvitationsBeenSent()) return;
     const emailInput = document.getElementById('new-signer-email-input');
     const nameInput = document.getElementById('new-signer-name-input');
     const errorEl = document.getElementById('signer-add-error');
@@ -6281,6 +6670,7 @@ document.getElementById('add-signer-btn').addEventListener('click', async () => 
             emailInput.value = '';
             nameInput.value = '';
             await loadSignersList();
+            refreshCurrentList();
         } else {
             const err = await res.json().catch(() => ({}));
             const { fieldErrors, generalMessage } = extractFieldErrors(err);
@@ -6292,8 +6682,10 @@ document.getElementById('add-signer-btn').addEventListener('click', async () => 
         errorEl.classList.remove('hidden');
     } finally {
         btn.textContent = originalText;
-        btn.disabled = currentSignersList.length >= 2 &&
-            currentSignersList.every(s => s.status === 'signed');
+        btn.disabled = haveSignerInvitationsBeenSent() || (
+            currentSignersList.length >= 2 &&
+            currentSignersList.every(s => s.status === 'signed')
+        );
     }
 });
 
@@ -6301,6 +6693,100 @@ function removeSigner(signerId) {
     currentSignerToRemove = signerId;
     document.querySelector('#delete-modal p').textContent = "Remove this signer? They will no longer be able to sign this document.";
     document.getElementById('delete-modal').classList.remove('hidden');
+}
+
+async function prepareMissingSignerSpotsAndSend(token) {
+    const manageModal =
+        document.getElementById('manage-signers-modal');
+
+    pendingSignerInvitationsToken = token;
+    manageModal.classList.add('hidden');
+
+    try {
+        await openSignaturePositionModal(
+            'document',
+            token,
+            async (saved) => {
+                if (pendingSignerInvitationsToken !== token) {
+                    return;
+                }
+
+                pendingSignerInvitationsToken = null;
+
+                if (!saved) {
+                    manageModal.classList.remove('hidden');
+                    updateSendSignersButtonState();
+                    return;
+                }
+
+                if (currentSignersDocToken !== token) {
+                    return;
+                }
+
+                const btn =
+                    document.getElementById('send-to-signers-btn');
+
+                btn.disabled = true;
+                btn.textContent = 'Sending...';
+
+                try {
+                    const res = await apiFetch(
+                        `/documents/${token}/send-to-signers`,
+                        { method: 'POST' }
+                    );
+
+                    if (res.status === 401) {
+                        await redirectToExpiredLogin(res);
+                        return;
+                    }
+
+                    const data = await res.json().catch(() => ({}));
+
+                    if (!res.ok) {
+                        throw new Error(
+                            data.detail || 'Failed to send invitations.'
+                        );
+                    }
+
+                    closeManageSignersModal();
+                    refreshCurrentList();
+
+                    showToast(
+                        data.message || 'Invitations sent to all signers!',
+                        'success'
+                    );
+
+                } catch (error) {
+                    if (currentSignersDocToken === token) {
+                        manageModal.classList.remove('hidden');
+
+                        showToast(
+                            error.message || 'Could not send invitations.',
+                            'error'
+                        );
+                    }
+                } finally {
+                    if (currentSignersDocToken === token) {
+                        updateSendSignersButtonState();
+                    }
+                }
+            }
+        );
+
+        if (pendingSignerInvitationsToken === token) {
+            updateSigPositionSaveState();
+        }
+
+    } catch (error) {
+        pendingSignerInvitationsToken = null;
+        manageModal.classList.remove('hidden');
+        updateSendSignersButtonState();
+
+        showToast(
+            'Could not open Prepare Document.',
+            'error'
+        );
+    }
 }
 
 document.getElementById('send-to-signers-btn').addEventListener('click', async () => {
@@ -6318,7 +6804,24 @@ document.getElementById('send-to-signers-btn').addEventListener('click', async (
             refreshCurrentList();
         } else {
             const err = await res.json().catch(() => ({}));
-            showToast(err.detail || "Failed to send invitations.", "error");
+
+            if (
+                err.detail ===
+                'Every signer needs at least one signature spot before sending'
+            ) {
+                const token = currentSignersDocToken;
+
+                updateSendSignersButtonState();
+
+                await prepareMissingSignerSpotsAndSend(token);
+                return;
+            }
+
+            showToast(
+                err.detail || "Failed to send invitations.",
+                "error"
+            );
+
             updateSendSignersButtonState();
         }
     } catch (e) {
@@ -6328,3 +6831,81 @@ document.getElementById('send-to-signers-btn').addEventListener('click', async (
 });
 
 document.getElementById('close-manage-signers-btn').addEventListener('click', closeManageSignersModal);
+
+// CSP-safe events for static and dynamically generated document controls.
+// HTML attributes contain only encoded data, never executable JavaScript.
+function fsAction(action, ...args) {
+    return `data-fs-action="${escapeSecurityHtml(action)}" data-fs-args="${escapeSecurityHtml(JSON.stringify(args))}"`;
+}
+
+function fsDispatch(element) {
+    if (element.disabled) return;
+    const action = element.dataset.fsAction;
+    let args;
+    try {
+        args = JSON.parse(element.dataset.fsArgs || '[]');
+        if (!Array.isArray(args)) return;
+    } catch (_) {
+        return;
+    }
+
+    // Explicit allowlist: no eval, Function(), or dynamically computed function names.
+    switch (action) {
+        case 'switchTab': return switchTab(...args);
+        case 'toggleSelectionMode': return toggleSelectionMode();
+        case 'toggleSelectAll': return toggleSelectAll(element);
+        case 'handleItemSelection': return handleItemSelection(element, ...args);
+        case 'openBulkDeleteModal': return openBulkDeleteModal();
+        case 'closeShareModal': return closeShareModal();
+        case 'closeRenameModal': return closeRenameModal();
+        case 'closeExpirationModal': return closeExpirationModal();
+        case 'closeCancelAgreementModal': return closeCancelAgreementModal();
+        case 'closeDeleteModal': return closeDeleteModal();
+        case 'closeUseTemplateModal': return closeUseTemplateModal();
+        case 'processTemplateUse': return processTemplateUse(...args);
+        case 'closePreviewModal': return closePreviewModal();
+        case 'setPreviewTab': return setPreviewTab(...args);
+        case 'closePaymentModal': return closePaymentModal();
+        case 'navigateSubscription': window.location.href = 'settings.html#subscription'; return;
+        case 'startStripeConnect': return startStripeConnect();
+        case 'removePaymentRequest': return removePaymentRequest();
+        case 'confirmRemovePaymentRequest': return confirmRemovePaymentRequest();
+        case 'cancelRemovePaymentRequest': return cancelRemovePaymentRequest();
+        case 'savePaymentRequest': return savePaymentRequest();
+        case 'closeUpgradeModal': return closeUpgradeModal();
+        case 'setActiveSigner': return setActiveSigner(...args);
+        case 'openPaymentModal': return openPaymentModal(...args);
+        case 'openPreviewModal': return openPreviewModal(...args);
+        case 'copyToClipboard': return copyToClipboard(args[0], element);
+        case 'openSignaturePositionModal': return openSignaturePositionModal(args[0], args[1], () => {});
+        case 'openShareModal': return openShareModal(...args);
+        case 'openManageSignersModal': return openManageSignersModal(...args);
+        case 'toggleMoreMenu': return toggleMoreMenu(...args);
+        case 'openExpirationModalMenu': closeMoreMenu(args[0]); return openExpirationModal(args[1], args[2], args[3]);
+        case 'sendReminderNowMenu': closeMoreMenu(args[0]); return sendReminderNow(args[1]);
+        case 'resendInvitationEmailMenu': closeMoreMenu(args[0]); return resendInvitationEmail(args[1]);
+        case 'renameDocumentMenu': closeMoreMenu(args[0]); return renameDocument(args[1], args[2]);
+        case 'openCancelAgreementModalMenu': closeMoreMenu(args[0]); return openCancelAgreementModal(args[1]);
+        case 'deleteDocumentMenu': closeMoreMenu(args[0]); return deleteDocument(args[1]);
+        case 'useTemplate': return useTemplate(...args);
+        case 'openSignaturePositionModalMenu': closeMoreMenu(args[0]); return openSignaturePositionModal(args[1], args[2], () => {});
+        case 'renameTemplateMenu': closeMoreMenu(args[0]); return renameTemplate(args[1], args[2]);
+        case 'deleteTemplateMenu': closeMoreMenu(args[0]); return deleteTemplate(args[1], args[2]);
+        case 'removeSigner': return removeSigner(...args);
+        case 'restoreDocument': return restoreDocument(...args);
+        case 'permanentlyDeleteDocument': return permanentlyDeleteDocument(...args);
+        default: return;
+    }
+}
+
+document.addEventListener('click', (event) => {
+    const element = event.target.closest('[data-fs-action]');
+    if (element && element.tagName !== 'INPUT' && element.isConnected) {
+        fsDispatch(element);
+    }
+});
+
+document.addEventListener('change', (event) => {
+    const element = event.target.closest('input[data-fs-action]');
+    if (element && element.isConnected) fsDispatch(element);
+});

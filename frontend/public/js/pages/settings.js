@@ -47,6 +47,9 @@ function updateNotificationOptionsState() {
     const declinedToggle =
         document.getElementById('agreement-declined-notification');
 
+    const paymentToggle =
+        document.getElementById('payment-received-notification');
+
     const options =
         document.getElementById('notification-options');
 
@@ -55,6 +58,7 @@ function updateNotificationOptionsState() {
         !signedToggle ||
         !openedToggle ||
         !declinedToggle ||
+        !paymentToggle ||
         !options
     ) {
         return;
@@ -65,6 +69,7 @@ function updateNotificationOptionsState() {
     signedToggle.disabled = disabled;
     openedToggle.disabled = disabled;
     declinedToggle.disabled = disabled;
+    paymentToggle.disabled = disabled;
 
     options.classList.toggle(
         'opacity-50',
@@ -102,6 +107,11 @@ function updateUI(userData) {
     if (userData.agreement_opened_notifications !== undefined) {
         document.getElementById('agreement-opened-notification').checked =
             userData.agreement_opened_notifications;
+    }
+
+    if (userData.payment_received_notifications !== undefined) {
+        document.getElementById('payment-received-notification').checked =
+            userData.payment_received_notifications;
     }
 
     updateNotificationOptionsState();
@@ -387,7 +397,6 @@ const removeLogoBtn = document.getElementById('remove-logo-btn');
 const allowedLogoTypes = [
     'image/png',
     'image/jpeg',
-    'image/svg+xml',
     'image/webp'
 ];
 
@@ -395,7 +404,7 @@ function handleLogoFile(file) {
     if (!file) return;
 
     if (!allowedLogoTypes.includes(file.type)) {
-        showToast('Please select a PNG, JPG, SVG or WebP image.', 'error');
+        showToast('Please select a PNG, JPG or WebP image.', 'error');
         if (logoFileInput) logoFileInput.value = '';
         return;
     }
@@ -809,6 +818,41 @@ document.getElementById('agreement-opened-notification').addEventListener('chang
             );
         }
     });
+    
+document.getElementById('payment-received-notification')?.addEventListener('change', async (e) => {
+    if (!checkTokenExp()) return;
+
+    const isEnabled = e.target.checked;
+
+    try {
+        const response = await apiFetch('/api/auth/settings', {
+            method: 'PUT',
+            body: {
+                payment_received_notifications: isEnabled
+            }
+        });
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error('Failed to update');
+        }
+
+        showToast(
+            isEnabled
+                ? 'Payment notifications enabled'
+                : 'Payment notifications disabled',
+            'success'
+        );
+
+    } catch {
+        e.target.checked = !isEnabled;
+        showToast('Failed to update setting.', 'error');
+    }
+});
 
 const newPasswordInput = document.getElementById('new-password');
 const togglePasswordBtn = document.getElementById('togglePassword');
@@ -1193,10 +1237,18 @@ function openDeleteAccountModal() {
 function closeDeleteAccountModal() {
     if (!checkTokenExp()) return;
     document.getElementById('delete-account-modal').classList.add('hidden');
+    document.getElementById('delete-account-password').value = '';
 }
 
 document.getElementById('confirm-delete-account-btn').addEventListener('click', async function () {
     if (!checkTokenExp()) return;
+    const passwordInput = document.getElementById('delete-account-password');
+    const currentPassword = passwordInput.value;
+    if (!currentPassword.trim()) {
+        showToast('Enter your current password to confirm deletion.', 'error');
+        passwordInput.focus();
+        return;
+    }
     const btn = this;
     const originalText = btn.textContent;
     btn.textContent = "Deleting...";
@@ -1204,7 +1256,9 @@ document.getElementById('confirm-delete-account-btn').addEventListener('click', 
 
     try {
         const response = await apiFetch('/api/auth/account', {
-            method: 'DELETE'
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ current_password: currentPassword })
         });
 
         if (response.ok) {
@@ -1293,4 +1347,10 @@ document.getElementById('logout-all-devices')?.addEventListener('click', async f
         button.disabled = false;
         document.getElementById('logout-all-password').value = '';
     }
+});
+// Explicit listeners instead of inline HTML handlers; compatible with enforced CSP.
+document.getElementById('open-delete-account-modal-btn')?.addEventListener('click', openDeleteAccountModal);
+document.getElementById('close-delete-account-modal-btn')?.addEventListener('click', closeDeleteAccountModal);
+document.getElementById('acknowledge-downgrade-btn')?.addEventListener('click', () => {
+    document.getElementById('downgrade-modal')?.classList.add('hidden');
 });

@@ -23,9 +23,11 @@ ALLOWED_EMAIL_TYPES = {
     "reminder",
     "resend",
     "verification",
-    "password_reset"
+    "password_reset",
+    "expiration_update"
 }
 
+RATE_LIMITED_EMAIL_TYPES = ("resend", "expiration_update")
 
 class OutboundEmailLimitExceeded(Exception):
     pass
@@ -142,7 +144,7 @@ def reserve_outbound_emails(
         resend_items = [
             item
             for item in normalized_items
-            if item["email_type"] == "resend"
+            if item["email_type"] in RATE_LIMITED_EMAIL_TYPES
         ]
 
         if resend_items:
@@ -150,7 +152,7 @@ def reserve_outbound_emails(
                 db.query(models.OutboundEmailEvent)
                 .filter(
                     models.OutboundEmailEvent.user_id == user_id,
-                    models.OutboundEmailEvent.email_type == "resend",
+                    models.OutboundEmailEvent.email_type.in_(RATE_LIMITED_EMAIL_TYPES),
                     models.OutboundEmailEvent.created_at >= day_ago
                 )
                 .count()
@@ -183,7 +185,7 @@ def reserve_outbound_emails(
                         models.OutboundEmailEvent.user_id == user_id,
                         models.OutboundEmailEvent.document_id == document_id,
                         models.OutboundEmailEvent.recipient_hash == recipient_hash,
-                        models.OutboundEmailEvent.email_type == "resend",
+                        models.OutboundEmailEvent.email_type.in_(RATE_LIMITED_EMAIL_TYPES),
                         models.OutboundEmailEvent.created_at >= day_ago
                     )
                     .count()
@@ -203,7 +205,7 @@ def reserve_outbound_emails(
                         models.OutboundEmailEvent.user_id == user_id,
                         models.OutboundEmailEvent.document_id == document_id,
                         models.OutboundEmailEvent.recipient_hash == recipient_hash,
-                        models.OutboundEmailEvent.email_type == "resend"
+                        models.OutboundEmailEvent.email_type.in_(RATE_LIMITED_EMAIL_TYPES)
                     )
                     .order_by(
                         models.OutboundEmailEvent.created_at.desc()

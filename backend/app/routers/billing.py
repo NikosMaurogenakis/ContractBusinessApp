@@ -76,6 +76,32 @@ def create_portal_session(current_user: models.User = Depends(get_current_user),
         raise HTTPException(status_code=400, detail="An error occurred with the billing portal.")
 
 
+def _active_subscription(customer_id: str):
+    """Use current Stripe state, not an out-of-order webhook payload or UI flag."""
+    allowed_prices = {settings.STRIPE_PRICE_MONTHLY, settings.STRIPE_PRICE_ANNUAL} - {None, ""}
+    if not allowed_prices:
+        raise HTTPException(status_code=503, detail="Subscription prices are not configured")
+
+    subscriptions = stripe.Subscription.list(customer=customer_id, status="all", limit=100)
+    for subscription in subscriptions.auto_paging_iter():
+        if subscription.status not in {"active", "trialing"}:
+            continue
+        for item in subscription["items"]["data"]:
+            price = item.to_dict().get("price") or {}
+            if price.get("id") in allowed_prices:
+                return subscription, price
+    return None, None
+
+
+def _sync_customer_entitlement(db: Session, user: models.User, customer_id: str):
+    subscription, price = _active_subscription(customer_id)
+    user.subscription_plan = "pro" if subscription else "free"
+    if subscription and price:
+        recurring = price.get("recurring") or {}
+        user.billing_cycle = recurring.get("interval") or user.billing_cycle
+    db.commit()
+
+
 @router.post("/webhook")
 async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
     payload = await request.body()
@@ -89,52 +115,52 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Invalid signature")
 
     if event['type'] == 'checkout.session.completed':
-        session = event['data']['object']
+        session = event['data']['object'].to_dict()
+        if session.get("mode") != "subscription":
+            return {"status": "ignored"}
 
-        if session.mode != "subscription":
-            return {
-                "status": "ignored"
-            }
+        user_id = session.get("client_reference_id")
+        customer_id = session.get("customer")
+        subscription_id = session.get("subscription")
+        if not user_id or not customer_id or not subscription_id:
+            return {"status": "ignored"}
 
-        user_id = session.client_reference_id
-        stripe_customer_id = session.customer
+        user = db.query(models.User).filter(models.User.id == str(user_id)).first()
+        if not user or (user.stripe_customer_id and user.stripe_customer_id != customer_id):
+            return {"status": "ignored"}
 
-        if user_id:
-            user = db.query(models.User).filter(models.User.id == str(user_id)).first()
+        assigned_to_other = db.query(models.User.id).filter(
+            models.User.stripe_customer_id == customer_id,
+            models.User.id != user.id
+        ).first()
+        if assigned_to_other:
+            return {"status": "ignored"}
+
+        # The signed event identifies a completed Checkout, but not necessarily
+        # an active, valid subscription for one of our configured price IDs.
+        stripe_subscription = stripe.Subscription.retrieve(subscription_id)
+        if stripe_subscription.customer != customer_id:
+            return {"status": "ignored"}
+        if stripe_subscription.status not in {"active", "trialing"}:
+            return {"status": "ignored"}
+        allowed_prices = {settings.STRIPE_PRICE_MONTHLY, settings.STRIPE_PRICE_ANNUAL} - {None, ""}
+        if not any((item.to_dict().get("price") or {}).get("id") in allowed_prices
+           for item in stripe_subscription["items"]["data"]):
+            return {"status": "ignored"}
+
+        user.stripe_customer_id = customer_id
+        _sync_customer_entitlement(db, user, customer_id)
+
+    elif event['type'] in {'customer.subscription.updated', 'customer.subscription.deleted',
+                           'customer.subscription.created'}:
+        subscription = event['data']['object'].to_dict()
+        customer_id = subscription.get("customer")
+        if customer_id:
+            user = db.query(models.User).filter(
+                models.User.stripe_customer_id == customer_id
+            ).first()
             if user:
-                user.stripe_customer_id = stripe_customer_id
-                user.subscription_plan = "pro"
-                db.commit()
-                if stripe_customer_id:
-                    try:
-                        stripe.Customer.modify(stripe_customer_id, preferred_locales=["en-US"])
-                    except Exception:
-                        pass
-                print(f"The user {user.email} has been upgraded to PRO and set to English!")
-
-    elif event['type'] == 'customer.subscription.updated':
-        subscription = event['data']['object']
-        stripe_customer_id = subscription.customer
-        if stripe_customer_id:
-            user = db.query(models.User).filter(models.User.stripe_customer_id == stripe_customer_id).first()
-            if user:
-                interval = subscription['items']['data'][0]['plan']['interval']
-                user.billing_cycle = interval
-                if subscription['status'] in ['active', 'trialing']:
-                    user.subscription_plan = 'pro'
-                elif subscription['status'] in ['past_due', 'unpaid', 'canceled']:
-                    user.subscription_plan = 'free'
-                db.commit()
-                print(f"Webhook Updated: User {user.email} plan set to {user.subscription_plan} (Status: {subscription['status']})")
-
-    elif event['type'] == 'customer.subscription.deleted':
-        subscription = event['data']['object']
-        stripe_customer_id = subscription.customer
-        if stripe_customer_id:
-            user = db.query(models.User).filter(models.User.stripe_customer_id == stripe_customer_id).first()
-            if user:
-                user.subscription_plan = "free"
-                db.commit()
-                print(f"The user {user.email} subscription ended. Downgraded to FREE.")
+                # Reconcile with Stripe live data, even when events arrive out of order.
+                _sync_customer_entitlement(db, user, customer_id)
 
     return {"status": "success"}

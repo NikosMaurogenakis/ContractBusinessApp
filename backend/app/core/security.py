@@ -141,12 +141,15 @@ def get_current_user(request: Request, response: Response, db: Session = Depends
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
 
-    token_session_version = int(
-        payload.get(
-            "sv",
-            0
-        )
-    )
+    try:
+        token_session_version = int(payload["sv"])
+        issued_at = int(payload["iat"])
+        original_iat = datetime.fromtimestamp(issued_at, tz=timezone.utc)
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        raise HTTPException(status_code=401, detail="Invalid session metadata")
+
+    if original_iat > datetime.now(timezone.utc) + timedelta(minutes=5):
+        raise HTTPException(status_code=401, detail="Invalid session timestamp")
 
     current_session_version = (
         user.session_version or 0
@@ -171,9 +174,6 @@ def get_current_user(request: Request, response: Response, db: Session = Depends
 
     if not user.is_verified:
         raise HTTPException(status_code=403, detail="Email not verified")
-
-    iat_raw = payload.get("iat")
-    original_iat = datetime.fromtimestamp(iat_raw, tz=timezone.utc) if iat_raw else datetime.now(timezone.utc)
 
     if datetime.now(timezone.utc) - original_iat > timedelta(days=SESSION_ABSOLUTE_CAP_DAYS):
         response.delete_cookie(

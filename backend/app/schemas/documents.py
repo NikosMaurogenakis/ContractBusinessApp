@@ -1,6 +1,7 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import List, Optional, Any, Literal
 from datetime import date
+from math import isfinite
 
 class AssignSignerRequest(BaseModel):
     signer_email: EmailStr
@@ -12,7 +13,15 @@ class UseTemplateRequest(BaseModel):
     signer_email: Optional[EmailStr] = None
 
 class RenameDocumentRequest(BaseModel):
-    new_title: str
+    new_title: str = Field(..., min_length=1, max_length=255)
+
+    @field_validator('new_title')
+    @classmethod
+    def title_cannot_be_blank(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError('Document title cannot be blank')
+        return value
 
 class SetDocumentExpirationRequest(BaseModel):
     expires_on: Optional[date] = None
@@ -27,14 +36,40 @@ class SignDocumentRequest(BaseModel):
     signer_email: EmailStr
     signer_timestamp: Optional[str] = None
     recipient_field_values: List[RecipientFieldValueItem] = Field(
-        default_factory=list
+        default_factory=list,
+        max_length=20
     )
 
     @field_validator('signature_data')
     @classmethod
     def signature_must_not_be_empty(cls, v):
-        if not v or len(v) == 0:
-            raise ValueError('Signature cannot be empty')
+        # Reject empty/invalid paths: the renderer otherwise creates a blank PNG.
+        # Bound the request size to avoid excessive CPU/memory on PDF stamping.
+        if not v or len(v) > 100:
+            raise ValueError('Invalid signature strokes')
+
+        points_total = 0
+        has_stroke = False
+        for path in v:
+            if not isinstance(path, list) or len(path) > 2000:
+                raise ValueError('Invalid signature stroke')
+            points_total += len(path)
+            if points_total > 10000:
+                raise ValueError('Signature is too large')
+            if len(path) >= 2:
+                has_stroke = True
+            for point in path:
+                if not isinstance(point, dict):
+                    raise ValueError('Invalid signature point')
+                try:
+                    x, y = float(point['x']), float(point['y'])
+                except (KeyError, ValueError, TypeError, OverflowError):
+                    raise ValueError('Invalid signature coordinates')
+                if not (isfinite(x) and isfinite(y) and 0 <= x <= 1 and 0 <= y <= 1):
+                    raise ValueError('Signature coordinates must be normalized')
+
+        if not has_stroke:
+            raise ValueError('Signature must contain at least one stroke')
         return v
 
     @field_validator('signer_name')
@@ -76,7 +111,7 @@ class SignatureFieldItem(BaseModel):
     signer_id: Optional[str] = None
 
 class SetSignaturePositionsRequest(BaseModel):
-    positions: List[SignatureFieldItem]
+    positions: List[SignatureFieldItem] = Field(..., max_length=100)
 
 class RecipientFieldItem(BaseModel):
     id: Optional[int] = None
@@ -121,10 +156,10 @@ class SetPdfFieldsRequest(BaseModel):
 
 class SignerInput(BaseModel):
     email: EmailStr
-    name: Optional[str] = None
+    name: Optional[str] = Field(default=None, max_length=100)
 
 class AddSignersRequest(BaseModel):
-    signers: List[SignerInput]
+    signers: List[SignerInput] = Field(..., min_length=1, max_length=10)
 
     @field_validator('signers')
     @classmethod

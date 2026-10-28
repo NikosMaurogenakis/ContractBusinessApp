@@ -1,3 +1,21 @@
+// Never allow a stored browser value to turn the signed-document link into
+// a navigation to an attacker-controlled URL. Only our document endpoint is valid.
+function safeSignedDownloadUrl(candidate, documentToken) {
+    if (!candidate || !documentToken) return null;
+    try {
+        const allowedBase = new URL(API_URL);
+        const parsed = new URL(candidate, allowedBase);
+        const expectedPath = `/documents/view-signed/${encodeURIComponent(documentToken)}`;
+        if (parsed.origin !== allowedBase.origin || parsed.pathname !== expectedPath ||
+            parsed.username || parsed.password || parsed.hash) {
+            return null;
+        }
+        return parsed.href;
+    } catch (_) {
+        return null;
+    }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     await window.FastSignI18n?.ready;
     const urlParams = new URLSearchParams(window.location.search);
@@ -45,8 +63,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             `fastsign_download_${token}`
         );
 
-        if (storedDownloadUrl) {
-            downloadBtn.href = storedDownloadUrl;
+        const safeDownload = safeSignedDownloadUrl(storedDownloadUrl, token);
+        if (safeDownload) {
+            downloadBtn.href = safeDownload;
         } else if (signerId) {
             // Multi-signer documents can use the signer id
             downloadBtn.href =

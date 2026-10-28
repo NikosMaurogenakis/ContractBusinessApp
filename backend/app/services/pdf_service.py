@@ -386,21 +386,21 @@ def apply_digital_seal(pdf_path: str):
     cert_path = find_project_file("fastsign.p12")
 
     if not cert_path:
-        print("Certificate not found! The container cannot see 'fastsign.p12'.")
-        return
+        raise RuntimeError("Signing certificate fastsign.p12 is unavailable")
 
-    try:
-        signer = signers.SimpleSigner.load_pkcs12(cert_path, passphrase=b'fastsign123')
+    # A missing/invalid seal must fail the signing request. The caller signs
+    # only a staged PDF, so an exception leaves the current document intact.
+    signer = signers.SimpleSigner.load_pkcs12(cert_path, passphrase=b'fastsign123')
+    if signer is None:
+        raise RuntimeError("Could not load the PDF signing certificate")
 
-        with open(pdf_path, 'r+b') as f:
-            w = IncrementalPdfFileWriter(f)
-            meta = signers.PdfSignatureMetadata(
-                field_name='FastSign_Digital_Seal',
-                location='FastSign Server',
-                reason='Tamper-Evident Security Seal (eIDAS compliant)',
-            )
-            signers.sign_pdf(w, meta, signer=signer, in_place=True)
+    with open(pdf_path, 'r+b') as f:
+        writer = IncrementalPdfFileWriter(f)
+        metadata = signers.PdfSignatureMetadata(
+            field_name='FastSign_Digital_Seal',
+            location='FastSign Server',
+            reason='Tamper-Evident Security Seal',
+        )
+        signers.sign_pdf(writer, metadata, signer=signer, in_place=True)
 
-        print("Cryptographic seal applied successfully (in-place)!")
-    except Exception as e:
-        print(f"Failed to apply digital seal: {e}")
+    print("Cryptographic seal applied successfully (in-place)!")

@@ -48,7 +48,7 @@ async function updateHomepageForLoggedInUser() {
 
     if (user && loggedInText) {
         const firstName = user.full_name.split(' ')[0];
-        loggedInText.innerHTML = `Welcome back, ${firstName}! Ready to send your next agreement?`;
+        loggedInText.textContent = `Welcome back, ${firstName}! Ready to send your next agreement?`;
     }
 }
 

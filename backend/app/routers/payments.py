@@ -18,8 +18,10 @@ from app.db.database import get_db
 from app.core.config import settings
 from app.core.security import get_current_user
 from app.services.realtime import notify_document_event
+from app.services.email_service import send_payment_received_email_mock
 from app.routers.documents import (
-    _get_signing_session
+    _get_signing_session,
+    _require_document_editable
 )
 
 router = APIRouter(
@@ -120,6 +122,71 @@ def _payment_response(
         )
     }
 
+def _notify_payment_received(
+    db: Session,
+    payment: models.DocumentPayment
+) -> None:
+
+    try:
+        document = (
+            db.query(models.Document)
+            .filter(models.Document.id == payment.document_id)
+            .first()
+        )
+
+        if not document or not document.owner:
+            return
+
+        owner = document.owner
+
+        if not (
+            owner.email_notifications
+            and owner.payment_received_notifications
+        ):
+            return
+
+        details = _payment_response(payment)
+
+        send_payment_received_email_mock(
+            receiver_email=owner.email,
+            payer_email=document.signer_email,
+            doc_title=document.title,
+            amount=details["amount"],
+            currency=details["currency"],
+            payment_id=payment.id
+        )
+
+    except Exception as exc:
+        print(
+            f"Payment email notification error: {exc}",
+            flush=True
+        )
+
+def _record_payment_received_activity(
+    db: Session,
+    payment: models.DocumentPayment
+) -> None:
+    existing = db.query(models.DocumentActivity.id).filter(
+        models.DocumentActivity.document_id == payment.document_id,
+        models.DocumentActivity.event_type == "payment_received"
+    ).first()
+
+    if existing:
+        return
+
+    document = db.query(models.Document).filter(
+        models.Document.id == payment.document_id
+    ).first()
+
+    if not document:
+        return
+
+    db.add(models.DocumentActivity(
+        document_id=document.id,
+        event_type="payment_received",
+        actor_email=document.signer_email
+    ))
+
 def _ensure_document_can_collect_payment(
     document: models.Document
 ):
@@ -170,15 +237,6 @@ def _ensure_document_can_collect_payment(
             detail=(
                 "Payment collection currently supports "
                 "single-recipient agreements only."
-            )
-        )
-
-    if not document.signer_email:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "Assign a recipient before adding "
-                "a payment request."
             )
         )
 
@@ -519,16 +577,23 @@ def get_document_payment(
             detail="Agreement not found."
         )
 
+    try:
+        _require_document_editable(document)
+        can_edit = True
+    except HTTPException as exc:
+        if exc.status_code != 409:
+            raise
+        can_edit = False
+
     if not document.payment:
         return {
-            "payment": None
+            "payment": None,
+            "can_edit": can_edit
         }
 
     return {
-        "payment":
-            _payment_response(
-                document.payment
-            )
+        "payment": _payment_response(document.payment),
+        "can_edit": can_edit
     }
 
 @router.put(
@@ -567,6 +632,8 @@ def set_document_payment(
     _ensure_document_can_collect_payment(
         document
     )
+
+    _require_document_editable(document)
 
     connected_account_id, account_currency = _get_ready_connect_account(db, current_user)
 
@@ -690,6 +757,8 @@ def delete_document_payment(
             detail="Agreement not found."
         )
 
+    _require_document_editable(document)
+
     payment = document.payment
 
     if not payment:
@@ -698,7 +767,7 @@ def delete_document_payment(
             detail="No payment request was found."
         )
 
-    if payment.status == "paid":
+    if payment.status in {"paid", "refunded"}:
         raise HTTPException(
             status_code=409,
             detail=(
@@ -796,7 +865,12 @@ def create_document_checkout(
             )
         )
 
-    payment = document.payment
+    payment = (
+        db.query(models.DocumentPayment)
+        .filter(models.DocumentPayment.document_id == document.id)
+        .with_for_update()
+        .first()
+    )
 
     if not payment:
         raise HTTPException(
@@ -877,7 +951,11 @@ def create_document_checkout(
                     )
                 )
 
+                _record_payment_received_activity(db, payment)
+
                 db.commit()
+
+                _notify_payment_received(db, payment)
 
                 return {
                     "paid": True,
@@ -1026,7 +1104,7 @@ async def stripe_connect_webhook(
                 signature,
                 settings
                     .STRIPE_CONNECT_WEBHOOK_SECRET
-            )
+            ).to_dict()
         )
 
     except (
@@ -1173,9 +1251,16 @@ async def stripe_connect_webhook(
             payment.status = "unpaid"
 
     status_changed = payment.status != previous_status
+    newly_paid = previous_status != "paid" and payment.status == "paid"
     document_id = payment.document_id if status_changed else None
 
+    if previous_status != "paid" and payment.status == "paid":
+        _record_payment_received_activity(db, payment)
+
     db.commit()
+
+    if newly_paid:
+        _notify_payment_received(db, payment)
 
     if status_changed:
         document = db.query(models.Document).filter(models.Document.id == document_id).first()

@@ -18,6 +18,7 @@ class User(Base):
     agreement_signed_notifications = Column(Boolean, default=True)
     agreement_declined_notifications = Column(Boolean, default=True)
     agreement_opened_notifications = Column(Boolean, default=False)
+    payment_received_notifications = Column(Boolean, default=True, nullable=False)
     automated_reminders = Column(Boolean, default=True)
     allow_recipient_decline = Column(Boolean, default=True)
     reminder_days = Column(Integer, default=3)
