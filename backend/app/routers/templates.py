@@ -248,7 +248,7 @@ def view_template(template_id: str, db: Session = Depends(get_db), current_user 
         raise HTTPException(status_code=404, detail="Template not found")
 
     encoded_title = quote(f"{template.title}.pdf")
-    return FileResponse(template.file_path, media_type="application/pdf", headers={"Content-Disposition": f"inline; filename*=utf-8''{encoded_title}"})
+    return FileResponse(template.file_path, media_type="application/pdf", headers={"Content-Disposition": f"inline; filename*=utf-8''{encoded_title}", "Cache-Control": "private, no-store", "Pragma": "no-cache"})
 
 @router.get("/{template_id}/signature-positions")
 def get_signature_positions(template_id: str, db: Session = Depends(get_db), current_user = Depends(get_current_user)):

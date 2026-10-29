@@ -1,5 +1,14 @@
 let globalUsers = [];
 
+function escapeAdminHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
 if (!localStorage.getItem('fastsign_logged_in')) {
     window.location.replace('login.html');
 }
@@ -23,15 +32,6 @@ function toggleDocs(userId) {
     if (docsRow) {
         docsRow.classList.toggle('hidden');
     }
-}
-
-function escapeAdminHtml(value) {
-    return String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
 }
 
 function renderTable(usersArray) {
@@ -95,7 +95,7 @@ function renderTable(usersArray) {
                         <div>
                             <p class="text-sm font-bold text-gray-900">${escapeAdminHtml(doc.title)}</p>
                             <p class="text-xs text-gray-500 mt-1 flex items-center gap-1">
-                                ${doc.signer_email
+                                ${escapeAdminHtml(doc.signer_email)
                                     ? `<svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg> ${escapeAdminHtml(doc.signer_email)}`
                                     : `<svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg> Open Link`}
                                 <span class="mx-1">&bull;</span>
@@ -151,7 +151,7 @@ function renderTable(usersArray) {
         `;
 
         const docsRow = `
-            <tr id="docs-row-${user.id}" class="hidden bg-[#F5F2EB]/30">
+            <tr id="docs-row-${escapeAdminHtml(user.id)}" class="hidden bg-[#F5F2EB]/30">
                 <td colspan="6" class="px-6 py-4">
                     <div class="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm max-w-4xl mx-auto">
                         <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Agreements for ${escapeAdminHtml(user.full_name)}</h4>
@@ -162,7 +162,7 @@ function renderTable(usersArray) {
             </tr>
         `;
 
-        tableBody.innerHTML += mainRow + docsRow;
+        tableBody.insertAdjacentHTML('beforeend', mainRow + docsRow);
     });
 }
 

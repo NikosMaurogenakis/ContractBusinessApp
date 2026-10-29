@@ -660,7 +660,11 @@ def view_document(
     return FileResponse(
         document.file_url, 
         media_type="application/pdf", 
-        headers={"Content-Disposition": f"inline; filename*=utf-8''{encoded_title}"}
+        headers={
+            "Content-Disposition": f"inline; filename*=utf-8''{encoded_title}",
+            "Cache-Control": "private, no-store",
+            "Pragma": "no-cache"
+        }
     )
 
 @router.get("/info/{secure_token}")
@@ -2391,7 +2395,11 @@ def view_signed_document(
     return FileResponse(
         document.signed_file_url, 
         media_type="application/pdf", 
-        headers={"Content-Disposition": f"inline; filename*=utf-8''{encoded_title}"}
+        headers={
+            "Content-Disposition": f"inline; filename*=utf-8''{encoded_title}",
+            "Cache-Control": "private, no-store",
+            "Pragma": "no-cache"
+        }
     )
 
 @router.get("/{secure_token}/status")

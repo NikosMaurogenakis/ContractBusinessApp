@@ -112,6 +112,8 @@ async def add_security_headers(request: Request, call_next):
     response.headers["Content-Security-Policy"] = f"frame-ancestors 'self' {settings.FRONTEND_URL}"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers.setdefault("Cache-Control", "private, no-store")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
     return response
 
 
