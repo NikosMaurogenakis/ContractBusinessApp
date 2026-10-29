@@ -99,6 +99,25 @@ class Document(Base):
 
 Index("ix_documents_owner_active_created", Document.owner_id, Document.created_at.desc(), Document.id.desc(), postgresql_where=(Document.is_deleted == False))
 
+# Only pending, eligible reminders are scanned by the reminder worker.
+Index(
+    "ix_documents_pending_reminder_sent_at",
+    Document.email_sent_at,
+    postgresql_where=(
+        (Document.status == "pending")
+        & (Document.reminder_sent == False)
+        & (Document.is_deleted == False)
+        & (Document.email_sent_at.isnot(None))
+        & (Document.signer_email.isnot(None))
+    ),
+)
+
+Index(
+    "ix_documents_deleted_at_cleanup",
+    Document.deleted_at,
+    postgresql_where=(Document.is_deleted == True),
+)
+
 class DocumentPayment(Base):
     __tablename__ = "document_payments"
 
@@ -196,6 +215,17 @@ class DocumentSigner(Base):
     reminder_sent = Column(Boolean, default=False)
 
     document = relationship("Document", back_populates="signers")
+
+Index("ix_document_signers_document_id", DocumentSigner.document_id)
+Index(
+    "ix_document_signers_pending_reminder_invited_at",
+    DocumentSigner.invited_at,
+    postgresql_where=(
+        (DocumentSigner.status == "pending")
+        & (DocumentSigner.reminder_sent == False)
+        & (DocumentSigner.invited_at.isnot(None))
+    ),
+)
 
 class DocumentActivity(Base):
     __tablename__ = "document_activities"
@@ -373,6 +403,8 @@ class DocumentSignatureField(Base):
 
     document = relationship("Document", back_populates="signature_fields")
 
+Index("ix_document_signature_fields_document_id", DocumentSignatureField.document_id)
+
 class DocumentRecipientField(Base):
     __tablename__ = "document_recipient_fields"
 
@@ -403,6 +435,8 @@ class DocumentRecipientField(Base):
         "Document",
         back_populates="recipient_fields"
     )
+
+Index("ix_document_recipient_fields_document_id", DocumentRecipientField.document_id)
 
 class DocumentRecipientFieldValue(Base):
     __tablename__ = "document_recipient_field_values"
@@ -439,6 +473,8 @@ class DocumentRecipientFieldValue(Base):
         back_populates="recipient_field_values"
     )
     
+Index("ix_document_recipient_values_document_id", DocumentRecipientFieldValue.document_id)
+
 class TemplateRecipientField(Base):
     __tablename__ = "template_recipient_fields"
 
@@ -462,6 +498,8 @@ class TemplateRecipientField(Base):
         "Template",
         back_populates="recipient_fields"
     )
+
+Index("ix_template_recipient_fields_template_id", TemplateRecipientField.template_id)
 
 class DocumentPdfField(Base):
     __tablename__ = "document_pdf_fields"
@@ -503,6 +541,8 @@ class DocumentPdfField(Base):
         "DocumentRecipientField"
     )
 
+Index("ix_document_pdf_fields_document_id", DocumentPdfField.document_id)
+
 class TemplatePdfField(Base):
     __tablename__ = "template_pdf_fields"
 
@@ -535,6 +575,8 @@ class TemplatePdfField(Base):
         "TemplateRecipientField"
     )
     
+Index("ix_template_pdf_fields_template_id", TemplatePdfField.template_id)
+
 @event.listens_for(Document, "before_insert")
 @event.listens_for(Document, "before_update")
 def populate_document_search(_mapper, _connection, document):

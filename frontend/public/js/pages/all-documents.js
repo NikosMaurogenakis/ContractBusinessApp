@@ -5056,9 +5056,13 @@ nextBtn.addEventListener('click', () => {
 });
 
 let allDocumentsLoadId = 0;
+let allDocumentsListAbortController = null;
 let allDocumentsFirstLoad = true;
 
 function beginAllDocumentsLoad(container, loadingText) {
+    // Each new list load supersedes the last in-flight list request.
+    allDocumentsListAbortController?.abort();
+    allDocumentsListAbortController = new AbortController();
     const id = ++allDocumentsLoadId;
 
     const isInitial = allDocumentsFirstLoad;
@@ -5074,7 +5078,7 @@ function beginAllDocumentsLoad(container, loadingText) {
         container.innerHTML = `<div class="p-12 text-center text-gray-400 font-medium">${loadingText}</div>`;
     }, 180);
 
-    return { id, timer, isInitial };
+    return { id, timer, isInitial, signal: allDocumentsListAbortController.signal };
 }
 
 function finishAllDocumentsLoad(container, state, html, centered = false) {
@@ -5123,7 +5127,7 @@ async function loadAllTemplates() {
     const loadState = beginAllDocumentsLoad(listContainer, 'Loading templates...');
 
     try {
-        const response = await apiFetch('/documents/templates/all');
+        const response = await apiFetch('/documents/templates/all', { signal: loadState.signal });
 
         if (response.status === 401) {
             clearTimeout(loadState.timer);
@@ -5257,6 +5261,7 @@ async function loadAllTemplates() {
         if (isSelectionMode) updateBulkActionsUI();
 
     } catch (err) {
+        if (err?.name === 'AbortError' || loadState.id !== allDocumentsLoadId) return;
         console.error(err);
         finishAllDocumentsLoad(
             listContainer,
@@ -5274,7 +5279,7 @@ async function loadTrash() {
     const loadState = beginAllDocumentsLoad(listContainer, 'Loading trash...');
 
     try {
-        const response = await apiFetch('/documents/trash');
+        const response = await apiFetch('/documents/trash', { signal: loadState.signal });
 
         if (response.status === 401) {
             await redirectToExpiredLogin(response);
@@ -5343,6 +5348,7 @@ async function loadTrash() {
         if (isSelectionMode) updateBulkActionsUI();
 
     } catch (err) {
+        if (err?.name === 'AbortError' || loadState.id !== allDocumentsLoadId) return;
         console.error(err);
         finishAllDocumentsLoad(
             listContainer,
@@ -5962,7 +5968,7 @@ async function loadAllAgreements() {
 
     try {
         const path = `/documents/all?skip=${skip}&limit=${limitPerPage}&search=${encodeURIComponent(searchQuery)}`;
-        const response = await apiFetch(path);
+        const response = await apiFetch(path, { signal: loadState.signal });
 
         if (response.status === 401) {
             await redirectToExpiredLogin(response);
@@ -6029,6 +6035,7 @@ async function loadAllAgreements() {
         if (isSelectionMode) updateBulkActionsUI();
 
     } catch (error) {
+        if (error?.name === 'AbortError' || loadState.id !== allDocumentsLoadId) return;
         console.error(error);
         finishAllDocumentsLoad(
             listContainer,

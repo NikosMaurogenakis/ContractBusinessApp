@@ -3,14 +3,16 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from urllib.parse import quote
 import pymupdf as fitz
-import os, uuid, shutil
+import os, uuid, shutil, asyncio
 from app.db.models import Document, User, Template, ActivityLog, TemplateSignatureField, DocumentSignatureField, TemplateRecipientField, DocumentRecipientField, TemplatePdfField, DocumentPdfField
 from app.db.database import get_db
 from app.schemas import documents as schemas
 from app.core.config import settings
 from app.core.security import limiter, get_current_user
 from app.services.realtime import notify_user
-from app.services.pdf_constraints import validated_pdf_filename, require_existing_pdf_pages
+from app.services.pdf_constraints import validated_pdf_filename, require_existing_pdf_pages, pdf_page_count
+from app.services.pdf_preview_cache import render_pdf_preview
+from app.services.file_storage import atomic_write_bytes, atomic_copy_file, remove_files_best_effort
 from app.services.account_abuse import (AccountCreationLimitExceeded, reserve_account_creations)
 
 router = APIRouter(prefix="/documents/templates", tags=["Templates"])
@@ -80,6 +82,11 @@ def get_user_templates(
         for row in rows
     ]
 
+def _validate_uploaded_template_pdf(file_bytes: bytes) -> None:
+    with fitz.open(stream=file_bytes, filetype="pdf"):
+        pass
+
+
 @router.post("/upload")
 @limiter.limit("100/hour")
 async def upload_template(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db), current_user = Depends(get_current_user)):
@@ -103,15 +110,18 @@ async def upload_template(request: Request, file: UploadFile = File(...), db: Se
     )
     
     try:
-        pdf_check = fitz.open(stream=file_bytes, filetype="pdf")
-        pdf_check.close()
-    except Exception:
-        raise HTTPException(status_code=400, detail="Security Alert: Corrupted or disguised file detected.")
+        # Validate uploaded PDF in a worker so other users' API requests
+        # are not blocked by synchronous PDF parsing.
+        await asyncio.to_thread(_validate_uploaded_template_pdf, file_bytes)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="Security Alert: Corrupted or disguised file detected."
+        ) from exc
 
     filename = f"{uuid.uuid4().hex}.pdf"
     file_path = os.path.join(TEMPLATE_DIR, filename)
-    with open(file_path, "wb") as buffer:
-        buffer.write(file_bytes)
+    await asyncio.to_thread(atomic_write_bytes, file_path, file_bytes)
 
     new_template = Template(title=title, file_path=file_path, owner_id=current_user.id)
     db.add(new_template)
@@ -164,7 +174,7 @@ async def use_template(request: Request, template_id: str, data: schemas.UseTemp
     
     new_filename = f"{uuid.uuid4()}_from_template.pdf"
     new_file_path = os.path.join(UPLOAD_DIR, new_filename)
-    shutil.copyfile(template.file_path, new_file_path)
+    await asyncio.to_thread(atomic_copy_file, template.file_path, new_file_path)
 
     secure_token = str(uuid.uuid4())
 
@@ -262,11 +272,10 @@ async def delete_template(template_id: str, db: Session = Depends(get_db), curre
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
 
-    if os.path.exists(template.file_path):
-        os.remove(template.file_path)
-
+    file_path_to_delete = template.file_path
     db.delete(template)
     db.commit()
+    remove_files_best_effort((file_path_to_delete,))
     await notify_user(current_user.id, {"type": "updated"})
     return {"message": "Template deleted successfully"}
 
@@ -641,10 +650,7 @@ def get_template_page_count(template_id: str, db: Session = Depends(get_db), cur
     if not template or not os.path.exists(template.file_path):
         raise HTTPException(status_code=404, detail="Template not found")
 
-    pdf_doc = fitz.open(template.file_path)
-    count = len(pdf_doc)
-    pdf_doc.close()
-    return {"page_count": count}
+    return {"page_count": pdf_page_count(template.file_path)}
 
 @router.get("/{template_id}/preview-image")
 def get_template_preview_image(template_id: str, page: int = 1, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
@@ -652,13 +658,8 @@ def get_template_preview_image(template_id: str, page: int = 1, db: Session = De
     if not template or not os.path.exists(template.file_path):
         raise HTTPException(status_code=404, detail="Template not found")
 
-    pdf_doc = fitz.open(template.file_path)
-    if page < 1 or page > len(pdf_doc):
-        pdf_doc.close()
-        raise HTTPException(status_code=400, detail="Invalid page number")
-
-    pix = pdf_doc[page - 1].get_pixmap(dpi=150)
-    img_bytes = pix.tobytes("png")
-    pdf_doc.close()
-
-    return Response(content=img_bytes, media_type="image/png")
+    try:
+        image_bytes = render_pdf_preview(template.file_path, page)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid page number") from exc
+    return Response(content=image_bytes, media_type="image/png")

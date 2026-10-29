@@ -11,8 +11,13 @@ from app.core.security import limiter, get_current_user, SESSION_ABSOLUTE_CAP_DA
 from app.core.config import settings
 from app.functions import normalize_text
 from app.services.realtime import (notify_user, notify_document_event, subscribe_user, unsubscribe_user)
-from app.services.pdf_service import vectors_to_image, get_unicode_font_path, apply_digital_seal
-from app.services.pdf_constraints import validated_pdf_filename, require_existing_pdf_pages
+from app.services.pdf_service import (
+    vectors_to_image, get_unicode_font_path, apply_digital_seal,
+    prepare_document_upload_pdf,
+)
+from app.services.pdf_constraints import validated_pdf_filename, require_existing_pdf_pages, pdf_page_count
+from app.services.pdf_preview_cache import render_pdf_preview
+from app.services.file_storage import atomic_write_bytes, atomic_copy_file, remove_files_best_effort
 from app.services.email_service import send_multi_signer_reminder_email, send_reminder_email, create_signing_magic_token
 from app.services.email_abuse import (OutboundEmailLimitExceeded, reserve_outbound_emails)
 from app.services.account_abuse import (AccountCreationLimitExceeded, reserve_account_creations)
@@ -369,29 +374,24 @@ async def upload_document(
         raise HTTPException(status_code=403, detail="Limit reached. Please upgrade to Unlimited.")
 
     try:
-        pdf_doc = fitz.open(stream=file_bytes, filetype="pdf")
-        
-        if quota_user.subscription_plan != "pro":
-            watermark_text = "GENERATED VIA FASTSIGN FREE TRIAL - NOT FOR COMMERCIAL OR LEGAL USE."
-            for page in pdf_doc:
-                page.insert_text(
-                    fitz.Point(30, page.rect.height - 20),
-                    watermark_text,
-                    fontsize=10,
-                    fontname="hebo",
-                    color=(0.8, 0, 0)
-                )
-        
-        final_file_bytes = pdf_doc.tobytes()
-        pdf_doc.close()
-    except Exception:
-        raise HTTPException(status_code=400, detail="Security Alert: Corrupted or disguised file detected.")
+        # PDF parsing, watermarking and serialization are CPU-heavy.
+        # Keep all PyMuPDF objects in the worker thread, not the event loop.
+        final_file_bytes = await asyncio.to_thread(
+            prepare_document_upload_pdf,
+            file_bytes,
+            quota_user.subscription_plan != "pro",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="Security Alert: Corrupted or disguised file detected."
+        ) from exc
 
     filename = f"{uuid.uuid4()}_{safe_filename}"
     file_path = os.path.join(UPLOAD_DIR, filename)
 
-    with open(file_path, "wb") as buffer:
-        buffer.write(final_file_bytes)
+    # Avoid exposing a partially written PDF to concurrent readers.
+    await asyncio.to_thread(atomic_write_bytes, file_path, final_file_bytes)
 
     secure_token = str(uuid.uuid4())
 
@@ -408,7 +408,7 @@ async def upload_document(
     if save_as_template_requested:
         template_filename = f"{uuid.uuid4()}_{safe_filename}"
         template_path = os.path.join(TEMPLATE_DIR, template_filename)
-        shutil.copyfile(file_path, template_path)
+        await asyncio.to_thread(atomic_copy_file, file_path, template_path)
         
         new_template = Template(
             title=title,
@@ -529,19 +529,49 @@ def get_recent_documents(
 
 
 def _sse_session_is_valid(user_id: str, session_version: int) -> bool:
-    db = SessionLocal()
-    try:
-        row = db.query(User.session_version, User.is_verified).filter(User.id == user_id).first()
-        return bool(row and row.is_verified and (row.session_version or 0) == session_version)
-    finally:
-        db.close()
+    # The long-lived stream never owns a SQLAlchemy session.
+    with SessionLocal() as db:
+        row = (
+            db.query(User.session_version, User.is_verified)
+            .filter(User.id == user_id)
+            .first()
+        )
+        return bool(
+            row and row.is_verified
+            and (row.session_version or 0) == session_version
+        )
+
+
+def _authenticate_sse(request: Request) -> tuple[str, int, str | None]:
+    """Authenticate once and close the DB session BEFORE streaming.
+
+    Unlike Depends(get_current_user) + its yielded get_db dependency,
+    this never holds a database session throughout a potentially
+    hours-long EventSource connection.
+    """
+    cookie_response = Response()
+    with SessionLocal() as db:
+        user = get_current_user(request, cookie_response, db)
+        return (
+            user.id,
+            user.session_version or 0,
+            cookie_response.headers.get("set-cookie"),
+        )
+
 
 @router.get("/stream")
-async def stream_documents(request: Request, current_user: User = Depends(get_current_user)):
-    payload = jwt.decode(request.cookies["fastsign_token"], SECRET_KEY, algorithms=[ALGORITHM])
+async def stream_documents(
+    request: Request,
+    identity: tuple[str, int, str | None] = Depends(_authenticate_sse)
+):
+    payload = jwt.decode(
+        request.cookies["fastsign_token"],
+        SECRET_KEY,
+        algorithms=[ALGORITHM]
+    )
     expires_at = int(payload["exp"])
     absolute_expires_at = int(payload["iat"]) + SESSION_ABSOLUTE_CAP_DAYS * 86400
-    user_id, session_version = current_user.id, (current_user.session_version or 0)
+    user_id, session_version, refreshed_cookie = identity
     queue = await subscribe_user(user_id)
 
     async def event_generator():
@@ -559,19 +589,33 @@ async def stream_documents(request: Request, current_user: User = Depends(get_cu
                 now = datetime.now(timezone.utc).timestamp()
                 if now >= min(expires_at, absolute_expires_at):
                     break
-                if not await asyncio.to_thread(_sse_session_is_valid, user_id, session_version):
+                if not await asyncio.to_thread(
+                    _sse_session_is_valid, user_id, session_version
+                ):
                     break
 
-                yield f"data: {json.dumps(data)}\n\n" if data is not None else ": keep-alive\n\n"
+                yield (
+                    f"data: {json.dumps(data)}\n\n"
+                    if data is not None else ": keep-alive\n\n"
+                )
 
         except asyncio.CancelledError:
             raise
         finally:
             unsubscribe_user(user_id, queue)
 
-    return StreamingResponse(event_generator(), media_type="text/event-stream", headers={
-        "Cache-Control": "no-cache", "X-Accel-Buffering": "no"
-    })
+    headers = {
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+    }
+    if refreshed_cookie:
+        headers["Set-Cookie"] = refreshed_cookie
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers=headers
+    )
 
 @router.get("/all")
 def get_all_documents(skip: int = 0, limit: int = 6, search: str = "", current_user = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1708,6 +1752,469 @@ def _discard_old_document_version(path: str) -> None:
         _discard_staged_file(resolved)
 
 
+
+
+def _signing_pdf_snapshot(document):
+    """Detach only rendering inputs before offloading PyMuPDF work.
+
+    Never pass a SQLAlchemy session, ORM model, or an open PyMuPDF document
+    between the async route and its PDF-render worker thread.
+    """
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        title=document.title,
+        secure_token=document.secure_token,
+        owner=SimpleNamespace(
+            subscription_plan=(
+                document.owner.subscription_plan if document.owner else None
+            )
+        ),
+        signers=[
+            SimpleNamespace(
+                id=signer.id,
+                name=signer.name,
+                email=signer.email,
+                signed_at=signer.signed_at,
+                order_index=signer.order_index,
+            )
+            for signer in document.signers
+        ],
+        signature_fields=[
+            SimpleNamespace(
+                page=field.page,
+                x=field.x,
+                y=field.y,
+                signer_id=field.signer_id,
+            )
+            for field in document.signature_fields
+        ],
+        pdf_fields=[
+            SimpleNamespace(
+                page=field.page,
+                x=field.x,
+                y=field.y,
+                signer_id=field.signer_id,
+                field_type=field.field_type,
+                recipient_field_id=field.recipient_field_id,
+            )
+            for field in document.pdf_fields
+        ],
+        recipient_fields=[
+            SimpleNamespace(
+                id=field.id,
+                label=field.label,
+                field_type=field.field_type,
+            )
+            for field in document.recipient_fields
+        ],
+    )
+
+def _render_multi_signer_step(
+    original_pdf_path, sig_img_path, document, signer_id,
+    signer_name, recipient_values, next_pdf_path,
+):
+    """Render one signer's changes and close PyMuPDF in the same worker."""
+    pdf_doc = fitz.open(original_pdf_path)
+    try:
+        my_fields = [f for f in document.signature_fields if f.signer_id == signer_id]
+        unicode_font_path = get_unicode_font_path()
+        with Image.open(sig_img_path) as sig_img:
+            img_w, img_h = sig_img.size
+        img_aspect = img_w / img_h
+        sig_image_xref = 0
+
+        for field in my_fields:
+            if 1 <= field.page <= len(pdf_doc):
+                target_page = pdf_doc[field.page - 1]
+                box_width, box_height = 160, 40
+
+                signature_padding_x = 8
+                signature_padding_y = 2
+                inner_width = (
+                    box_width -
+                    signature_padding_x * 2
+                )
+                inner_height = (
+                    box_height -
+                    signature_padding_y * 2
+                )
+                box_x = field.x * target_page.rect.width
+                box_y = field.y * target_page.rect.height
+                inner_aspect = (
+                    inner_width /
+                    inner_height
+                )
+                if img_aspect > inner_aspect:
+                    fit_w = inner_width
+                    fit_h = (
+                        inner_width /
+                        img_aspect
+                    )
+                else:
+                    fit_h = inner_height
+                    fit_w = (
+                        inner_height *
+                        img_aspect
+                    )
+
+                offset_x = (
+                    signature_padding_x +
+                    (inner_width - fit_w) / 2
+                )
+
+                offset_y = (
+                    signature_padding_y +
+                    (inner_height - fit_h) / 2
+                )
+
+                sig_rect_inline = fitz.Rect(
+                    box_x + offset_x, box_y + offset_y,
+                    box_x + offset_x + fit_w, box_y + offset_y + fit_h
+                ) & target_page.rect
+                if sig_image_xref:
+                    target_page.insert_image(sig_rect_inline, xref=sig_image_xref)
+                else:
+                    sig_image_xref = target_page.insert_image(
+                        sig_rect_inline, filename=sig_img_path
+                    )
+
+                label_rect = fitz.Rect(box_x, box_y + box_height + 2, box_x + box_width, box_y + box_height + 18) & target_page.rect
+
+                if unicode_font_path:
+                    target_page.insert_textbox(label_rect, signer_name, fontsize=10, fontfile=unicode_font_path, fontname="F0-signer", color=(0.3, 0.3, 0.3), align=fitz.TEXT_ALIGN_CENTER)
+                else:
+                    target_page.insert_textbox(label_rect, signer_name, fontsize=10, fontname="helv", color=(0.3, 0.3, 0.3), align=fitz.TEXT_ALIGN_CENTER)
+
+        stamp_document_pdf_fields(
+            pdf_doc=pdf_doc,
+            document=document,
+            recipient_values=recipient_values,
+            signer_name=signer_name,
+            signer_id=signer_id
+        )
+
+        pdf_doc.save(next_pdf_path)
+    finally:
+        pdf_doc.close()
+
+
+def _render_multi_signer_final_pdf(
+    pdf_file_path, document, signer_ips, staged_signed_path, signed_file_path,
+):
+    """Create the final audit trail, seal, and publish entirely off-loop."""
+    pdf_doc = fitz.open(pdf_file_path)
+    try:
+        page = pdf_doc.new_page(width=595, height=842)
+
+        page.draw_rect(fitz.Rect(30, 30, 565, 812), color=(0.9, 0.9, 0.9), width=1)
+
+        logo_font_size = 22
+        logo_text = "FastSign"
+        text_width = fitz.get_text_length(logo_text, fontname="hebo", fontsize=logo_font_size)
+        page.insert_text(fitz.Point(50, 70), logo_text, fontsize=logo_font_size, fontname="hebo", color=(0, 0, 0))
+        page.insert_text(fitz.Point(50 + text_width, 70), ".", fontsize=logo_font_size, fontname="hebo", color=(37/255, 99/255, 235/255))
+        page.insert_text(fitz.Point(50, 100), "DIGITAL SIGNATURE AUDIT TRAIL", fontsize=13, fontname="hebo", color=(0.2, 0.2, 0.2))
+        page.draw_line(fitz.Point(50, 115), fitz.Point(545, 115), color=(0.8, 0.8, 0.8), width=1)
+
+        unicode_font_file = get_unicode_font_path()
+        if unicode_font_file:
+            page.insert_font(fontname="UniversalFont", fontfile=unicode_font_file)
+            font_name_to_use = "UniversalFont"
+        else:
+            font_name_to_use = "hebo"
+
+        y = 150
+        page.insert_text(fitz.Point(50, y), "Document Title:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+        page.insert_text(fitz.Point(170, y), str(document.title), fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+        y += 25
+        page.insert_text(fitz.Point(50, y), "Document ID:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+        page.insert_text(fitz.Point(170, y), str(document.secure_token), fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+        y += 35
+
+        audit_page_indices = [page.number]
+
+        def add_audit_page():
+            next_page = pdf_doc.new_page(width=595, height=842)
+            next_page.draw_rect(fitz.Rect(30, 30, 565, 812), color=(0.9, 0.9, 0.9), width=1)
+            next_page.insert_text(fitz.Point(50, 70), logo_text, fontsize=22, fontname="hebo", color=(0, 0, 0))
+            next_page.insert_text(fitz.Point(50 + text_width, 70), ".", fontsize=22, fontname="hebo", color=(37/255, 99/255, 235/255))
+            next_page.insert_text(fitz.Point(50, 100), "DIGITAL SIGNATURE AUDIT TRAIL (CONTINUED)", fontsize=13, fontname="hebo", color=(0.2, 0.2, 0.2))
+            next_page.draw_line(fitz.Point(50, 115), fitz.Point(545, 115), color=(0.8, 0.8, 0.8), width=1)
+
+            if unicode_font_file:
+                next_page.insert_font(fontname="UniversalFont", fontfile=unicode_font_file)
+
+            audit_page_indices.append(next_page.number)
+            return next_page
+
+        for idx, signer in enumerate(sorted(document.signers, key=lambda s: s.order_index), start=1):
+            if y + 75 > 745:
+                page = add_audit_page()
+                y = 150
+
+            page.insert_text(fitz.Point(50, y), f"Signer {idx}:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+            page.insert_text(fitz.Point(170, y), f"{signer.name} <{signer.email}>", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+            y += 20
+
+            page.insert_text(fitz.Point(50, y), "Signed At:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+            page.insert_text(fitz.Point(170, y), signer.signed_at.strftime("%Y-%m-%d %H:%M:%S UTC") if signer.signed_at else "-", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+            y += 20
+
+            page.insert_text(fitz.Point(50, y), "IP Address:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+            page.insert_text(fitz.Point(170, y), signer_ips.get(signer.email.lower().strip(), "Not recorded"), fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+            y += 30
+
+        if y + 25 > 745:
+            page = add_audit_page()
+            y = 150
+
+        page.insert_text(fitz.Point(50, y), "Status:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
+        page.insert_text(fitz.Point(170, y), "COMPLETED & LEGALLY BINDING", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+
+
+        for audit_index in audit_page_indices:
+            pdf_doc[audit_index].insert_text(
+                fitz.Point(50, 780),
+                "This document was electronically signed via FastSign in compliance with eIDAS & global regulations.",
+                fontsize=8, fontname="hebo", color=(0.5, 0.5, 0.5)
+            )
+
+        if not document.owner or document.owner.subscription_plan != "pro":
+            watermark_text = "GENERATED VIA FASTSIGN FREE TRIAL - NOT FOR COMMERCIAL OR LEGAL USE."
+            for i in range(len(pdf_doc)):
+                p = pdf_doc[i]
+                p.insert_text(fitz.Point(30, p.rect.height - 20), watermark_text, fontsize=10, fontname="hebo", color=(0.8, 0, 0))
+
+        pdf_doc.save(staged_signed_path)
+    finally:
+        pdf_doc.close()
+
+    # These operations are also blocking; keep them in the worker thread.
+    apply_digital_seal(staged_signed_path)
+    os.replace(staged_signed_path, signed_file_path)
+
+
+def _render_single_signer_pdf(
+    pdf_file_path, sig_img_path, document, signer_name, signer_email,
+    signed_time_display, client_ip, secure_token, signature_paths,
+    recipient_values, staged_signed_path,
+):
+    """Render PDF/audit data entirely within one PyMuPDF worker thread."""
+    pdf_doc = fitz.open(pdf_file_path)
+    try:
+        with Image.open(sig_img_path) as sig_img:
+            img_w, img_h = sig_img.size
+        img_aspect = img_w / img_h
+        unicode_font_path = get_unicode_font_path()
+        sig_image_xref = 0
+
+        for field in document.signature_fields:
+            if 1 <= field.page <= len(pdf_doc):
+                target_page = pdf_doc[field.page - 1]
+                box_width, box_height = 160, 40
+
+                signature_padding_x = 8
+                signature_padding_y = 2
+                inner_width = (
+                    box_width -
+                    signature_padding_x * 2
+                )
+                inner_height = (
+                    box_height -
+                    signature_padding_y * 2
+                )
+                box_x = field.x * target_page.rect.width
+                box_y = field.y * target_page.rect.height
+
+                inner_aspect = (
+                    inner_width /
+                    inner_height
+                )
+
+                if img_aspect > inner_aspect:
+                    fit_w = inner_width
+                    fit_h = (
+                        inner_width /
+                        img_aspect
+                    )
+                else:
+                    fit_h = inner_height
+                    fit_w = (
+                        inner_height *
+                        img_aspect
+                    )
+
+                offset_x = (
+                    signature_padding_x +
+                    (inner_width - fit_w) / 2
+                )
+
+                offset_y = (
+                    signature_padding_y +
+                    (inner_height - fit_h) / 2
+                )
+
+                sig_rect_inline = fitz.Rect(
+                    box_x + offset_x, box_y + offset_y,
+                    box_x + offset_x + fit_w, box_y + offset_y + fit_h
+                ) & target_page.rect
+                if sig_image_xref:
+                    target_page.insert_image(sig_rect_inline, xref=sig_image_xref)
+                else:
+                    sig_image_xref = target_page.insert_image(
+                        sig_rect_inline, filename=sig_img_path
+                    )
+
+                signer_label = signer_name or "Signed electronically"
+                label_rect = fitz.Rect(box_x, box_y + box_height + 2, box_x + box_width, box_y + box_height + 18) & target_page.rect
+
+                if unicode_font_path:
+                    target_page.insert_textbox(
+                        label_rect,
+                        signer_label,
+                        fontsize=10,
+                        fontfile=unicode_font_path,
+                        fontname="F0-signer",
+                        color=(0.3, 0.3, 0.3),
+                        align=fitz.TEXT_ALIGN_CENTER
+                    )
+                else:
+                    target_page.insert_textbox(
+                        label_rect,
+                        signer_label,
+                        fontsize=10,
+                        fontname="helv",
+                        color=(0.3, 0.3, 0.3),
+                        align=fitz.TEXT_ALIGN_CENTER
+                    )
+
+        stamp_document_pdf_fields(
+            pdf_doc=pdf_doc,
+            document=document,
+            recipient_values=recipient_values,
+            signer_name=signer_name
+        )
+
+        page = pdf_doc.new_page(width=595, height=842)
+
+        page.draw_rect(fitz.Rect(30, 30, 565, 812), color=(0.9, 0.9, 0.9), width=1)
+
+        logo_font_size = 22
+        logo_text = "FastSign"
+        text_width = fitz.get_text_length(logo_text, fontname="hebo", fontsize=logo_font_size)
+
+        page.insert_text(fitz.Point(50, 70), logo_text, fontsize=logo_font_size, fontname="hebo", color=(0, 0, 0))
+
+        page.insert_text(fitz.Point(50 + text_width, 70), ".", fontsize=logo_font_size, fontname="hebo", color=(37/255, 99/255, 235/255))
+
+        page.insert_text(fitz.Point(50, 100), "DIGITAL SIGNATURE AUDIT TRAIL", fontsize=13, fontname="hebo", color=(0.2, 0.2, 0.2))
+        page.draw_line(fitz.Point(50, 115), fitz.Point(545, 115), color=(0.8, 0.8, 0.8), width=1)
+
+        unicode_font_file = get_unicode_font_path()
+        font_name_to_use = "hebo"
+
+        if unicode_font_file:
+            page.insert_font(fontname="UniversalFont", fontfile=unicode_font_file)
+            font_name_to_use = "UniversalFont"
+
+        y = 150
+        details = [
+            ("Document Title:", document.title),
+            ("Document ID:", secure_token),
+            ("Signer Name:", signer_name),
+            ("Signer Email:", signer_email),
+            ("Signed At (UTC):", signed_time_display),
+            ("IP Address:", client_ip),
+            ("Status:", "COMPLETED & LEGALLY BINDING")
+        ]
+
+        for label, val in details:
+            current_font = font_name_to_use if unicode_font_file else "hebo"
+
+            page.insert_text(
+                fitz.Point(50, y), 
+                label, 
+                fontsize=10, 
+                fontname=current_font, 
+                color=(0.3, 0.3, 0.3)
+            )
+
+            page.insert_text(
+                fitz.Point(170, y), 
+                str(val), 
+                fontsize=10, 
+                fontname=current_font,
+                color=(0, 0, 0)
+            )
+            y += 25
+
+        page.draw_line(fitz.Point(50, y + 10), fitz.Point(545, y + 10), color=(0.8, 0.8, 0.8), width=1)
+
+        page.insert_text(fitz.Point(50, y + 40), "Digital Signature:", fontsize=11, fontname="hebo")
+
+        audit_sig_box_x = 50
+        audit_sig_box_y = y + 55
+
+        audit_sig_box_width, audit_sig_box_height = (
+            get_dynamic_audit_signature_size(
+                signature_paths
+            )
+        )
+
+        audit_img_aspect = img_aspect
+        audit_box_aspect = audit_sig_box_width / audit_sig_box_height
+
+        if audit_img_aspect > audit_box_aspect:
+            audit_fit_w = audit_sig_box_width
+            audit_fit_h = audit_sig_box_width / audit_img_aspect
+        else:
+            audit_fit_h = audit_sig_box_height
+            audit_fit_w = audit_sig_box_height * audit_img_aspect
+
+        audit_offset_x = (
+            audit_sig_box_width - audit_fit_w
+        ) / 2
+
+        audit_offset_y = (
+            audit_sig_box_height - audit_fit_h
+        ) / 2
+
+        sig_rect = fitz.Rect(
+            audit_sig_box_x + audit_offset_x,
+            audit_sig_box_y + audit_offset_y,
+            audit_sig_box_x + audit_offset_x + audit_fit_w,
+            audit_sig_box_y + audit_offset_y + audit_fit_h
+        )
+        if sig_image_xref:
+            page.insert_image(sig_rect, xref=sig_image_xref)
+        else:
+            sig_image_xref = page.insert_image(sig_rect, filename=sig_img_path)
+
+        page.insert_text(
+            fitz.Point(50, 780), 
+            "This document was electronically signed via FastSign in compliance with eIDAS & global regulations.", 
+            fontsize=8, fontname="hebo", color=(0.5, 0.5, 0.5)
+        )
+
+        if not document.owner or document.owner.subscription_plan != "pro":
+            watermark_text = "GENERATED VIA FASTSIGN FREE TRIAL - NOT FOR COMMERCIAL OR LEGAL USE."
+
+            for i in range(len(pdf_doc)):
+                p = pdf_doc[i]
+                p.insert_text(
+                    fitz.Point(30, p.rect.height - 20),
+                    watermark_text,
+                    fontsize=10,
+                    fontname="hebo",
+                    color=(0.8, 0, 0)
+                )
+
+        pdf_doc.save(staged_signed_path)
+    finally:
+        pdf_doc.close()
+
+
 async def sign_multi_signer_document(document: Document, signer_id: Optional[str], data: schemas.SignDocumentRequest, request: Request, db: Session):
     temporary_paths: set[str] = set()
     try:
@@ -1755,89 +2262,23 @@ async def _sign_multi_signer_document_impl(
     sig_img_path = await asyncio.to_thread(vectors_to_image, data.signature_data)
     temporary_paths.add(sig_img_path)
     original_pdf_path = document.file_url
-    pdf_doc = fitz.open(original_pdf_path)
-
-    my_fields = [f for f in document.signature_fields if f.signer_id == current_signer.id]
-    unicode_font_path = get_unicode_font_path()
-
-    for field in my_fields:
-        if 1 <= field.page <= len(pdf_doc):
-            target_page = pdf_doc[field.page - 1]
-            box_width, box_height = 160, 40
-
-            signature_padding_x = 8
-            signature_padding_y = 2
-            inner_width = (
-                box_width -
-                signature_padding_x * 2
-            )
-            inner_height = (
-                box_height -
-                signature_padding_y * 2
-            )
-            box_x = field.x * target_page.rect.width
-            box_y = field.y * target_page.rect.height
-            img_w, img_h = Image.open(sig_img_path).size
-            img_aspect = img_w / img_h
-
-            inner_aspect = (
-                inner_width /
-                inner_height
-            )
-            if img_aspect > inner_aspect:
-                fit_w = inner_width
-                fit_h = (
-                    inner_width /
-                    img_aspect
-                )
-            else:
-                fit_h = inner_height
-                fit_w = (
-                    inner_height *
-                    img_aspect
-                )
-
-            offset_x = (
-                signature_padding_x +
-                (inner_width - fit_w) / 2
-            )
-
-            offset_y = (
-                signature_padding_y +
-                (inner_height - fit_h) / 2
-            )
-
-            sig_rect_inline = fitz.Rect(
-                box_x + offset_x, box_y + offset_y,
-                box_x + offset_x + fit_w, box_y + offset_y + fit_h
-            ) & target_page.rect
-            target_page.insert_image(sig_rect_inline, filename=sig_img_path)
-
-            label_rect = fitz.Rect(box_x, box_y + box_height + 2, box_x + box_width, box_y + box_height + 18) & target_page.rect
-
-            if unicode_font_path:
-                target_page.insert_textbox(label_rect, signer_name, fontsize=10, fontfile=unicode_font_path, fontname="F0-signer", color=(0.3, 0.3, 0.3), align=fitz.TEXT_ALIGN_CENTER)
-            else:
-                target_page.insert_textbox(label_rect, signer_name, fontsize=10, fontname="helv", color=(0.3, 0.3, 0.3), align=fitz.TEXT_ALIGN_CENTER)
-
-    stamp_document_pdf_fields(
-        pdf_doc=pdf_doc,
-        document=document,
-        recipient_values=recipient_values,
-        signer_name=signer_name,
-        signer_id=current_signer.id
-    )
-    
-    # Stage a NEW immutable PDF version. Never overwrite the DB's current
-    # file before commit: a failed transaction must leave the old PDF intact.
+    # The document lock and ORM state remain in this request. Only detached
+    # rendering data crosses into the worker thread.
+    original_pdf_path = document.file_url
     next_pdf_path = os.path.join(
         UPLOAD_DIR, f"step_{document.secure_token}_{uuid.uuid4().hex}.pdf"
     )
     temporary_paths.add(next_pdf_path)
-    try:
-        pdf_doc.save(next_pdf_path)
-    finally:
-        pdf_doc.close()
+    await asyncio.to_thread(
+        _render_multi_signer_step,
+        original_pdf_path,
+        sig_img_path,
+        _signing_pdf_snapshot(document),
+        current_signer.id,
+        signer_name,
+        recipient_values,
+        next_pdf_path,
+    )
     document.file_url = next_pdf_path
 
     save_recipient_field_values(
@@ -1874,51 +2315,7 @@ async def _sign_multi_signer_document_impl(
             "all_signed": False
         }
 
-    pdf_doc = fitz.open(document.file_url)
-    page = pdf_doc.new_page(width=595, height=842)
-
-    page.draw_rect(fitz.Rect(30, 30, 565, 812), color=(0.9, 0.9, 0.9), width=1)
-
-    logo_font_size = 22
-    logo_text = "FastSign"
-    text_width = fitz.get_text_length(logo_text, fontname="hebo", fontsize=logo_font_size)
-    page.insert_text(fitz.Point(50, 70), logo_text, fontsize=logo_font_size, fontname="hebo", color=(0, 0, 0))
-    page.insert_text(fitz.Point(50 + text_width, 70), ".", fontsize=logo_font_size, fontname="hebo", color=(37/255, 99/255, 235/255))
-    page.insert_text(fitz.Point(50, 100), "DIGITAL SIGNATURE AUDIT TRAIL", fontsize=13, fontname="hebo", color=(0.2, 0.2, 0.2))
-    page.draw_line(fitz.Point(50, 115), fitz.Point(545, 115), color=(0.8, 0.8, 0.8), width=1)
-
-    unicode_font_file = get_unicode_font_path()
-    if unicode_font_file:
-        page.insert_font(fontname="UniversalFont", fontfile=unicode_font_file)
-        font_name_to_use = "UniversalFont"
-    else:
-        font_name_to_use = "hebo"
-
-    y = 150
-    page.insert_text(fitz.Point(50, y), "Document Title:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
-    page.insert_text(fitz.Point(170, y), str(document.title), fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
-    y += 25
-    page.insert_text(fitz.Point(50, y), "Document ID:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
-    page.insert_text(fitz.Point(170, y), str(document.secure_token), fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
-    y += 35
-
-    audit_page_indices = [page.number]
-
-    def add_audit_page():
-        next_page = pdf_doc.new_page(width=595, height=842)
-        next_page.draw_rect(fitz.Rect(30, 30, 565, 812), color=(0.9, 0.9, 0.9), width=1)
-        next_page.insert_text(fitz.Point(50, 70), logo_text, fontsize=22, fontname="hebo", color=(0, 0, 0))
-        next_page.insert_text(fitz.Point(50 + text_width, 70), ".", fontsize=22, fontname="hebo", color=(37/255, 99/255, 235/255))
-        next_page.insert_text(fitz.Point(50, 100), "DIGITAL SIGNATURE AUDIT TRAIL (CONTINUED)", fontsize=13, fontname="hebo", color=(0.2, 0.2, 0.2))
-        next_page.draw_line(fitz.Point(50, 115), fitz.Point(545, 115), color=(0.8, 0.8, 0.8), width=1)
-
-        if unicode_font_file:
-            next_page.insert_font(fontname="UniversalFont", fontfile=unicode_font_file)
-
-        audit_page_indices.append(next_page.number)
-        return next_page
-
-    # Fetch committed and pending signing evidence in the same transaction.
+    # Capture evidence before starting the PDF worker; no DB queries in worker.
     db.flush()
     signer_ips = {}
     for activity in db.query(DocumentActivity).filter(
@@ -1928,57 +2325,21 @@ async def _sign_multi_signer_document_impl(
         if activity.actor_email and activity.details and activity.details.startswith("IP: "):
             signer_ips[activity.actor_email.lower().strip()] = activity.details[4:]
 
-    for idx, signer in enumerate(sorted(document.signers, key=lambda s: s.order_index), start=1):
-        if y + 75 > 745:
-            page = add_audit_page()
-            y = 150
-
-        page.insert_text(fitz.Point(50, y), f"Signer {idx}:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
-        page.insert_text(fitz.Point(170, y), f"{signer.name} <{signer.email}>", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
-        y += 20
-
-        page.insert_text(fitz.Point(50, y), "Signed At:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
-        page.insert_text(fitz.Point(170, y), signer.signed_at.strftime("%Y-%m-%d %H:%M:%S UTC") if signer.signed_at else "-", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
-        y += 20
-
-        page.insert_text(fitz.Point(50, y), "IP Address:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
-        page.insert_text(fitz.Point(170, y), signer_ips.get(signer.email.lower().strip(), "Not recorded"), fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
-        y += 30
-
-    if y + 25 > 745:
-        page = add_audit_page()
-        y = 150
-
-    page.insert_text(fitz.Point(50, y), "Status:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
-    page.insert_text(fitz.Point(170, y), "COMPLETED & LEGALLY BINDING", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
-
-
-    for audit_index in audit_page_indices:
-        pdf_doc[audit_index].insert_text(
-            fitz.Point(50, 780),
-            "This document was electronically signed via FastSign in compliance with eIDAS & global regulations.",
-            fontsize=8, fontname="hebo", color=(0.5, 0.5, 0.5)
-        )
-
-    if not document.owner or document.owner.subscription_plan != "pro":
-        watermark_text = "GENERATED VIA FASTSIGN FREE TRIAL - NOT FOR COMMERCIAL OR LEGAL USE."
-        for i in range(len(pdf_doc)):
-            p = pdf_doc[i]
-            p.insert_text(fitz.Point(30, p.rect.height - 20), watermark_text, fontsize=10, fontname="hebo", color=(0.8, 0, 0))
-
     signed_filename = f"signed_{document.secure_token}_{uuid.uuid4().hex}.pdf"
     signed_file_path = os.path.join(SIGNED_DIR, signed_filename)
     staged_signed_path = os.path.join(SIGNED_DIR, f".{uuid.uuid4().hex}_{signed_filename}")
     temporary_paths.add(staged_signed_path)
-    try:
-        pdf_doc.save(staged_signed_path)
-        pdf_doc.close()
-        await asyncio.to_thread(apply_digital_seal, staged_signed_path)
-        os.replace(staged_signed_path, signed_file_path)
-        temporary_paths.discard(staged_signed_path)
-        temporary_paths.add(signed_file_path)
-    finally:
-        _discard_staged_file(staged_signed_path)
+    # The final file is uncommitted until the database transaction succeeds.
+    temporary_paths.add(signed_file_path)
+    await asyncio.to_thread(
+        _render_multi_signer_final_pdf,
+        document.file_url,
+        _signing_pdf_snapshot(document),
+        signer_ips,
+        staged_signed_path,
+        signed_file_path,
+    )
+    temporary_paths.discard(staged_signed_path)
 
     document.status = "signed"
     document.signed_file_url = signed_file_path
@@ -2109,221 +2470,30 @@ async def sign_document(
 
     sig_img_path = await asyncio.to_thread(vectors_to_image, data.signature_data)
 
-    pdf_doc = fitz.open(document.file_url)
-    
-    for field in document.signature_fields:
-        if 1 <= field.page <= len(pdf_doc):
-            target_page = pdf_doc[field.page - 1]
-            box_width, box_height = 160, 40
-
-            signature_padding_x = 8
-            signature_padding_y = 2
-            inner_width = (
-                box_width -
-                signature_padding_x * 2
-            )
-            inner_height = (
-                box_height -
-                signature_padding_y * 2
-            )
-            box_x = field.x * target_page.rect.width
-            box_y = field.y * target_page.rect.height
-
-            img_w, img_h = Image.open(sig_img_path).size
-            img_aspect = img_w / img_h
-            inner_aspect = (
-                inner_width /
-                inner_height
-            )
-
-            if img_aspect > inner_aspect:
-                fit_w = inner_width
-                fit_h = (
-                    inner_width /
-                    img_aspect
-                )
-            else:
-                fit_h = inner_height
-                fit_w = (
-                    inner_height *
-                    img_aspect
-                )
-
-            offset_x = (
-                signature_padding_x +
-                (inner_width - fit_w) / 2
-            )
-
-            offset_y = (
-                signature_padding_y +
-                (inner_height - fit_h) / 2
-            )
-
-            sig_rect_inline = fitz.Rect(
-                box_x + offset_x, box_y + offset_y,
-                box_x + offset_x + fit_w, box_y + offset_y + fit_h
-            ) & target_page.rect
-            target_page.insert_image(sig_rect_inline, filename=sig_img_path)
-
-            signer_label = data.signer_name or "Signed electronically"
-            label_rect = fitz.Rect(box_x, box_y + box_height + 2, box_x + box_width, box_y + box_height + 18) & target_page.rect
-
-            unicode_font_path = get_unicode_font_path()
-
-            if unicode_font_path:
-                target_page.insert_textbox(
-                    label_rect,
-                    signer_label,
-                    fontsize=10,
-                    fontfile=unicode_font_path,
-                    fontname="F0-signer",
-                    color=(0.3, 0.3, 0.3),
-                    align=fitz.TEXT_ALIGN_CENTER
-                )
-            else:
-                target_page.insert_textbox(
-                    label_rect,
-                    signer_label,
-                    fontsize=10,
-                    fontname="helv",
-                    color=(0.3, 0.3, 0.3),
-                    align=fitz.TEXT_ALIGN_CENTER
-                )
-
-    stamp_document_pdf_fields(
-        pdf_doc=pdf_doc,
-        document=document,
-        recipient_values=recipient_values,
-        signer_name=signer_name
-    )
-    
-    page = pdf_doc.new_page(width=595, height=842)
-    
-    page.draw_rect(fitz.Rect(30, 30, 565, 812), color=(0.9, 0.9, 0.9), width=1)
-    
-    logo_font_size = 22
-    logo_text = "FastSign"
-    text_width = fitz.get_text_length(logo_text, fontname="hebo", fontsize=logo_font_size)
-    
-    page.insert_text(fitz.Point(50, 70), logo_text, fontsize=logo_font_size, fontname="hebo", color=(0, 0, 0))
-    
-    page.insert_text(fitz.Point(50 + text_width, 70), ".", fontsize=logo_font_size, fontname="hebo", color=(37/255, 99/255, 235/255))
-    
-    page.insert_text(fitz.Point(50, 100), "DIGITAL SIGNATURE AUDIT TRAIL", fontsize=13, fontname="hebo", color=(0.2, 0.2, 0.2))
-    page.draw_line(fitz.Point(50, 115), fitz.Point(545, 115), color=(0.8, 0.8, 0.8), width=1)
-
-    unicode_font_file = get_unicode_font_path()
-    font_name_to_use = "hebo"
-
-    if unicode_font_file:
-        page.insert_font(fontname="UniversalFont", fontfile=unicode_font_file)
-        font_name_to_use = "UniversalFont"
-
-    y = 150
-    details = [
-        ("Document Title:", document.title),
-        ("Document ID:", secure_token),
-        ("Signer Name:", signer_name),
-        ("Signer Email:", signer_email),
-        ("Signed At (UTC):", signed_time_display),
-        ("IP Address:", client_ip),
-        ("Status:", "COMPLETED & LEGALLY BINDING")
-    ]
-    
-    for label, val in details:
-        current_font = font_name_to_use if unicode_font_file else "hebo"
-        
-        page.insert_text(
-            fitz.Point(50, y), 
-            label, 
-            fontsize=10, 
-            fontname=current_font, 
-            color=(0.3, 0.3, 0.3)
-        )
-        
-        page.insert_text(
-            fitz.Point(170, y), 
-            str(val), 
-            fontsize=10, 
-            fontname=current_font,
-            color=(0, 0, 0)
-        )
-        y += 25
-
-    page.draw_line(fitz.Point(50, y + 10), fitz.Point(545, y + 10), color=(0.8, 0.8, 0.8), width=1)
-    
-    page.insert_text(fitz.Point(50, y + 40), "Digital Signature:", fontsize=11, fontname="hebo")
-
-    audit_sig_box_x = 50
-    audit_sig_box_y = y + 55
-
-    audit_sig_box_width, audit_sig_box_height = (
-        get_dynamic_audit_signature_size(
-            data.signature_data
-        )
-    )
-
-    audit_img_w, audit_img_h = Image.open(sig_img_path).size
-    audit_img_aspect = audit_img_w / audit_img_h
-    audit_box_aspect = audit_sig_box_width / audit_sig_box_height
-
-    if audit_img_aspect > audit_box_aspect:
-        audit_fit_w = audit_sig_box_width
-        audit_fit_h = audit_sig_box_width / audit_img_aspect
-    else:
-        audit_fit_h = audit_sig_box_height
-        audit_fit_w = audit_sig_box_height * audit_img_aspect
-
-    audit_offset_x = (
-        audit_sig_box_width - audit_fit_w
-    ) / 2
-
-    audit_offset_y = (
-        audit_sig_box_height - audit_fit_h
-    ) / 2
-
-    sig_rect = fitz.Rect(
-        audit_sig_box_x + audit_offset_x,
-        audit_sig_box_y + audit_offset_y,
-        audit_sig_box_x + audit_offset_x + audit_fit_w,
-        audit_sig_box_y + audit_offset_y + audit_fit_h
-    )
-    page.insert_image(sig_rect, filename=sig_img_path)
-    
-    page.insert_text(
-        fitz.Point(50, 780), 
-        "This document was electronically signed via FastSign in compliance with eIDAS & global regulations.", 
-        fontsize=8, fontname="hebo", color=(0.5, 0.5, 0.5)
-    )
-
-    if not document.owner or document.owner.subscription_plan != "pro":
-        watermark_text = "GENERATED VIA FASTSIGN FREE TRIAL - NOT FOR COMMERCIAL OR LEGAL USE."
-        
-        for i in range(len(pdf_doc)):
-            p = pdf_doc[i]
-            p.insert_text(
-                fitz.Point(30, p.rect.height - 20),
-                watermark_text,
-                fontsize=10,
-                fontname="hebo",
-                color=(0.8, 0, 0)
-            )
-
     signed_filename = f"signed_{document.secure_token}_{uuid.uuid4().hex}.pdf"
-
     signed_file_path = os.path.join(SIGNED_DIR, signed_filename)
     staged_signed_path = os.path.join(SIGNED_DIR, f".{uuid.uuid4().hex}_{signed_filename}")
     try:
-        pdf_doc.save(staged_signed_path)
-        pdf_doc.close()
+        await asyncio.to_thread(
+            _render_single_signer_pdf,
+            document.file_url,
+            sig_img_path,
+            _signing_pdf_snapshot(document),
+            signer_name,
+            signer_email,
+            signed_time_display,
+            client_ip,
+            secure_token,
+            data.signature_data,
+            recipient_values,
+            staged_signed_path,
+        )
         await asyncio.to_thread(apply_digital_seal, staged_signed_path)
         os.replace(staged_signed_path, signed_file_path)
     finally:
-        if os.path.exists(staged_signed_path):
-            os.remove(staged_signed_path)
-        if os.path.exists(sig_img_path):
-            os.remove(sig_img_path)
-    
+        _discard_staged_file(staged_signed_path)
+        _discard_staged_file(sig_img_path)
+
     document.status = "signed"
     document.signed_file_url = signed_file_path
     document.signer_email = signer_email
@@ -3459,17 +3629,8 @@ async def permanently_delete_document(secure_token: str, db: Session = Depends(g
     
     _protect_payment_before_document_delete(document)
 
-    if document.file_url and os.path.exists(document.file_url):
-        try:
-            os.remove(document.file_url)
-        except Exception as e:
-            print(f"Failed to remove file {document.file_url}: {e}")
-
-    if document.signed_file_url and os.path.exists(document.signed_file_url):
-        try:
-            os.remove(document.signed_file_url)
-        except Exception as e:
-            print(f"Failed to remove signed file {document.signed_file_url}: {e}")
+    # Never delete a PDF before the database has committed its deletion.
+    file_paths_to_delete = (document.file_url, document.signed_file_url)
 
     db.query(DocumentPdfField).filter(DocumentPdfField.document_id == document.id).delete(synchronize_session=False)
     
@@ -3481,6 +3642,7 @@ async def permanently_delete_document(secure_token: str, db: Session = Depends(g
 
     db.delete(document)
     db.commit()
+    remove_files_best_effort(file_paths_to_delete)
 
     return {"message": "Document permanently deleted."}
 
@@ -3489,10 +3651,7 @@ def get_document_page_count(secure_token: str, db: Session = Depends(get_db), cu
     document = db.query(Document).filter(Document.secure_token == secure_token, Document.owner_id == current_user.id, Document.is_deleted == False).first()
     if not document or not os.path.exists(document.file_url):
         raise HTTPException(status_code=404, detail="Document not found")
-    pdf_doc = fitz.open(document.file_url)
-    count = len(pdf_doc)
-    pdf_doc.close()
-    return {"page_count": count}
+    return {"page_count": pdf_page_count(document.file_url)}
 
 
 @router.get("/{secure_token}/preview-image")
@@ -3500,14 +3659,11 @@ def get_document_preview_image(secure_token: str, page: int = 1, db: Session = D
     document = db.query(Document).filter(Document.secure_token == secure_token, Document.owner_id == current_user.id, Document.is_deleted == False).first()
     if not document or not os.path.exists(document.file_url):
         raise HTTPException(status_code=404, detail="Document not found")
-    pdf_doc = fitz.open(document.file_url)
-    if page < 1 or page > len(pdf_doc):
-        pdf_doc.close()
-        raise HTTPException(status_code=400, detail="Invalid page number")
-    pix = pdf_doc[page - 1].get_pixmap(dpi=150)
-    img_bytes = pix.tobytes("png")
-    pdf_doc.close()
-    return Response(content=img_bytes, media_type="image/png")
+    try:
+        image_bytes = render_pdf_preview(document.file_url, page)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid page number") from exc
+    return Response(content=image_bytes, media_type="image/png")
 
 
 @router.get("/{secure_token}/signature-positions")

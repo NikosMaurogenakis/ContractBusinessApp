@@ -1,5 +1,8 @@
 """Backend validation of PDF upload metadata and document page references."""
 
+from functools import lru_cache
+import os
+
 from fastapi import HTTPException
 import pymupdf as fitz
 
@@ -19,14 +22,33 @@ def validated_pdf_filename(raw_name: str | None) -> tuple[str, str]:
     return filename, title
 
 
+@lru_cache(maxsize=512)
+def _cached_pdf_page_count(
+    path: str, modified_ns: int, size: int, inode: int
+) -> int:
+    # Only a page count (integer) is cached, never document contents.
+    # File metadata in the key invalidates counts for replaced PDFs.
+    with fitz.open(path) as pdf:
+        return len(pdf)
+
+
+def pdf_page_count(file_path: str) -> int:
+    metadata = os.stat(file_path)
+    return _cached_pdf_page_count(
+        os.path.realpath(file_path),
+        metadata.st_mtime_ns,
+        metadata.st_size,
+        metadata.st_ino,
+    )
+
+
 def require_existing_pdf_pages(file_path: str, pages) -> None:
     """The client may submit coordinates, but cannot invent pages that do not exist."""
     page_numbers = list(pages)
     if not page_numbers:
         return
     try:
-        with fitz.open(file_path) as pdf:
-            total_pages = len(pdf)
+        total_pages = pdf_page_count(file_path)
     except (OSError, RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=409, detail="Source PDF is unavailable") from exc
 

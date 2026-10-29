@@ -5,6 +5,8 @@ from app.db.database import SessionLocal
 from app.services.email_service import send_reminder_email, send_multi_signer_reminder_email
 from app.services.email_abuse import (OutboundEmailLimitExceeded, reserve_outbound_emails)
 from app.services.realtime import (notify_document_event)
+from app.services.file_storage import remove_files_best_effort
+from sqlalchemy import func, or_
 from sqlalchemy.orm import joinedload
 
 def _is_document_expired(document) -> bool:
@@ -44,31 +46,35 @@ async def check_for_reminders():
         try:
             db = SessionLocal()
 
+            now = datetime.now(timezone.utc)
+            # Compute the reminder window in PostgreSQL. The previous code
+            # loaded every outstanding agreement into Python every 10 seconds.
+            due_at = (
+                models.Document.email_sent_at
+                + func.make_interval(0, 0, 0, models.User.reminder_days)
+            )
             pending_docs = (
                 db.query(models.Document)
                 .options(joinedload(models.Document.owner))
                 .join(models.User)
                 .filter(
-                models.Document.status == "pending",
-                models.Document.signer_email.isnot(None),
-                models.Document.email_sent_at.isnot(None),
-                models.Document.reminder_sent == False,
-                models.User.automated_reminders == True
-            ).all())
-
-            now = datetime.now(timezone.utc)
-            pending_docs = [
-                doc
-                for doc in pending_docs
-                if (
-                    doc.owner
-                    and doc.owner.reminder_days
-                    and not _is_document_expired(doc)
-                    and timedelta(days=doc.owner.reminder_days)
-                    <= (now - doc.email_sent_at)
-                    < timedelta(days=doc.owner.reminder_days + 1)
+                    models.Document.status == "pending",
+                    models.Document.is_deleted == False,
+                    models.Document.signer_email.isnot(None),
+                    models.Document.email_sent_at.isnot(None),
+                    models.Document.email_sent_at <= now - timedelta(days=1),
+                    models.Document.reminder_sent == False,
+                    models.User.automated_reminders == True,
+                    models.User.reminder_days > 0,
+                    or_(
+                        models.Document.expires_on.is_(None),
+                        models.Document.expires_on >= now.date(),
+                    ),
+                    due_at <= now,
+                    due_at > now - timedelta(days=1),
                 )
-            ]
+                .all()
+            )
 
             for doc in pending_docs:
 
@@ -115,7 +121,7 @@ async def check_for_reminders():
             if db is not None:
                 db.close()
 
-        await asyncio.sleep(10)
+        await asyncio.sleep(60)
 
 async def check_for_reminders_multi_signer():
     while True:
@@ -124,6 +130,11 @@ async def check_for_reminders_multi_signer():
         try:
             db = SessionLocal()
 
+            now = datetime.now(timezone.utc)
+            due_at = (
+                models.DocumentSigner.invited_at
+                + func.make_interval(0, 0, 0, models.User.reminder_days)
+            )
             pending_signers = (
                 db.query(models.DocumentSigner)
                 .options(
@@ -131,32 +142,28 @@ async def check_for_reminders_multi_signer():
                     .joinedload(models.Document.owner)
                 )
                 .join(
-                models.Document, models.DocumentSigner.document_id == models.Document.id
-            ).join(
-                models.User, models.Document.owner_id == models.User.id
-            ).filter(
-                models.DocumentSigner.status == "pending",
-                models.DocumentSigner.invited_at.isnot(None),
-                models.DocumentSigner.reminder_sent == False,
-                models.Document.status == "pending",
-                models.Document.is_deleted == False,
-                models.User.automated_reminders == True
-            ).all())
-
-            now = datetime.now(timezone.utc)
-            pending_signers = [
-                s
-                for s in pending_signers
-                if (
-                    s.document
-                    and s.document.owner
-                    and s.document.owner.reminder_days
-                    and not _is_document_expired(s.document)
-                    and timedelta(days=s.document.owner.reminder_days)
-                    <= (now - s.invited_at)
-                    < timedelta(days=s.document.owner.reminder_days + 1)
+                    models.Document,
+                    models.DocumentSigner.document_id == models.Document.id,
                 )
-            ]
+                .join(models.User, models.Document.owner_id == models.User.id)
+                .filter(
+                    models.DocumentSigner.status == "pending",
+                    models.DocumentSigner.invited_at.isnot(None),
+                    models.DocumentSigner.invited_at <= now - timedelta(days=1),
+                    models.DocumentSigner.reminder_sent == False,
+                    models.Document.status == "pending",
+                    models.Document.is_deleted == False,
+                    models.User.automated_reminders == True,
+                    models.User.reminder_days > 0,
+                    or_(
+                        models.Document.expires_on.is_(None),
+                        models.Document.expires_on >= now.date(),
+                    ),
+                    due_at <= now,
+                    due_at > now - timedelta(days=1),
+                )
+                .all()
+            )
 
             for signer in pending_signers:
                 document = signer.document
@@ -206,7 +213,7 @@ async def check_for_reminders_multi_signer():
             if db is not None:
                 db.close()
 
-        await asyncio.sleep(10)
+        await asyncio.sleep(60)
 
 async def cleanup_deleted_documents():
     while True:
@@ -235,19 +242,9 @@ async def cleanup_deleted_documents():
                 models.Document.deleted_at <= seven_days_ago
             ).all()
 
+            file_paths_to_delete = []
             for doc in expired_docs:
-                if doc.file_url and os.path.exists(doc.file_url):
-                    try:
-                        os.remove(doc.file_url)
-                    except Exception as e:
-                        print(f"Failed to remove file {doc.file_url}: {e}")
-
-                if doc.signed_file_url and os.path.exists(doc.signed_file_url):
-                    try:
-                        os.remove(doc.signed_file_url)
-                    except Exception as e:
-                        print(f"Failed to remove signed file {doc.signed_file_url}: {e}")
-
+                file_paths_to_delete.extend((doc.file_url, doc.signed_file_url))
                 db.delete(doc)
 
             email_event_cutoff = (
@@ -293,6 +290,7 @@ async def cleanup_deleted_documents():
 
             if (expired_docs or deleted_email_events or deleted_creation_events or deleted_auth_events or deleted_security_events or old_devices):
                 db.commit()
+                remove_files_best_effort(file_paths_to_delete)
 
                 if expired_docs:
                     print(

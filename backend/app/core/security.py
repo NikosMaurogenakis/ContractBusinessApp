@@ -6,6 +6,7 @@ from passlib.context import CryptContext
 from jose import jwt, JWTError
 from slowapi import Limiter
 from slowapi.util import get_remote_address
+import os
 import unicodedata
 from app.core.config import settings
 from app.db.database import get_db
@@ -15,7 +16,18 @@ SESSION_ABSOLUTE_CAP_DAYS = 60
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 DUMMY_PASSWORD_HASH = pwd_context.hash("FastSignDummyLoginPassword!2026")
-limiter = Limiter(key_func=get_remote_address)
+# A process-local counter becomes a separate limit on every API replica.
+# Redis keeps the same limit across FastAPI instances. Do not silently fall
+# back to in-memory counters if Redis is unavailable: fail closed instead.
+limiter = Limiter(
+    key_func=get_remote_address,
+    storage_uri=(
+        os.getenv("RATE_LIMIT_REDIS_URL")
+        or os.getenv("REDIS_URL", "redis://redis:6379/0")
+    ),
+    key_prefix="fastsign:http:",
+    in_memory_fallback_enabled=False,
+)
 
 def normalize_email(
     email: str

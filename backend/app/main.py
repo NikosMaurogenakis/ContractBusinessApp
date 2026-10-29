@@ -1,16 +1,18 @@
 from fastapi import FastAPI, Request
+import asyncio
+import os
+from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 from slowapi.errors import RateLimitExceeded
-import asyncio, stripe
+import stripe
 from urllib.parse import urlsplit
 from app.db import models
 from app.db.database import engine
 from app.core.config import settings
 from app.core.security import limiter
-from app.services.background_jobs import check_for_reminders, check_for_reminders_multi_signer, cleanup_deleted_documents
-from app.services.realtime import shutdown_realtime
+from app.services.realtime import shutdown_realtime, ping_realtime_redis
 from app.routers import auth, documents, templates, billing, admin, support, payments
 
 @asynccontextmanager
@@ -19,39 +21,14 @@ async def lifespan(app: FastAPI):
         bind=engine
     )
 
-    background_tasks = [
-        asyncio.create_task(
-            check_for_reminders(),
-            name="check_for_reminders"
-        ),
-        asyncio.create_task(
-            cleanup_deleted_documents(),
-            name="cleanup_deleted_documents"
-        ),
-        asyncio.create_task(
-            check_for_reminders_multi_signer(),
-            name="check_for_reminders_multi_signer"
-        )
-    ]
-
-    print(
-        "FastSign background tasks started!"
-    )
-
+    # Periodic reminders and cleanup run in the dedicated worker service,
+    # never in each API process (including uvicorn --reload / multiple replicas).
     try:
         yield
 
     finally:
         print(
             "Shutting down FastSign..."
-        )
-
-        for task in background_tasks:
-            task.cancel()
-
-        await asyncio.gather(
-            *background_tasks,
-            return_exceptions=True
         )
 
         await shutdown_realtime()
@@ -61,6 +38,48 @@ async def lifespan(app: FastAPI):
         )
 
 app = FastAPI(title="FastSign API", lifespan=lifespan)
+
+
+@app.get("/health/live", include_in_schema=False)
+async def health_live():
+    # Liveness says only that the ASGI server can answer requests.
+    return {"status": "ok"}
+
+
+def _database_is_ready():
+    # Keep synchronous SQLAlchemy I/O off the async request event loop.
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+
+
+@app.get("/health/ready", include_in_schema=False)
+async def health_ready():
+    # A failed dependency makes this replica ineligible for traffic.
+    # Do not expose database/Redis/filesystem internals to callers.
+    try:
+        await asyncio.wait_for(
+            asyncio.to_thread(_database_is_ready), timeout=4.0
+        )
+        redis_ok = await asyncio.wait_for(
+            ping_realtime_redis(), timeout=3.0
+        )
+        if not redis_ok:
+            raise RuntimeError("Redis unavailable")
+        storage_paths = (
+            "uploads", "signed_documents", "templates_storage", "logos"
+        )
+        if not all(
+            os.path.isdir(path) and os.access(path, os.R_OK | os.W_OK)
+            for path in storage_paths
+        ):
+            raise RuntimeError("Document storage unavailable")
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "unavailable"},
+            headers={"Cache-Control": "no-store"},
+        )
+    return {"status": "ok"}
 
 stripe.api_key = settings.STRIPE_SECRET_KEY
 

@@ -24,6 +24,7 @@ _listener_task = None
 _listener_ready = None
 
 _INSTANCE_ID = uuid.uuid4().hex
+_subscriptions_changed = asyncio.Event()
 
 
 def _get_redis_client():
@@ -69,9 +70,19 @@ def _dispatch_local(
                 pass
 
 
-async def _redis_listener():
-    global _listener_ready
+async def ping_realtime_redis() -> bool:
+    """Readiness probe using the shared async Redis client."""
+    return bool(await _get_redis_client().ping())
 
+
+async def _redis_listener():
+    """Subscribe only to users with SSE clients on this FastAPI instance.
+
+    A wildcard PSUBSCRIBE forwards *every* FastSign event to *every*
+    API instance. Exact channels avoid that multiplication as we scale.
+    The listener re-subscribes after a Redis reconnect; local SSE delivery
+    remains available even if Redis is temporarily unavailable.
+    """
     client = _get_redis_client()
 
     while True:
@@ -79,93 +90,83 @@ async def _redis_listener():
 
         try:
             pubsub = client.pubsub()
-
-            await pubsub.psubscribe(
-                f"{CHANNEL_PREFIX}*"
-            )
-
-            if _listener_ready:
-                _listener_ready.set()
+            active_channels: set[str] = set()
+            needs_sync = True
 
             while True:
-                message = await pubsub.get_message(
-                    ignore_subscribe_messages=True,
-                    timeout=None
-                )
+                if needs_sync or _subscriptions_changed.is_set():
+                    # Clear BEFORE awaiting Redis to avoid missing a new
+                    # registration/removal that occurs during I/O.
+                    _subscriptions_changed.clear()
+                    desired_channels = {
+                        _channel(user_id)
+                        for user_id, queues in subscribers.items()
+                        if queues
+                    }
+                    to_add = desired_channels - active_channels
+                    to_remove = active_channels - desired_channels
 
-                if not message:
+                    if to_add:
+                        await pubsub.subscribe(*sorted(to_add))
+                        active_channels.update(to_add)
+
+                    if to_remove:
+                        await pubsub.unsubscribe(*sorted(to_remove))
+                        active_channels.difference_update(to_remove)
+
+                    needs_sync = False
+
+                if _listener_ready is not None:
+                    _listener_ready.set()
+
+                if not active_channels:
+                    # No local viewers: no Redis channels, and no busy loop.
+                    await _subscriptions_changed.wait()
                     continue
 
-                if message.get("type") != "pmessage":
+                # Periodically re-evaluate subscriptions. Redis Pub/Sub
+                # delivers live events; it is not a durable event queue.
+                message = await pubsub.get_message(
+                    ignore_subscribe_messages=True,
+                    timeout=1.0
+                )
+
+                if not message or message.get("type") != "message":
                     continue
 
                 channel = message.get("channel")
-                raw_data = message.get("data")
-
                 if (
                     not isinstance(channel, str)
-                    or not channel.startswith(
-                        CHANNEL_PREFIX
-                    )
+                    or not channel.startswith(CHANNEL_PREFIX)
+                    or channel not in active_channels
                 ):
                     continue
 
                 try:
-                    envelope = json.loads(
-                        raw_data
-                    )
-                except (
-                    TypeError,
-                    json.JSONDecodeError
-                ):
+                    envelope = json.loads(message.get("data"))
+                except (TypeError, json.JSONDecodeError):
                     continue
 
-                if not isinstance(
-                    envelope,
-                    dict
-                ):
+                if not isinstance(envelope, dict):
+                    continue
+                if envelope.get("source") == _INSTANCE_ID:
                     continue
 
-                if (
-                    envelope.get("source")
-                    == _INSTANCE_ID
-                ):
+                payload = envelope.get("payload")
+                if not isinstance(payload, dict):
                     continue
 
-                payload = envelope.get(
-                    "payload"
-                )
-
-                if not isinstance(
-                    payload,
-                    dict
-                ):
-                    continue
-
-                raw_user_id = channel[
-                    len(CHANNEL_PREFIX):
-                ]
-
-                try:
-                    user_id = int(
-                        raw_user_id
-                    )
-                except ValueError:
-                    user_id = raw_user_id
-
-                _dispatch_local(
-                    user_id,
-                    payload
-                )
+                # User IDs are UUID strings. Only dispatch to a user that
+                # currently has local SSE connections (defense in depth).
+                user_id = channel[len(CHANNEL_PREFIX):]
+                if user_id in subscribers:
+                    _dispatch_local(user_id, payload)
 
         except asyncio.CancelledError:
             raise
 
-        except Exception as e:
-            print(
-                f"Realtime Redis listener error: {e}"
-            )
-
+        except Exception as exc:
+            print(f"Realtime Redis listener error: {exc}")
             await asyncio.sleep(2)
 
         finally:
@@ -174,7 +175,6 @@ async def _redis_listener():
                     await pubsub.aclose()
                 except Exception:
                     pass
-
 
 async def _ensure_redis_listener():
     global _listener_task
@@ -209,6 +209,7 @@ async def subscribe_user(user_id):
         user_id,
         []
     ).append(queue)
+    _subscriptions_changed.set()
 
     await _ensure_redis_listener()
 
@@ -236,6 +237,7 @@ def unsubscribe_user(
             user_id,
             None
         )
+        _subscriptions_changed.set()
 
 
 async def notify_user(

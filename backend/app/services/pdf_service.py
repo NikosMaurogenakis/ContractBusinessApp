@@ -360,6 +360,33 @@ def vectors_to_image(
 
     return img_path
 
+
+
+def prepare_document_upload_pdf(file_bytes: bytes, trial_watermark: bool) -> bytes:
+    """Parse and serialize an uploaded PDF entirely within one worker thread.
+
+    No database objects or live PyMuPDF objects cross thread boundaries.
+    The output PDF is identical to the existing upload flow.
+    """
+    import pymupdf as fitz
+
+    with fitz.open(stream=file_bytes, filetype="pdf") as pdf_doc:
+        if trial_watermark:
+            watermark_text = (
+                "GENERATED VIA FASTSIGN FREE TRIAL - "
+                "NOT FOR COMMERCIAL OR LEGAL USE."
+            )
+            for page in pdf_doc:
+                page.insert_text(
+                    fitz.Point(30, page.rect.height - 20),
+                    watermark_text,
+                    fontsize=10,
+                    fontname="hebo",
+                    color=(0.8, 0, 0),
+                )
+
+        return pdf_doc.tobytes()
+
 def find_project_file(filename: str) -> Optional[str]:
     if os.path.exists(filename):
         return filename

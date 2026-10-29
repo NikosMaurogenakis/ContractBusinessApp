@@ -4421,9 +4421,13 @@ document.addEventListener('click', (e) => {
 });
 
 let dashboardListLoadId = 0;
+let dashboardListAbortController = null;
 let dashboardFirstListLoad = true;
 
 function beginDashboardListLoad(container, loadingText) {
+    // Cancel an obsolete list request when a new tab/refresh starts.
+    dashboardListAbortController?.abort();
+    dashboardListAbortController = new AbortController();
     const id = ++dashboardListLoadId;
     const isInitial = dashboardFirstListLoad;
     dashboardFirstListLoad = false;
@@ -4439,7 +4443,7 @@ function beginDashboardListLoad(container, loadingText) {
         container.innerHTML = `<div class="p-6 text-center text-gray-400 font-medium">${loadingText}</div>`;
     }, 180);
 
-    return { id, timer, isInitial };
+    return { id, timer, isInitial, signal: dashboardListAbortController.signal };
 }
 
 function finishDashboardListLoad(container, state, html, centered = false) {
@@ -4489,7 +4493,7 @@ async function loadRecentAgreements() {
     const loadState = beginDashboardListLoad(listContainer, 'Loading agreements...');
 
     try {
-        const response = await apiFetch("/documents/recent");
+        const response = await apiFetch("/documents/recent", { signal: loadState.signal });
 
         if (response.status === 401) {
             clearTimeout(loadState.timer);
@@ -4526,6 +4530,7 @@ async function loadRecentAgreements() {
         finishDashboardListLoad(listContainer, loadState, finalHtml);
 
     } catch (error) {
+        if (error?.name === 'AbortError' || loadState.id !== dashboardListLoadId) return;
         console.error(error);
 
         finishDashboardListLoad(
@@ -6019,7 +6024,7 @@ async function loadTemplates() {
     const loadState = beginDashboardListLoad(container, 'Loading templates...');
 
     try {
-        const response = await apiFetch('/documents/templates/all');
+        const response = await apiFetch('/documents/templates/all', { signal: loadState.signal });
 
         if (response.status === 401) {
             clearTimeout(loadState.timer);
@@ -6114,6 +6119,7 @@ async function loadTemplates() {
         }).join('');
         finishDashboardListLoad(container, loadState, templatesHtml);
     } catch (err) {
+        if (err?.name === 'AbortError' || loadState.id !== dashboardListLoadId) return;
         console.error(err);
 
         finishDashboardListLoad(

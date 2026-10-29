@@ -1,4 +1,7 @@
-const API_URL = "http://localhost:8000";
+// All browser API and SSE traffic goes through the same origin as the UI.
+// Nginx forwards /api/ and /documents/ to FastAPI. This also works when
+// a TLS proxy or load balancer is placed in front of the frontend.
+const API_URL = window.location.origin;
 
 async function apiFetch(path, options = {}) {
     const opts = {

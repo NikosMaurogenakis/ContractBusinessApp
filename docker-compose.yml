@@ -9,7 +9,7 @@ services:
     depends_on:
       - backend
     volumes:
-      - ./logos:/usr/share/nginx/html/logos
+      - ${FASTSIGN_LOGOS_HOST_PATH:-./logos}:/usr/share/nginx/html/logos:ro
 
   tailwind:
     image: node:18-alpine
@@ -54,24 +54,70 @@ services:
   backend:
     build:
       context: ./backend
-    container_name: fastsign-backend
+    # Scale locally with: docker compose up -d --build --scale backend=2
+    # Instances share the existing PDF bind mounts and Redis/PostgreSQL.
+    # Keep the backend on the private Docker network: the Nginx frontend is
+    # the only HTTP entry point, so untrusted clients cannot forge proxy IPs.
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --proxy-headers
+      - --forwarded-allow-ips
+      - "*"
     restart: unless-stopped
     env_file:
       - .env
     environment:
       REDIS_URL: redis://redis:6379/0
-    ports:
-      - "8000:8000"
+    # No published API port: replicas can share port 8000 on the Docker
+    # network, and only the trusted Nginx proxy can set forwarding headers.
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=8).read()"]
+      interval: 20s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # Point these host paths at a *mounted shared filesystem* when deploying
+    # multiple Docker hosts. Defaults preserve all existing local documents.
     volumes:
-      - ./backend/uploads:/app/uploads
-      - ./signed_documents:/app/signed_documents
-      - ./templates_storage:/app/templates_storage
-      - ./logos:/app/logos
+      - ${FASTSIGN_UPLOADS_HOST_PATH:-./backend/uploads}:/app/uploads
+      - ${FASTSIGN_SIGNED_HOST_PATH:-./signed_documents}:/app/signed_documents
+      - ${FASTSIGN_TEMPLATES_HOST_PATH:-./templates_storage}:/app/templates_storage
+      - ${FASTSIGN_LOGOS_HOST_PATH:-./logos}:/app/logos
+
+
+  worker:
+    build:
+      context: ./backend
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Point these host paths at a *mounted shared filesystem* when deploying
+    # multiple Docker hosts. Defaults preserve all existing local documents.
+    volumes:
+      - ${FASTSIGN_UPLOADS_HOST_PATH:-./backend/uploads}:/app/uploads
+      - ${FASTSIGN_SIGNED_HOST_PATH:-./signed_documents}:/app/signed_documents
+      - ${FASTSIGN_TEMPLATES_HOST_PATH:-./templates_storage}:/app/templates_storage
+      - ${FASTSIGN_LOGOS_HOST_PATH:-./logos}:/app/logos
 
 volumes:
   postgres_data:
