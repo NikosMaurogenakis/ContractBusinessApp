@@ -1,9 +1,10 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Boolean, Float, Date, Index
+from sqlalchemy import (Column, Integer, String, ForeignKey, DateTime, Boolean, Float, Date, Index, Text, event)
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from datetime import datetime, timezone
 from app.db.database import Base
 import uuid
+from app.functions import normalize_text
 
 class User(Base):
     __tablename__ = "users"
@@ -73,6 +74,8 @@ class Document(Base):
     signed_file_url = Column(String, nullable=True)
     
     signer_email = Column(String, nullable=True)
+    title_search = Column(Text, nullable=False, default="")
+    signer_email_search = Column(Text, nullable=False, default="")
     email_sent_at = Column(DateTime(timezone=True), nullable=True)
     expires_on = Column(Date, nullable=True)
     status = Column(String, default="pending")
@@ -93,6 +96,8 @@ class Document(Base):
     payment = relationship("DocumentPayment", back_populates="document", uselist=False, cascade="all, delete-orphan")
     
     owner = relationship("User", back_populates="documents")
+
+Index("ix_documents_owner_active_created", Document.owner_id, Document.created_at.desc(), Document.id.desc(), postgresql_where=(Document.is_deleted == False))
 
 class DocumentPayment(Base):
     __tablename__ = "document_payments"
@@ -203,6 +208,8 @@ class DocumentActivity(Base):
     created_at = Column(DateTime(timezone=True),server_default=func.now(),nullable=False)
     document = relationship("Document",back_populates="activities")
 
+Index("ix_document_activities_document_created", DocumentActivity.document_id, DocumentActivity.created_at.desc(), DocumentActivity.id.desc())
+
 class Template(Base):
     __tablename__ = "templates"
 
@@ -217,6 +224,8 @@ class Template(Base):
     pdf_fields = relationship("TemplatePdfField", back_populates="template", cascade="all, delete-orphan")
 
     owner = relationship("User", back_populates="templates")
+
+Index("ix_templates_owner_created", Template.owner_id, Template.created_at.desc())
 
 class ActivityLog(Base):
     __tablename__ = "activity_logs"
@@ -349,6 +358,8 @@ class TemplateSignatureField(Base):
     y = Column(Float, nullable=False)
 
     template = relationship("Template", back_populates="signature_fields")
+
+Index("ix_template_signature_fields_template", TemplateSignatureField.template_id)
 
 class DocumentSignatureField(Base):
     __tablename__ = "document_signature_fields"
@@ -522,4 +533,12 @@ class TemplatePdfField(Base):
 
     recipient_field = relationship(
         "TemplateRecipientField"
+    )
+    
+@event.listens_for(Document, "before_insert")
+@event.listens_for(Document, "before_update")
+def populate_document_search(_mapper, _connection, document):
+    document.title_search = normalize_text(document.title)
+    document.signer_email_search = normalize_text(
+        document.signer_email
     )

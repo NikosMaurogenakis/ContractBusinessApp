@@ -162,7 +162,7 @@ const uploadSendEmailBtn = document.getElementById('upload-send-email-btn');
 
 function openUploadShareModal(secureToken) {
     if (!checkTokenExp()) return;
-    currentDocumentUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
+    currentDocumentUrl = `${window.location.origin}/sign.html?token=${secureToken}`;
     document.getElementById('upload-client-email-input').value = "";
     document.getElementById('upload-email-error-msg').classList.add('hidden');
     document.getElementById('upload-email-success-msg').classList.add('hidden');
@@ -312,7 +312,7 @@ let currentDocumentUrl = "";
 
 function openShareModal(secureToken, paymentAmount = null) {
     if (!checkTokenExp()) return;
-    currentDocumentUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
+    currentDocumentUrl = `${window.location.origin}/sign.html?token=${secureToken}`;
     document.getElementById('client-email-input').value = "";
 
     shareModal.classList.remove('pointer-events-none', 'opacity-0');
@@ -4266,7 +4266,7 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
         ? `${API_URL}/documents/view-signed/${docData.secure_token}`
         : `${API_URL}/documents/view/${docData.secure_token}`;
 
-    const signUrl = `http://localhost:8080/sign.html?token=${docData.secure_token}`;
+    const signUrl = `${window.location.origin}/sign.html?token=${docData.secure_token}`;
 
     const statusColor = isSigned
         ? 'bg-green-500'
@@ -6238,7 +6238,7 @@ async function processTemplateUse(action) {
         if (!res.ok) throw new Error("Failed to create document.");
         const data = await res.json();
         const secureToken = data.secure_token;
-        const signUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
+        const signUrl = `${window.location.origin}/sign.html?token=${secureToken}`;
 
         if (nameInput && nameInput !== currentUseTemplateOriginalTitle) {
             await apiFetch(`/documents/${secureToken}/rename`, {

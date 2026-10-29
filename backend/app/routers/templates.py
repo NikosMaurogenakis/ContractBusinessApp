@@ -41,14 +41,44 @@ def _reserve_creation_or_429(
         )
 
 @router.get("/all")
-def get_user_templates(db: Session = Depends(get_db), current_user = Depends(get_current_user)):
-    templates = db.query(Template).filter(Template.owner_id == current_user.id).order_by(Template.created_at.desc()).all()
-    return [{
-        "id": t.id,
-        "title": t.title,
-        "created_at": t.created_at.isoformat() if t.created_at else None,
-        "has_signature_position": len(t.signature_fields) > 0
-    } for t in templates]
+def get_user_templates(
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
+):
+    has_positions = (
+        db.query(TemplateSignatureField.id)
+        .filter(
+            TemplateSignatureField.template_id == Template.id
+        )
+        .exists()
+    )
+
+    rows = (
+        db.query(
+            Template.id,
+            Template.title,
+            Template.created_at,
+            has_positions.label("has_signature_position")
+        )
+        .filter(Template.owner_id == current_user.id)
+        .order_by(Template.created_at.desc())
+        .all()
+    )
+
+    return [
+        {
+            "id": row.id,
+            "title": row.title,
+            "created_at": (
+                row.created_at.isoformat()
+                if row.created_at else None
+            ),
+            "has_signature_position": bool(
+                row.has_signature_position
+            )
+        }
+        for row in rows
+    ]
 
 @router.post("/upload")
 @limiter.limit("100/hour")
@@ -78,7 +108,7 @@ async def upload_template(request: Request, file: UploadFile = File(...), db: Se
     except Exception:
         raise HTTPException(status_code=400, detail="Security Alert: Corrupted or disguised file detected.")
 
-    filename = f"{uuid.uuid4()}_{safe_filename}"
+    filename = f"{uuid.uuid4().hex}.pdf"
     file_path = os.path.join(TEMPLATE_DIR, filename)
     with open(file_path, "wb") as buffer:
         buffer.write(file_bytes)
@@ -367,13 +397,24 @@ async def set_template_recipient_fields(
 
         field = None
 
-        # When editing a template directly,
-        # preserve the existing field ID.
+        # An explicitly supplied ID must belong to this template.
         if item.id is not None:
             field = existing_by_id.get(item.id)
 
-        # Fallback for older frontend / template sync.
-        if field is None:
+            if field is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid recipient field id for this template"
+                )
+
+            if field.id in seen_ids:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Duplicate recipient field id"
+                )
+
+        # Preserve backwards compatibility for fields without IDs.
+        else:
             candidate = existing_by_label.get(
                 normalized_label
             )

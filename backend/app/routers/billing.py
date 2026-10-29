@@ -45,13 +45,25 @@ def create_checkout_session(request: schemas.CheckoutRequest, current_user: mode
                 return {"url": session.url}
             raise e
 
-    except stripe.error.StripeError as e:
-        print(f"Stripe API Error: {e.user_message or str(e)}")
-        raise HTTPException(status_code=400, detail=e.user_message or str(e))
-    except Exception as e:
-        print(f"Server Error: {str(e)}")
-        raise HTTPException(status_code=400, detail=str(e))
+    except stripe.error.StripeError as exc:
+        print(
+            f"Stripe checkout error: {type(exc).__name__}",
+            flush=True
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to start checkout. Please try again."
+        )
 
+    except Exception as exc:
+        print(
+            f"Unexpected checkout error: {type(exc).__name__}",
+            flush=True
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="Payment service temporarily unavailable."
+        )
 
 @router.post("/create-portal-session")
 def create_portal_session(current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -71,7 +83,7 @@ def create_portal_session(current_user: models.User = Depends(get_current_user),
             current_user.subscription_plan = "free"
             db.commit()
             raise HTTPException(status_code=400, detail="Billing profile not found. Your account has been reset to Free. Please refresh.")
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=502, detail="Unable to open the billing portal right now.")
     except Exception as e:
         raise HTTPException(status_code=400, detail="An error occurred with the billing portal.")
 

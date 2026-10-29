@@ -167,9 +167,16 @@ def get_current_user(request: Request, response: Response, db: Session = Depends
             samesite="strict"
         )
 
+        cookie_header = response.headers.get("set-cookie")
+
         raise HTTPException(
             status_code=401,
-            detail="session_invalidated"
+            detail="session_invalidated",
+            headers=(
+                {"Set-Cookie": cookie_header}
+                if cookie_header
+                else None
+            )
         )
 
     if not user.is_verified:

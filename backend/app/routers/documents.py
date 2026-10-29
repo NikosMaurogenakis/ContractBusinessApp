@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import EmailStr
 from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import or_
 from datetime import datetime, timedelta, timezone
 from app.db.models import Document, User, Template, ActivityLog, DocumentActivity, DocumentSignatureField, DocumentSigner, DocumentRecipientField, DocumentRecipientFieldValue, DocumentPdfField
 from app.db import models
@@ -454,10 +455,18 @@ def _document_list_item(
     document: Document
 ):
     data = {
-        column.name:
-            getattr(document, column.name)
-        for column
-        in Document.__table__.columns
+        "secure_token": document.secure_token,
+        "title": document.title,
+        "status": document.status,
+        "signer_email": document.signer_email,
+        "email_sent_at": document.email_sent_at,
+        "expires_on": document.expires_on,
+        "created_at": document.created_at,
+        "signed_at": document.signed_at,
+        "reminder_sent": document.reminder_sent,
+        "is_viewed": document.is_viewed,
+        "is_deleted": document.is_deleted,
+        "deleted_at": document.deleted_at,
     }
 
     payment = document.payment
@@ -576,19 +585,36 @@ def get_all_documents(skip: int = 0, limit: int = 6, search: str = "", current_u
 
     if search.strip():
         normalized_search = normalize_text(search.strip())
-        all_docs = query.options(
-            selectinload(Document.payment),
-            selectinload(Document.signers)
-        ).order_by(Document.created_at.desc(), Document.id.desc()).all()
 
-        filtered_docs = [
-            doc for doc in all_docs
-            if normalized_search in normalize_text(doc.title)
-            or (doc.signer_email and normalized_search in normalize_text(doc.signer_email))
-        ]
+        search_query = query.filter(
+            or_(
+                Document.title_search.contains(
+                    normalized_search,
+                    autoescape=True
+                ),
+                Document.signer_email_search.contains(
+                    normalized_search,
+                    autoescape=True
+                )
+            )
+        )
 
-        total_docs = len(filtered_docs)
-        paginated_docs = filtered_docs[skip:skip + limit]
+        total_docs = search_query.count()
+
+        paginated_docs = (
+            search_query
+            .options(
+                selectinload(Document.payment),
+                selectinload(Document.signers)
+            )
+            .order_by(
+                Document.created_at.desc(),
+                Document.id.desc()
+            )
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
     else:
         total_docs = query.count()
         paginated_docs = query.options(
@@ -4004,8 +4030,14 @@ async def remove_document_signer(secure_token: str, signer_id: str, db: Session 
     if signer.status == "signed":
         raise HTTPException(status_code=400, detail="Cannot remove a signer who has already signed")
 
-    db.query(DocumentSignatureField).filter(DocumentSignatureField.signer_id == signer_id).delete()
-    db.query(DocumentPdfField).filter(DocumentPdfField.signer_id == signer_id).delete(synchronize_session=False)
+    db.query(DocumentSignatureField).filter(
+        DocumentSignatureField.document_id == document.id,
+        DocumentSignatureField.signer_id == signer_id
+    ).delete(synchronize_session=False)
+    db.query(DocumentPdfField).filter(
+        DocumentPdfField.document_id == document.id,
+        DocumentPdfField.signer_id == signer_id
+    ).delete(synchronize_session=False)
     db.delete(signer)
     db.commit()
 

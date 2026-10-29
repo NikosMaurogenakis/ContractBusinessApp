@@ -1,11 +1,11 @@
-import asyncio
-import os
+import asyncio, os
 from datetime import datetime, timedelta, timezone
 from app.db import models
 from app.db.database import SessionLocal
 from app.services.email_service import send_reminder_email, send_multi_signer_reminder_email
 from app.services.email_abuse import (OutboundEmailLimitExceeded, reserve_outbound_emails)
 from app.services.realtime import (notify_document_event)
+from sqlalchemy.orm import joinedload
 
 def _is_document_expired(document) -> bool:
     if document.status == "signed":
@@ -39,16 +39,22 @@ def _add_document_activity(
 
 async def check_for_reminders():
     while True:
+        db = None
+
         try:
             db = SessionLocal()
 
-            pending_docs = db.query(models.Document).join(models.User).filter(
+            pending_docs = (
+                db.query(models.Document)
+                .options(joinedload(models.Document.owner))
+                .join(models.User)
+                .filter(
                 models.Document.status == "pending",
                 models.Document.signer_email.isnot(None),
                 models.Document.email_sent_at.isnot(None),
                 models.Document.reminder_sent == False,
                 models.User.automated_reminders == True
-            ).all()
+            ).all())
 
             now = datetime.now(timezone.utc)
             pending_docs = [
@@ -103,18 +109,28 @@ async def check_for_reminders():
                     "reminder_sent"
                 )
 
-            db.close()
         except Exception as e:
             print(f"Error in background reminder task: {e}")
+        finally:
+            if db is not None:
+                db.close()
 
         await asyncio.sleep(10)
 
 async def check_for_reminders_multi_signer():
     while True:
+        db = None
+
         try:
             db = SessionLocal()
 
-            pending_signers = db.query(models.DocumentSigner).join(
+            pending_signers = (
+                db.query(models.DocumentSigner)
+                .options(
+                    joinedload(models.DocumentSigner.document)
+                    .joinedload(models.Document.owner)
+                )
+                .join(
                 models.Document, models.DocumentSigner.document_id == models.Document.id
             ).join(
                 models.User, models.Document.owner_id == models.User.id
@@ -125,7 +141,7 @@ async def check_for_reminders_multi_signer():
                 models.Document.status == "pending",
                 models.Document.is_deleted == False,
                 models.User.automated_reminders == True
-            ).all()
+            ).all())
 
             now = datetime.now(timezone.utc)
             pending_signers = [
@@ -143,7 +159,7 @@ async def check_for_reminders_multi_signer():
             ]
 
             for signer in pending_signers:
-                document = db.query(models.Document).filter(models.Document.id == signer.document_id).first()
+                document = signer.document
                 if not document:
                     continue
                 try:
@@ -184,14 +200,18 @@ async def check_for_reminders_multi_signer():
                     "reminder_sent"
                 )
 
-            db.close()
         except Exception as e:
             print(f"Error in background multi-signer reminder task: {e}")
+        finally:
+            if db is not None:
+                db.close()
 
         await asyncio.sleep(10)
 
 async def cleanup_deleted_documents():
     while True:
+        db = None
+
         try:
             db = SessionLocal()
 
@@ -280,9 +300,10 @@ async def cleanup_deleted_documents():
                         f"{len(expired_docs)} documents."
                     )
 
-            db.close()
-
         except Exception as e:
             print(f"Error in background cleanup task: {e}")
+        finally:
+            if db is not None:
+                db.close()
 
         await asyncio.sleep(86400)

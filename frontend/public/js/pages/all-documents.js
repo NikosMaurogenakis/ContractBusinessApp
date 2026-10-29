@@ -811,7 +811,7 @@ let currentDocumentUrl = "";
 
 function openShareModal(token, paymentAmount = null) {
     if (!checkTokenExp()) return;
-    currentDocumentUrl = `http://localhost:8080/sign.html?token=${token}`;
+    currentDocumentUrl = `${window.location.origin}/sign.html?token=${token}`;
     document.getElementById('share-modal').classList.remove('hidden');
 
     document.getElementById('client-email-input').value = "";
@@ -5529,7 +5529,7 @@ async function processTemplateUse(action) {
         if (!res.ok) throw new Error("Failed to create document.");
         const data = await res.json();
         const secureToken = data.secure_token;
-        const signUrl = `http://localhost:8080/sign.html?token=${secureToken}`;
+        const signUrl = `${window.location.origin}/sign.html?token=${secureToken}`;
 
         if (nameInput && nameInput !== currentUseTemplateOriginalTitle) {
             await apiFetch(`/documents/${secureToken}/rename`, {
@@ -5788,12 +5788,11 @@ function generateAgreementRow(docData, isFirst = false) {
     
     const expirationHtml = getExpirationHtml(docData.expires_on, isSigned || isInactive);
     const paymentHtml = getPaymentChipHtml(docData, isSigned, isInactive, isExpired);
-    const localToken = localStorage.getItem('fastsign_logged_in');
     const previewUrl = isSigned
-        ? `${API_URL}/documents/view-signed/${docData.secure_token}?auth=${localToken}`
-        : `${API_URL}/documents/view/${docData.secure_token}?auth=${localToken}`;
+        ? `${API_URL}/documents/view-signed/${docData.secure_token}`
+        : `${API_URL}/documents/view/${docData.secure_token}`;
 
-    const signUrl = `http://localhost:8080/sign.html?token=${docData.secure_token}`;
+    const signUrl = `${window.location.origin}/sign.html?token=${docData.secure_token}`;
 
     const statusColor = isSigned
         ? 'bg-green-500'
