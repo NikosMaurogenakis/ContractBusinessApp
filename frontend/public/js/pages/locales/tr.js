@@ -55,10 +55,10 @@ window.FastSignLocales.tr = {
     agreementDeclinedMessage: 'Bu sözleşmeyi reddettiniz. Gönderen bilgilendirildi.',
 
     documentSigned: 'Belge İmzalandı!',
-    allSignersCompleted: 'Tüm imzalayanlar bu sözleşmeyi tamamladı. Bir kopyası e-posta adresinize gönderildi.',
+    allSignersCompleted: 'Tüm imzalayanlar bu sözleşmeyi imzaladı.',
     downloadSignedDocument: 'İmzalanmış Belgeyi İndir',
     alreadySigned: 'Bu belgeyi zaten imzaladınız',
-    waitingOtherSigners: 'Diğer imzalayanların bu sözleşmeyi tamamlamasını bekliyoruz. Herkes imzaladığında size e-posta ile bir kopya gönderilecek.',
+    waitingOtherSigners: 'Diğer imzalayanların bu sözleşmeyi imzalamasını bekliyoruz.',
 
     checkboxRequired: 'Devam etmek için bu kutuyu işaretleyin.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.tr = {
     declineAgreement: 'Sözleşmeyi Reddet',
 
     successTitle: 'Belge İmzalandı!',
-    successMessagePrefix: 'İmzanız güvenli bir şekilde kaydedildi ve yasal olarak ',
-    successMessageSuffix: ' ile ilişkilendirildi. Bir kopyası otomatik olarak gönderene gönderildi.',
+    successMessagePrefix: 'Elektronik imzanız şu belge için kaydedildi: ',
+    successMessageSuffix: '.',
     yourDocument: 'belgeniz',
     downloadSignedPdf: 'İmzalanmış PDF Kopyasını İndir',
     safeClose: 'Artık bu tarayıcı sekmesini güvenle kapatabilirsiniz.',

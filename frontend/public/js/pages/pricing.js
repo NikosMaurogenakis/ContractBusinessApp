@@ -98,6 +98,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         localStorage.setItem('fastsign_cookies_choice_date', new Date().toISOString());
         notice?.classList.add('translate-y-full');
     };
-    document.getElementById('accept-cookies')?.addEventListener('click', () => choose('accepted'));
+    document.getElementById('accept-cookies')?.addEventListener('click', () => choose('acknowledged'));
     document.getElementById('decline-cookies')?.addEventListener('click', () => choose('declined'));
 });

@@ -1,0 +1,10 @@
+.env
+.env.*
+*.p12
+**/*.p12
+*.pfx
+**/*.pfx
+*.pem
+**/*.pem
+*.key
+**/*.key

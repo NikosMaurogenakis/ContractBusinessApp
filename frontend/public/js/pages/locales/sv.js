@@ -55,10 +55,10 @@ window.FastSignLocales.sv = {
     agreementDeclinedMessage: 'Du har avvisat detta avtal. Avsändaren har meddelats.',
 
     documentSigned: 'Dokumentet har signerats!',
-    allSignersCompleted: 'Alla signerare har slutfört detta avtal. En kopia har skickats till din e-postadress.',
+    allSignersCompleted: 'Alla undertecknare har signerat detta avtal.',
     downloadSignedDocument: 'Ladda ner signerat dokument',
     alreadySigned: 'Du har redan signerat',
-    waitingOtherSigners: 'Vi väntar på att de andra signerarna ska slutföra avtalet. Du får en kopia via e-post när alla har signerat.',
+    waitingOtherSigners: 'Vi väntar på att de övriga undertecknarna signerar avtalet.',
 
     checkboxRequired: 'Markera den här rutan för att fortsätta.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.sv = {
     declineAgreement: 'Avvisa avtalet',
 
     successTitle: 'Dokumentet har signerats!',
-    successMessagePrefix: 'Din signatur har registrerats säkert och är juridiskt kopplad till ',
-    successMessageSuffix: '. En kopia har automatiskt skickats till avsändaren.',
+    successMessagePrefix: 'Din elektroniska underskrift har registrerats för dokumentet ',
+    successMessageSuffix: '.',
     yourDocument: 'ditt dokument',
     downloadSignedPdf: 'Ladda ner signerad PDF-kopia',
     safeClose: 'Du kan nu stänga den här webbläsarfliken på ett säkert sätt.',

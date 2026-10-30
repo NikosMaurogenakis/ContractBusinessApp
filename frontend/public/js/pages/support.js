@@ -19,7 +19,8 @@ if (supportForm) {
         e.preventDefault();
 
         const email = document.getElementById('email').value.trim();
-        const doc_link = document.getElementById('doc_link').value.trim();
+        const privacy_request_type = document.getElementById('privacy-request-type')?.value || null;
+        const doc_link = null;
         const message = document.getElementById('message').value.trim();
 
         const originalText = submitBtn.textContent;
@@ -31,11 +32,14 @@ if (supportForm) {
         try {
             const response = await apiFetch('/api/support', {
                 method: 'POST',
-                body: { email, doc_link, message }
+                body: { email, doc_link, message, privacy_request_type }
             });
 
             if (response.ok) {
-                responseMsg.textContent = "Message sent! We will get back to you soon.";
+                const data = await response.json();
+                responseMsg.textContent = privacy_request_type
+                    ? `Privacy request recorded (reference: ${data.reference}). Identity verification may be required.`
+                    : `Support ticket recorded (reference: ${data.reference}). We will get back to you soon.`;
                 responseMsg.className = "text-center text-sm font-semibold mt-4 text-green-600";
                 responseMsg.classList.remove('hidden');
             } else {

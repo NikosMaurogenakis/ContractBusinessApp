@@ -17,7 +17,7 @@ from app.services.pdf_service import (
 )
 from app.services.pdf_constraints import validated_pdf_filename, require_existing_pdf_pages, pdf_page_count
 from app.services.pdf_preview_cache import render_pdf_preview
-from app.services.file_storage import atomic_write_bytes, atomic_copy_file, remove_files_best_effort
+from app.services.file_storage import atomic_write_bytes, atomic_copy_file, remove_files_best_effort, enqueue_file_deletions
 from app.services.email_service import send_multi_signer_reminder_email, send_reminder_email, create_signing_magic_token
 from app.services.email_abuse import (OutboundEmailLimitExceeded, reserve_outbound_emails)
 from app.services.account_abuse import (AccountCreationLimitExceeded, reserve_account_creations)
@@ -3366,7 +3366,8 @@ async def delete_document(
 def get_trash(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
     deleted_docs = db.query(Document).filter(
         Document.owner_id == current_user.id,
-        Document.is_deleted == True
+        Document.is_deleted == True,
+        Document.deleted_at > datetime.now(timezone.utc) - timedelta(days=7)
     ).order_by(Document.deleted_at.desc()).all()
 
     return [
@@ -3389,6 +3390,9 @@ async def restore_document(secure_token: str, db: Session = Depends(get_db), cur
 
     if not document:
         raise HTTPException(status_code=404, detail="Document not found in trash.")
+
+    if document.deleted_at and document.deleted_at <= datetime.now(timezone.utc) - timedelta(days=7):
+        raise HTTPException(status_code=410, detail="Document can no longer be restored.")
 
     document.is_deleted = False
     document.deleted_at = None
@@ -3635,6 +3639,7 @@ async def permanently_delete_document(secure_token: str, db: Session = Depends(g
 
     # Never delete a PDF before the database has committed its deletion.
     file_paths_to_delete = (document.file_url, document.signed_file_url)
+    enqueue_file_deletions(db, file_paths_to_delete)
 
     db.query(DocumentPdfField).filter(DocumentPdfField.document_id == document.id).delete(synchronize_session=False)
     

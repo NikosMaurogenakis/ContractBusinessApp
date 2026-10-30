@@ -1348,9 +1348,43 @@ document.getElementById('logout-all-devices')?.addEventListener('click', async f
         document.getElementById('logout-all-password').value = '';
     }
 });
+
 // Explicit listeners instead of inline HTML handlers; compatible with enforced CSP.
 document.getElementById('open-delete-account-modal-btn')?.addEventListener('click', openDeleteAccountModal);
 document.getElementById('close-delete-account-modal-btn')?.addEventListener('click', closeDeleteAccountModal);
 document.getElementById('acknowledge-downgrade-btn')?.addEventListener('click', () => {
     document.getElementById('downgrade-modal')?.classList.add('hidden');
+});
+
+document.getElementById('download-privacy-export')?.addEventListener('click', async function () {
+    if (!checkTokenExp()) return;
+    const input = document.getElementById('privacy-export-password');
+    if (!input.value) return showToast('Enter your current password.', 'error');
+
+    this.disabled = true;
+    try {
+        const response = await apiFetch('/api/auth/privacy/export', {
+            method: 'POST',
+            body: { current_password: input.value }
+        });
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(error.detail || 'Could not export account data.');
+        }
+
+        const url = URL.createObjectURL(await response.blob());
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'fastsign-account-data.json';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Account data downloaded.', 'success');
+    } catch (error) {
+        showToast(error.message || 'Export failed.', 'error');
+    } finally {
+        input.value = '';
+        this.disabled = false;
+    }
 });

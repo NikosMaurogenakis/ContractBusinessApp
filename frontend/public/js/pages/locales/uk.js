@@ -55,10 +55,10 @@ window.FastSignLocales.uk = {
     agreementDeclinedMessage: 'Ви відхилили цю угоду. Відправника повідомлено.',
 
     documentSigned: 'Документ підписано!',
-    allSignersCompleted: 'Усі підписанти завершили підписання цієї угоди. Копію надіслано на вашу електронну адресу.',
+    allSignersCompleted: 'Усі підписанти підписали цю угоду.',
     downloadSignedDocument: 'Завантажити підписаний документ',
     alreadySigned: 'Ви вже підписали цей документ',
-    waitingOtherSigners: 'Ми очікуємо, поки інші підписанти завершать цю угоду. Після того як усі підпишуть, ви отримаєте копію електронною поштою.',
+    waitingOtherSigners: 'Очікуємо, поки решта підписантів підпишуть цю угоду.',
 
     checkboxRequired: 'Установіть цей прапорець, щоб продовжити.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.uk = {
     declineAgreement: 'Відхилити угоду',
 
     successTitle: 'Документ підписано!',
-    successMessagePrefix: 'Ваш підпис безпечно записано та юридично пов’язано з ',
-    successMessageSuffix: '. Копію автоматично надіслано відправнику.',
+    successMessagePrefix: 'Ваш електронний підпис зареєстровано для документа ',
+    successMessageSuffix: '.',
     yourDocument: 'вашим документом',
     downloadSignedPdf: 'Завантажити підписану копію PDF',
     safeClose: 'Тепер ви можете безпечно закрити цю вкладку браузера.',

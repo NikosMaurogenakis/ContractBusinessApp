@@ -55,10 +55,10 @@ window.FastSignLocales.de = {
     agreementDeclinedMessage: 'Sie haben diese Vereinbarung abgelehnt. Der Absender wurde benachrichtigt.',
 
     documentSigned: 'Dokument unterzeichnet!',
-    allSignersCompleted: 'Alle Unterzeichner haben diese Vereinbarung abgeschlossen. Eine Kopie wurde an Ihre E-Mail-Adresse gesendet.',
+    allSignersCompleted: 'Alle Unterzeichner haben diese Vereinbarung unterzeichnet.',
     downloadSignedDocument: 'Unterzeichnetes Dokument herunterladen',
     alreadySigned: 'Sie haben bereits unterschrieben',
-    waitingOtherSigners: 'Wir warten darauf, dass die anderen Unterzeichner diese Vereinbarung abschließen. Sie erhalten eine Kopie per E-Mail, sobald alle unterschrieben haben.',
+    waitingOtherSigners: 'Wir warten darauf, dass die übrigen Unterzeichner diese Vereinbarung unterzeichnen.',
 
     checkboxRequired: 'Bitte aktivieren Sie dieses Kontrollkästchen, um fortzufahren.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.de = {
     declineAgreement: 'Vereinbarung ablehnen',
 
     successTitle: 'Dokument unterzeichnet!',
-    successMessagePrefix: 'Ihre Unterschrift wurde sicher erfasst und rechtsverbindlich mit ',
-    successMessageSuffix: ' verknüpft. Eine Kopie wurde automatisch an den Absender gesendet.',
+    successMessagePrefix: 'Ihre elektronische Unterschrift wurde für das Dokument ',
+    successMessageSuffix: ' erfasst.',
     yourDocument: 'Ihrem Dokument',
     downloadSignedPdf: 'Unterzeichnete PDF herunterladen',
     safeClose: 'Sie können diesen Browser-Tab jetzt sicher schließen.',

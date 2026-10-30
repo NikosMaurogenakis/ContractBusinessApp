@@ -16,3 +16,4 @@ templates_storage/*
 !templates_storage/.gitkeep
 logos/*
 !logos/.gitkeep
+backend/.env.seal

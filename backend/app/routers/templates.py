@@ -12,7 +12,7 @@ from app.core.security import limiter, get_current_user
 from app.services.realtime import notify_user
 from app.services.pdf_constraints import validated_pdf_filename, require_existing_pdf_pages, pdf_page_count
 from app.services.pdf_preview_cache import render_pdf_preview
-from app.services.file_storage import atomic_write_bytes, atomic_copy_file, remove_files_best_effort
+from app.services.file_storage import atomic_write_bytes, atomic_copy_file, remove_files_best_effort, enqueue_file_deletions
 from app.services.account_abuse import (AccountCreationLimitExceeded, reserve_account_creations)
 
 router = APIRouter(prefix="/documents/templates", tags=["Templates"])
@@ -273,6 +273,7 @@ async def delete_template(template_id: str, db: Session = Depends(get_db), curre
         raise HTTPException(status_code=404, detail="Template not found")
 
     file_path_to_delete = template.file_path
+    enqueue_file_deletions(db, (file_path_to_delete,))
     db.delete(template)
     db.commit()
     remove_files_best_effort((file_path_to_delete,))

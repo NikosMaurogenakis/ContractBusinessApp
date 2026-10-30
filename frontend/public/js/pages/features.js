@@ -51,6 +51,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         localStorage.setItem('fastsign_cookies_choice_date', new Date().toISOString());
         cookieNotice?.classList.add('translate-y-full');
     };
-    acceptButton?.addEventListener('click', () => saveChoice('accepted'));
+    acceptButton?.addEventListener('click', () => saveChoice('acknowledged'));
     declineButton?.addEventListener('click', () => saveChoice('declined'));
 });

@@ -3,11 +3,13 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, and_, or_
 from pydantic import BaseModel
+from urllib.parse import urlsplit
+from app.services.file_storage import enqueue_file_deletions
 from app.services.security_alerts import (record_event, warn_repeated_failures, recognize_login_device, DEVICE_COOKIE)
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from jose import jwt, JWTError, ExpiredSignatureError
-import httpx, os, stripe, uuid, re
+import httpx, os, stripe, uuid, re, json
 from io import BytesIO
 from pathlib import Path
 from PIL import Image, UnidentifiedImageError
@@ -40,6 +42,8 @@ class LogoutAllRequest(BaseModel):
 class DeleteAccountRequest(BaseModel):
     current_password: str
 
+class PrivacyExportRequest(BaseModel):
+    current_password: str
 
 def _reserve_auth_or_429(
     db: Session,
@@ -105,14 +109,30 @@ async def register_user(request: Request, user: schemas.UserCreate, db: Session 
         raise HTTPException(status_code=400, detail="Please use a valid email address (Gmail, Outlook, or a work email).")
 
     if settings.RECAPTCHA_SECRET_KEY:
-        async with httpx.AsyncClient() as client:
-            response = await client.post(
-                "https://www.google.com/recaptcha/api/siteverify",
-                data={"secret": settings.RECAPTCHA_SECRET_KEY, "response": user.recaptcha_token}
-            )
-            result = response.json()
-            if (not result.get("success") or result.get("score", 0) < 0.5 or result.get("action") != "register"):
-                raise HTTPException(status_code=400, detail="Security verification failed (Bot activity detected).")
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                captcha_response = await client.post(
+                    "https://www.google.com/recaptcha/api/siteverify",
+                    data={
+                        "secret": settings.RECAPTCHA_SECRET_KEY,
+                        "response": user.recaptcha_token
+                    }
+                )
+            captcha_response.raise_for_status()
+            result = captcha_response.json()
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(status_code=503, detail="Security verification is temporarily unavailable.")
+
+        expected_hostname = urlsplit(settings.FRONTEND_URL).hostname
+
+        if (
+            not isinstance(result, dict)
+            or result.get("success") is not True
+            or result.get("score", 0) < 0.5
+            or result.get("action") != "register"
+            or result.get("hostname") != expected_hostname
+        ):
+            raise HTTPException(status_code=400, detail="Security verification failed.")
     
     _reserve_auth_or_429(
         db,
@@ -257,6 +277,78 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "company_logo_url": current_user.company_logo_url
     }
 
+@router.post("/privacy/export")
+@limiter.limit("3/hour")
+def export_account_data(
+    request: Request,
+    body: PrivacyExportRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    if not verify_password(body.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=400, detail="Incorrect current password")
+
+    def selected(record, names):
+        return {name: getattr(record, name) for name in names.split()}
+
+    user_id = current_user.id
+    documents = db.query(models.Document).filter(models.Document.owner_id == user_id).all()
+    templates = db.query(models.Template).filter(models.Template.owner_id == user_id).all()
+    payments = db.query(models.DocumentPayment).join(models.Document).filter(
+        models.Document.owner_id == user_id
+    ).all()
+    activity = db.query(models.ActivityLog).filter(models.ActivityLog.user_id == user_id).all()
+    security = db.query(models.AccountSecurityEvent).filter(
+        models.AccountSecurityEvent.user_id == user_id
+    ).all()
+    devices = db.query(models.KnownLoginDevice).filter(
+        models.KnownLoginDevice.user_id == user_id
+    ).all()
+
+    data = {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "scope": "Account information and owned-document metadata only; not a complete Article 15 disclosure.",
+        "account": selected(current_user,
+            "id full_name email is_verified created_at last_login company_name "
+            "subscription_plan subscription_end_date billing_cycle email_notifications "
+            "agreement_signed_notifications agreement_declined_notifications "
+            "agreement_opened_notifications payment_received_notifications "
+            "automated_reminders allow_recipient_decline reminder_days"),
+        "documents": [
+            selected(d, "id title status created_at signed_at is_deleted deleted_at expires_on")
+            for d in documents
+        ],
+        "templates": [
+            selected(t, "id title created_at") for t in templates
+        ],
+        "document_payments": [
+            selected(p, "document_id amount_cents currency description status paid_at created_at")
+            for p in payments
+        ],
+        "account_activity": [
+            selected(a, "action details ip_address created_at") for a in activity
+        ],
+        "security_activity": [
+            selected(e, "event_type details ip_address device_label created_at")
+            for e in security
+        ],
+        "known_login_devices": [
+            selected(d, "device_label last_seen_at") for d in devices
+        ],
+        "omitted": (
+            "PDF files, signer and recipient details, security credentials, "
+            "and third-party Stripe records. Request a reviewed copy via Privacy Request."
+        )
+    }
+
+    return Response(
+        content=json.dumps(data, ensure_ascii=False, indent=2, default=str).encode("utf-8"),
+        media_type="application/json",
+        headers={
+            "Content-Disposition": 'attachment; filename="fastsign-account-data.json"',
+            "Cache-Control": "no-store"
+        }
+    )
 
 @router.put("/name")
 def update_profile(data: schemas.ProfileUpdateRequest, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
@@ -548,7 +640,9 @@ def delete_user_account(
     if outstanding_payment:
         raise HTTPException(status_code=409, detail="An agreement payment has a pending checkout or is still processing.")
 
-    db.query(models.ActivityLog).filter(models.ActivityLog.user_id == user.id).update({"user_id": None})
+    db.query(models.ActivityLog).filter(
+        models.ActivityLog.user_id == user.id
+    ).delete(synchronize_session=False)
 
     stripe_customer_to_delete = user.stripe_customer_id
     user_docs = db.query(models.Document).filter(models.Document.owner_id == current_user.id).all()
@@ -561,6 +655,11 @@ def delete_user_account(
         file_paths.append(str(logo_path))
 
     try:
+        if stripe_customer_to_delete:
+            db.add(models.PendingStripeCustomerDeletion(
+                stripe_customer_id=stripe_customer_to_delete
+            ))
+        enqueue_file_deletions(db, file_paths)
         for doc in user_docs: db.delete(doc)
         for tpl in user_templates: db.delete(tpl)
         db.delete(user)
@@ -576,19 +675,12 @@ def delete_user_account(
             print(f"Account file cleanup failed: {exc}", flush=True)
     # Only delete the Stripe customer after the local transaction succeeded.
     # Failure is surfaced, not silently claimed as successful Stripe cleanup.
-    stripe_cleanup_complete = True
-    if stripe_customer_to_delete:
-        try:
-            stripe.Customer.delete(stripe_customer_to_delete)
-        except stripe.error.StripeError as exc:
-            stripe_cleanup_complete = False
-            print(f"Stripe customer cleanup requires support: {exc}", flush=True)
 
     response.delete_cookie("fastsign_token", path="/", httponly=True, secure=True, samesite="strict")
     response.delete_cookie(DEVICE_COOKIE, path="/", httponly=True, secure=True, samesite="strict")
     return {
         "message": "FastSign account deleted.",
-        "stripe_cleanup_complete": stripe_cleanup_complete
+        "stripe_customer_cleanup_queued": bool(stripe_customer_to_delete)
     }
 
 

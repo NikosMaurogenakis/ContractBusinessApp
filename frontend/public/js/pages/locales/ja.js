@@ -55,10 +55,10 @@ window.FastSignLocales.ja = {
     agreementDeclinedMessage: 'この契約を辞退しました。送信者に通知されました。',
 
     documentSigned: '文書に署名しました！',
-    allSignersCompleted: 'すべての署名者がこの契約への署名を完了しました。コピーをメールで送信しました。',
+    allSignersCompleted: 'すべての署名者がこの文書への署名を完了しました。',
     downloadSignedDocument: '署名済み文書をダウンロード',
     alreadySigned: 'すでに署名済みです',
-    waitingOtherSigners: '他の署名者がこの契約を完了するのを待っています。全員の署名が完了すると、コピーがメールで送信されます。',
+    waitingOtherSigners: 'ほかの署名者による署名の完了を待っています。',
 
     checkboxRequired: '続行するには、このチェックボックスをオンにしてください。',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.ja = {
     declineAgreement: '契約を辞退',
 
     successTitle: '文書に署名しました！',
-    successMessagePrefix: '署名は安全に記録され、',
-    successMessageSuffix: ' に法的に紐付けられました。コピーが送信者に自動的に送信されました。',
+    successMessagePrefix: '電子署名が次の文書に記録されました：「',
+    successMessageSuffix: '」。',
     yourDocument: 'お客様の文書',
     downloadSignedPdf: '署名済み PDF のコピーをダウンロード',
     safeClose: 'このブラウザタブは安全に閉じることができます。',

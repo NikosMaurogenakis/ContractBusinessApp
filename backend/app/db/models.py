@@ -257,6 +257,47 @@ class Template(Base):
 
 Index("ix_templates_owner_created", Template.owner_id, Template.created_at.desc())
 
+class PendingFileDeletion(Base):
+    __tablename__ = "pending_file_deletions"
+
+    id = Column(Integer, primary_key=True)
+    file_path = Column(String(1024), nullable=False)
+    attempts = Column(Integer, default=0, nullable=False)
+    last_attempt_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+class PendingStripeCustomerDeletion(Base):
+    __tablename__ = "pending_stripe_customer_deletions"
+
+    id = Column(Integer, primary_key=True)
+    stripe_customer_id = Column(String(255), unique=True, nullable=False, index=True)
+    attempts = Column(Integer, default=0, nullable=False)
+    last_attempt_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+class PrivacyRequest(Base):
+    __tablename__ = "privacy_requests"
+
+    id = Column(String(32), primary_key=True, default=lambda: uuid.uuid4().hex)
+    email = Column(String(320), nullable=False, index=True)
+    request_type = Column(String(32), nullable=False)
+    details = Column(Text, nullable=False)
+    status = Column(String(32), nullable=False, default="pending_verification")
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    due_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    verified_at = Column(DateTime(timezone=True), nullable=True)
+    responded_at = Column(DateTime(timezone=True), nullable=True)
+
+class SupportCase(Base):
+    __tablename__ = "support_cases"
+
+    id = Column(String(32), primary_key=True, default=lambda: uuid.uuid4().hex)
+    email = Column(String(320), nullable=False, index=True)
+    message = Column(Text, nullable=False)
+    status = Column(String(20), nullable=False, default="open")
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    closed_at = Column(DateTime(timezone=True), nullable=True)
+    
 class ActivityLog(Base):
     __tablename__ = "activity_logs"
 

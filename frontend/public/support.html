@@ -44,17 +44,31 @@
                     </div>
 
                     <div>
-                        <label for="doc_link" class="block text-sm font-semibold text-[#1A1A1A] mb-2">Document Link <span class="text-gray-400 font-normal">(Optional)</span></label>
-                        <input type="url" id="doc_link" name="doc_link" placeholder="e.g., localhost:8080/sign.html?token=..."
-                            class="w-full px-4 py-3 rounded-lg border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm">
-                        <p class="mt-1 text-xs text-[#8A857A]">If you have an issue with a specific agreement, paste the link here.</p>
+                            <label for="privacy-request-type" class="block text-sm font-semibold mb-2">Request type</label>
+                            <select id="privacy-request-type"
+                                    class="w-full px-4 py-3 rounded-lg border border-gray-300 bg-gray-50 text-sm">
+                                <option value="">General support</option>
+                                <option value="access">Access to personal data</option>
+                                <option value="portability">Data portability</option>
+                                <option value="rectification">Correct personal data</option>
+                                <option value="erasure">Erase personal data</option>
+                                <option value="restriction">Restrict processing</option>
+                                <option value="objection">Object to processing</option>
+                            </select>
+                            <p class="text-xs text-gray-500 mt-2">
+                                For privacy requests, describe your request without attaching identity
+                                documents, passwords or signing links. We may contact you to verify your identity.
+                            </p>
                     </div>
 
                     <div>
                         <label for="message" class="block text-sm font-semibold text-[#1A1A1A] mb-2">How can we help? <span class="text-red-500">*</span></label>
                         <textarea id="message" name="message" rows="5" placeholder="Describe your issue..." required
                             class="w-full px-4 py-3 rounded-lg border border-gray-300 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent transition text-sm resize-none"></textarea>
-                    </div>
+                        <p class="text-xs text-gray-500 mt-2">
+                            Please do not include passwords, signing links or security tokens.
+                        </p>
+                        </div>
 
                     <button type="submit" id="submit-support-btn" class="w-full bg-black text-[#F5F2EB] py-3.5 rounded-xl font-bold text-base hover:bg-gray-800 transition shadow-md hover:shadow-lg">
                         Send Message

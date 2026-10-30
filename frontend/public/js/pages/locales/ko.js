@@ -55,10 +55,10 @@ window.FastSignLocales.ko = {
     agreementDeclinedMessage: '이 계약을 거절했습니다. 발신자에게 알림이 전송되었습니다.',
 
     documentSigned: '문서에 서명했습니다!',
-    allSignersCompleted: '모든 서명자가 이 계약을 완료했습니다. 사본이 이메일로 전송되었습니다.',
+    allSignersCompleted: '모든 서명자가 이 계약에 서명을 완료했습니다.',
     downloadSignedDocument: '서명된 문서 다운로드',
     alreadySigned: '이미 서명했습니다',
-    waitingOtherSigners: '다른 서명자가 이 계약을 완료하기를 기다리고 있습니다. 모든 서명이 완료되면 이메일로 사본을 받게 됩니다.',
+    waitingOtherSigners: '다른 서명자의 서명 완료를 기다리고 있습니다.',
 
     checkboxRequired: '계속하려면 이 확인란을 선택해 주세요.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.ko = {
     declineAgreement: '계약 거절',
 
     successTitle: '문서에 서명했습니다!',
-    successMessagePrefix: '귀하의 서명이 안전하게 기록되어 ',
-    successMessageSuffix: '에 법적으로 연결되었습니다. 사본이 발신자에게 자동으로 전송되었습니다.',
+    successMessagePrefix: '다음 문서에 전자 서명이 기록되었습니다: ',
+    successMessageSuffix: '.',
     yourDocument: '귀하의 문서',
     downloadSignedPdf: '서명된 PDF 사본 다운로드',
     safeClose: '이제 이 브라우저 탭을 안전하게 닫을 수 있습니다.',

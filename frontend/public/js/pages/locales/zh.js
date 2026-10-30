@@ -55,10 +55,10 @@ window.FastSignLocales.zh = {
     agreementDeclinedMessage: '您已拒绝此协议。发件人已收到通知。',
 
     documentSigned: '文档已签署！',
-    allSignersCompleted: '所有签署人均已完成此协议。副本已发送至您的电子邮箱。',
+    allSignersCompleted: '所有签署人均已签署此协议。',
     downloadSignedDocument: '下载已签署文档',
     alreadySigned: '您已签署此文档',
-    waitingOtherSigners: '我们正在等待其他签署人完成此协议。所有人签署完成后，您将通过电子邮件收到一份副本。',
+    waitingOtherSigners: '正在等待其余签署人签署此协议。',
 
     checkboxRequired: '请勾选此复选框以继续。',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.zh = {
     declineAgreement: '拒绝协议',
 
     successTitle: '文档已签署！',
-    successMessagePrefix: '您的签名已安全记录，并具有法律约束力地关联至 ',
-    successMessageSuffix: '。副本已自动发送给发件人。',
+    successMessagePrefix: '您的电子签名已记录于文件“',
+    successMessageSuffix: '”。',
     yourDocument: '您的文档',
     downloadSignedPdf: '下载已签署的 PDF 副本',
     safeClose: '您现在可以安全地关闭此浏览器标签页。',

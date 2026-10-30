@@ -4,6 +4,7 @@ from typing import Optional
 from PIL import Image, ImageDraw
 from pyhanko.sign import signers
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+from app.core.config import settings
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "static")
 
@@ -410,14 +411,18 @@ def get_unicode_font_path():
 
 
 def apply_digital_seal(pdf_path: str):
-    cert_path = find_project_file("fastsign.p12")
+    cert_path = settings.PDF_SEAL_CERT_PATH or find_project_file("fastsign.p12")
+    passphrase = settings.PDF_SEAL_PASSPHRASE
 
-    if not cert_path:
-        raise RuntimeError("Signing certificate fastsign.p12 is unavailable")
+    if not cert_path or not os.path.isfile(cert_path):
+        raise RuntimeError("PDF signing certificate is unavailable")
 
-    # A missing/invalid seal must fail the signing request. The caller signs
-    # only a staged PDF, so an exception leaves the current document intact.
-    signer = signers.SimpleSigner.load_pkcs12(cert_path, passphrase=b'fastsign123')
+    if not passphrase:
+        raise RuntimeError("PDF signing passphrase is not configured")
+
+    signer = signers.SimpleSigner.load_pkcs12(
+        cert_path, passphrase=passphrase.encode("utf-8")
+    )
     if signer is None:
         raise RuntimeError("Could not load the PDF signing certificate")
 

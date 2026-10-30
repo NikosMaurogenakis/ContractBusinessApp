@@ -55,10 +55,10 @@ window.FastSignLocales.el = {
     agreementDeclinedMessage: 'Απορρίψατε αυτή τη συμφωνία. Ο αποστολέας ενημερώθηκε.',
 
     documentSigned: 'Το Έγγραφο Υπογράφηκε!',
-    allSignersCompleted: 'Όλοι οι υπογράφοντες ολοκλήρωσαν αυτή τη συμφωνία. Ένα αντίγραφο στάλθηκε στο email σας.',
+    allSignersCompleted: 'Όλοι οι υπογράφοντες ολοκλήρωσαν την υπογραφή της συμφωνίας.',
     downloadSignedDocument: 'Λήψη Υπογεγραμμένου Εγγράφου',
     alreadySigned: 'Έχετε ήδη υπογράψει',
-    waitingOtherSigners: 'Περιμένουμε τους υπόλοιπους υπογράφοντες να ολοκληρώσουν τη συμφωνία. Θα λάβετε αντίγραφο μέσω email όταν υπογράψουν όλοι.',
+    waitingOtherSigners: 'Περιμένουμε τους υπόλοιπους υπογράφοντες να ολοκληρώσουν την υπογραφή.',
 
     checkboxRequired: 'Επιλέξτε αυτό το πλαίσιο για να συνεχίσετε.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.el = {
     declineAgreement: 'Απόρριψη Συμφωνίας',
 
     successTitle: 'Το Έγγραφο Υπογράφηκε!',
-    successMessagePrefix: 'Η υπογραφή σας καταχωρήθηκε με ασφάλεια και συνδέθηκε νομικά με ',
-    successMessageSuffix: '. Ένα αντίγραφο στάλθηκε αυτόματα στον αποστολέα.',
+    successMessagePrefix: 'Η ηλεκτρονική υπογραφή σας καταχωρήθηκε για το έγγραφο ',
+    successMessageSuffix: '.',
     yourDocument: 'το έγγραφό σας',
     downloadSignedPdf: 'Λήψη Υπογεγραμμένου PDF',
     safeClose: 'Μπορείτε τώρα να κλείσετε με ασφάλεια αυτή την καρτέλα.',

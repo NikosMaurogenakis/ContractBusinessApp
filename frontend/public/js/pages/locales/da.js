@@ -55,10 +55,10 @@ window.FastSignLocales.da = {
     agreementDeclinedMessage: 'Du har afvist denne aftale. Afsenderen er blevet underrettet.',
 
     documentSigned: 'Dokumentet er underskrevet!',
-    allSignersCompleted: 'Alle underskrivere har afsluttet denne aftale. En kopi er blevet sendt til din e-mail.',
+    allSignersCompleted: 'Alle underskrivere har underskrevet aftalen.',
     downloadSignedDocument: 'Download underskrevet dokument',
     alreadySigned: 'Du har allerede underskrevet',
-    waitingOtherSigners: 'Vi venter på, at de øvrige underskrivere afslutter denne aftale. Du modtager en kopi via e-mail, når alle har underskrevet.',
+    waitingOtherSigners: 'Vi venter på, at de øvrige underskrivere underskriver aftalen.',
 
     checkboxRequired: 'Markér dette felt for at fortsætte.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.da = {
     declineAgreement: 'Afvis aftale',
 
     successTitle: 'Dokumentet er underskrevet!',
-    successMessagePrefix: 'Din underskrift er blevet registreret sikkert og juridisk knyttet til ',
-    successMessageSuffix: '. En kopi er automatisk blevet sendt til afsenderen.',
+    successMessagePrefix: 'Din elektroniske underskrift er registreret for dokumentet ',
+    successMessageSuffix: '.',
     yourDocument: 'dit dokument',
     downloadSignedPdf: 'Download underskrevet PDF-kopi',
     safeClose: 'Du kan nu lukke denne browserfane sikkert.',

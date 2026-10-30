@@ -21,50 +21,50 @@ window.FastSignLegalLocales.cs = {
     sessionExpiredMaxAge: 'Z bezpečnostních důvodů jste byli po 60 dnech odhlášeni. Přihlaste se znovu.',
     sessionExpiredInactive: 'Z bezpečnostních důvodů jste byli odhlášeni kvůli neaktivitě. Přihlaste se znovu.',
 
-    lastUpdated: 'Poslední aktualizace: 10. října 2026',
+    lastUpdated: `Poslední aktualizace: 30. října 2026`,
 
     termsPaymentCollectionTitle: 'Platby přijímané prostřednictvím smluv',
-    termsPaymentCollectionBody1: `FastSign umožňuje oprávněným podnikům požadovat a přijímat platby od zákazníků prostřednictvím Stripe Connect. Tyto platby jsou zpracovávány na propojeném účtu Stripe daného podniku, odděleně od plateb za předplatné FastSign.`,
-    termsPaymentCollectionBody2: `FastSign v současnosti za tyto platby neúčtuje žádné další transakční poplatky. Stripe účtuje podniku vlastní poplatky za zpracování plateb. Jejich výše závisí na zemi, platební metodě, typu karty, měně a platném ceníku Stripe.`,
-    termsPaymentCollectionBody3: `Částka zaplacená zákazníkem se může lišit od čisté částky, kterou podnik obdrží. Podniky odpovídají za transakce se svými zákazníky, včetně vrácení peněz a sporů, podle podmínek Stripe a platných právních předpisů. FastSign poskytuje technickou integraci a není prodejcem zboží ani služeb, kterých se smlouva týká. Viz <a href="https://stripe.com/pricing" class="text-black font-semibold hover:underline">ceník Stripe</a>.`,
+    termsPaymentCollectionBody1: `Je-li tato funkce dostupná, podnik může prostřednictvím Stripe Connect požadovat platby od podepisujících nebo zákazníků. Transakce jsou oddělené od předplatného FastSign a zpracovávají se na propojeném účtu Stripe podniku podle podmínek a požadavků způsobilosti Stripe.`,
+    termsPaymentCollectionBody2: `FastSign za tyto platby nyní neúčtuje další poplatek platformy. Stripe může účtovat poplatky za zpracování, směnu měn, spory nebo jiné položky podle země, platební metody a smlouvy propojeného účtu. Tyto náklady mohou snížit čistou částku obdrženou podnikem.`,
+    termsPaymentCollectionBody3: `Podnik odpovídá za prodávané zboží či služby, účtované částky, daně, zákaznickou podporu, vracení peněz a spory podle práva a rozdělení odpovědnosti v podmínkách Stripe. FastSign poskytuje pouze technickou integraci a není prodejcem. Viz <a href="https://stripe.com/pricing" target="_blank" rel="noopener noreferrer" class="text-black font-semibold hover:underline">ceník Stripe</a>.`,
 
     termsTitle: 'Podmínky služby',
 
-    terms1Title: '1. Přijetí podmínek',
-    terms1Body: `Přístupem k FastSign a jeho používáním souhlasíte s tím, že budete vázáni těmito Podmínkami služby. Pokud s podmínkami nesouhlasíte, naši službu nepoužívejte. FastSign poskytuje jednoduchý nástroj pro podepisování PDF určený nezávislým profesionálům.`,
+    terms1Title: `1. Přijetí Podmínek a Smluvní Strany`,
+    terms1Body: `Tyto <strong>Podmínky služby</strong> upravují přístup k FastSign a jeho používání („Služba“). „FastSign“, „my“ a „nás“ označují právního provozovatele uvedeného ve zveřejněných informacích o Službě. Založením účtu či použitím Služby souhlasíte s Podmínkami v rozsahu přípustném právem. Jednáte-li za organizaci, potvrzujete oprávnění ji zastupovat. Úplný právní název, sídlo a kontaktní údaje provozovatele musí být zveřejněny před veřejným spuštěním.`,
 
-    terms2Title: '2. Popis služby',
-    terms2Body: `FastSign umožňuje uživatelům nahrávat dokumenty PDF, vytvářet bezpečné odkazy a získávat jednoduché elektronické podpisy. Obsah nahraných dokumentů nekontrolujeme ani neověřujeme a neneseme za něj právní odpovědnost. Účty Pro zahrnují neomezený celkový počet dokumentů, avšak všechny účty podléhají automatickému omezení rychlosti a zásadám přiměřeného používání (například maximálně 100 operací s dokumenty za hodinu), které chrání stabilitu infrastruktury a zabraňují automatizovanému zneužití. <strong>Dokumenty ručně odstraněné uživatelem nelze obnovit po uplynutí standardní bezpečné retenční lhůty 7 dnů.</strong>`,
+    terms2Title: `2. Služba, Tarify a Přiměřené Užívání`,
+    terms2Body: `FastSign poskytuje nahrávání a správu PDF, šablony, pozvánky k podpisu, jednoduché elektronické podpisy, záznamy činností a případně platby prostřednictvím Stripe Connect. Funkce a limity závisí na tarifu a mohou se do budoucna změnit po odpovídajícím oznámení. „Neomezený“ neznamená povolení zneužívání ani nadměrné automatizace; platí přiměřené bezpečnostní a rychlostní limity. Nekontrolujeme obsah ani pravdivost dokumentů a neposkytujeme právní ověření totožnosti, není-li výslovně uvedeno jinak.`,
 
-    terms3Title: '3. Předplatné a platby',
-    terms3Body: `Naše služba je účtována formou předplatného. Poplatky jsou účtovány předem v pravidelných, opakujících se intervalech. Veškeré platby jsou bezpečně zpracovávány prostřednictvím Stripe. Předplatné můžete kdykoli zrušit v přehledu. Všechny platby jsou konečné a neposkytujeme vrácení peněz.`,
+    terms3Title: `3. Předplatné, Fakturace a Zrušení`,
+    terms3Body: `Placené tarify jsou účtovány za cenu, v měně, intervalu a s daněmi uvedenými při platbě. Platby zpracovává Stripe. Předplatné se obnovuje do zrušení. Zrušení zastaví další obnovy, ale nezaručuje vrácení peněz za běžné období. Povinná zákonná práva na vrácení peněz, odstoupení a ochranu spotřebitele zůstávají zachována. Zkušební doba, obnova a účinnost zrušení vyplývají z informací v účtu a při placení. Placené funkce mohou skončit uplynutím uhrazeného období.`,
 
-    terms4Title: '4. Ochrana dat',
-    terms4Body: `Vaše soukromí je pro nás zásadní. Informace o tom, jak v souladu s globálními standardy shromažďujeme, používáme a ukládáme vaše data a data vašich klientů, naleznete v našich <a href="privacy.html" class="text-black font-semibold hover:underline">Zásadách ochrany osobních údajů</a>.`,
+    terms4Title: `4. Soukromí a Zpracování Údajů`,
+    terms4Body: `FastSign zpracovává údaje účtů, bezpečnosti, fakturace a podpory pro svůj provoz a údaje dokumentů a podepisujících zpravidla jménem zákaznického podniku. Role jsou uvedeny v <a href="privacy.html" class="text-black font-semibold hover:underline">Zásadách ochrany soukromí</a>. Jedná-li FastSign jako zpracovatel, použije se <a href="dpa.html" class="text-black font-semibold hover:underline">Smlouva o zpracování údajů</a>, jakmile bude začleněna do příslušné smlouvy. Podniky musí mít právní základ a podepisující náležitě informovat.`,
 
-    terms5Title: '5. Poskytovatel technologie a neposkytování právního poradenství',
-    terms5Body: `FastSign je poskytovatel technologického softwaru, není advokátní kanceláří a neposkytuje právní poradenství ani právní služby. Poskytované nástroje, šablony a funkce podpisu slouží výhradně k technologickému usnadnění pracovních postupů. Uživatelé a podepisující nesou výhradní odpovědnost za právní platnost, vymahatelnost a soulad dokumentů nahraných nebo podepsaných prostřednictvím služby. Je výhradní odpovědností uživatele určit, zda jednoduché elektronické podpisy poskytované FastSign splňují právní požadavky pro konkrétní smlouvy nebo transakce podle příslušných místních, národních či mezinárodních právních předpisů (například nařízení EU eIDAS nebo amerického zákona ESIGN Act).`,
+    terms5Title: `5. Elektronické Podpisy a Právní Odpovědnost`,
+    terms5Body: `FastSign usnadňuje <strong>prosté elektronické podpisy</strong> a může vytvářet auditní záznamy a kryptografickou pečeť integrity PDF. Nejde o kvalifikovaný elektronický podpis či pečeť, kvalifikované časové razítko ani certifikaci kvalifikovaným poskytovatelem služeb vytvářejících důvěru. Podle článku 25 eIDAS nelze podpisu upřít právní účinky jen proto, že je elektronický; výslovnou rovnocennost vlastnoručnímu podpisu má pouze <em>kvalifikovaný</em> podpis. Platnost a důkazní váha závisejí na právu a okolnostech. Uživatel musí posoudit totožnost, oprávnění a formální i další požadavky. FastSign neposkytuje právní poradenství.`,
 
-    terms6Title: '6. Duševní vlastnictví a zásady DMCA',
-    terms6Body: `FastSign respektuje práva duševního vlastnictví ostatních a očekává totéž od svých uživatelů. Veškerý proprietární software, kód a design související s FastSign je naším výhradním duševním vlastnictvím. Pokud se domníváte, že bylo porušeno vaše autorské právo, zašlete oficiální oznámení DMCA o odstranění výhradně našemu určenému právnímu týmu na adresu <strong>legal@fastsign.com</strong>. FastSign si vyhrazuje právo podat našim poskytovatelům hostingu protioznámení v případě nepravdivých tvrzení.`,
+    terms6Title: `6. Duševní Vlastnictví a Nezákonný Obsah`,
+    terms6Body: `FastSign a jeho poskytovatelé licencí si zachovávají práva k softwaru, značce a původním materiálům Služby. Práva k nahraným dokumentům zůstávají vám; poskytujete nám pouze oprávnění nezbytná k hostování, zpracování, přenosu, zobrazování a zabezpečení obsahu za účelem Služby a plnění zákona. Nenahrávejte nezákonný obsah ani obsah porušující cizí práva. Stížnosti s povinnými náležitostmi lze zaslat přes <a href="support.html" class="text-black font-semibold hover:underline">Podporu</a>. Obsah můžeme přiměřeně omezit za účelem souladu s právem či ochrany Služby.`,
 
     privacyTitle: 'Zásady ochrany osobních údajů',
 
-    privacy1Title: '1. Informace, které shromažďujeme',
-    privacy1Body: `Při používání FastSign shromažďujeme pouze minimální množství dat potřebné k poskytování naší služby elektronického podpisu. Patří sem údaje o účtu (jméno a e-mail) a údaje pro ověření dokumentů (IP adresy, časová razítka zařízení a obrázky podpisů pro právní auditní záznamy).`,
+    privacy1Title: `1. Zpracovávané Osobní Údaje`,
+    privacy1Body: `Podle používání mohou údaje zahrnovat informace účtu a podniku (jméno, e-mail, nastavení), ověřování a bezpečnost (otisky hesel, relace, zařízení, IP, události a stav MFA), obsah PDF a šablon, údaje příjemců a podepisujících (jména, e-maily, obrázky nebo tahy podpisu, časové údaje a činnosti), platební data a identifikátory Stripe i zprávy podpory a žádosti o soukromí. Hesla účtů v podpoře nežádáme. Přesné kategorie závisí na použitých funkcích.`,
 
-    privacy2Title: '2. Jak používáme vaše data',
-    privacy2Body: `Vaše data používáme výhradně k vedení účtu, zpracování plateb prostřednictvím Stripe a vytváření auditních protokolů odolných proti manipulaci pro podepsané PDF smlouvy. Vaše data ani dokumenty nahrané vašimi klienty nikdy neprodáváme, nepronajímáme ani nezpeněžujeme.`,
+    privacy2Title: `2. Účely a Právní Základy`,
+    privacy2Body: `Jako správce zpracovává FastSign údaje účtu a předplatného pro plnění smlouvy, platební a zákonné záznamy pro právní povinnosti a přiměřené bezpečnostní, protifraudové a podpůrné údaje na základě oprávněných zájmů, kde to právo dovoluje. Je-li třeba souhlas, vyžádáme ho a umožníme odvolání. Souhlas s podpisem automaticky nepředstavuje základ pro veškeré související zpracování podle GDPR. Pro dokumenty a podepisující určuje účely a právní základ podnik; FastSign postupuje podle pokynů a DPA. Obsah dokumentů neprodáváme ani nepoužíváme k reklamě třetích stran.`,
 
-    privacy3Title: '3. Ukládání dokumentů a naše role (GDPR)',
-    privacy3Body: `Podle GDPR jedná FastSign u dokumentů, které nahrajete, výhradně jako <strong>Zpracovatel osobních údajů (Data Processor)</strong>, zatímco vy zůstáváte Správcem osobních údajů (Data Controller). Veškerá uživatelská data, PDF smlouvy a záznamy podpisů jsou bezpečně uloženy na cloudových serverech umístěných výhradně v <strong>Evropské unii (například v Německu)</strong>. Všechna data jsou šifrována při přenosu (prostřednictvím SSL/HTTPS) i při uložení. Přístup k podpisovým odkazům je omezen na jedinečné a bezpečné URL adresy vytvořené pro každý dokument.`,
+    privacy3Title: `3. Správce, Zpracovatel a Ukládání`,
+    privacy3Body: `Pro registraci, bezpečnost, předplatné a přímou podporu je provozovatel FastSign zpravidla <strong>správcem</strong>. Pro dokumenty, pozvánky a důkazy podpisu zpracované jménem podniku je obvykle podnik <strong>správcem</strong> a FastSign <strong>zpracovatelem</strong>, jak uvádí <a href="dpa.html" class="text-black font-semibold hover:underline">Smlouva o zpracování údajů</a>. Používáme řízení přístupu a nakonfigurované šifrování přenosu. Údaje o umístění hostingu, šifrování uložených dat a zálohách zveřejníme po ověření produkční infrastruktury; výlučně unijní hosting zatím netvrdíme. Podpisové odkazy jsou citlivé a patří jen zamýšleným adresátům.`,
 
-    privacy4Title: '4. Zásady uchovávání a mazání dat',
-    privacy4Body: `Pokud dokument odstraníte z přehledu, okamžitě se skryje a přístup k němu je odebrán (Soft Delete). Abychom vás chránili před náhodnou ztrátou důležitých právních smluv, odstraněné dokumenty jsou bezpečně uchovávány na našich serverech po dobu <strong>7 dnů</strong>. Po uplynutí této sedmidenní lhůty jsou dokument, jeho záznamy podpisů a veškeré související osobní údaje trvale a nevratně odstraněny z našich aktivních serverů a úložišť (Hard Delete).`,
+    privacy4Title: `4. Uchovávání a Mazání`,
+    privacy4Body: `Aktivní dokumenty a důkazy se uchovávají podle nastavení a rozhodnutí o smazání, s výhradou právních povinností. Koš má umožňovat obnovu po sedm dní; poté úlohy na pozadí odstraňují způsobilé údaje z aktivních systémů, případně se zpožděním při selhání. Pro logy a uzavřené žádosti platí zvláštní lhůty, které musí odpovídat skutečnému nastavení. Pokud existují zálohy, mohou kopie zůstat do jejich vypršení; přístup je omezen a po obnově se mazání opakuje. Právní povinnosti či nároky mohou vyžadovat omezené uchování. Stripe může držet své transakční záznamy.`,
 
-    privacy5Title: '5. Vaše práva (GDPR)',
-    privacy5Body: `Podle globálních zákonů o ochraně soukromí, včetně GDPR, máte právo kdykoli prostřednictvím přehledu nebo kontaktováním podpory získat přístup ke svým osobním údajům, exportovat je nebo požádat o jejich odstranění.`,
+    privacy5Title: `5. Vaše Práva k Osobním Údajům`,
+    privacy5Body: `Podle zákona a po případném ověření totožnosti můžete žádat přístup, opravu, výmaz, omezení, přenositelnost, vznést námitku či odvolat souhlas. Některé údaje lze zobrazit, exportovat nebo smazat v účtu, ale automatický export nemusí být úplný. Žádosti zasílejte přes <a href="support.html" class="text-black font-semibold hover:underline">Podporu</a>. Je-li správcem dokumentu jiný podnik, můžeme vás odkázat na něj a pomoci mu dle DPA. Obvykle odpovídáme do měsíce, s výjimkami a prodlouženími podle zákona. Stížnost můžete podat příslušnému dozorovému úřadu včetně <a href="https://www.dpa.gr/en" target="_blank" rel="noopener noreferrer">řeckého úřadu pro ochranu údajů</a>, je-li příslušný.`,
 
-    privacy6Title: '6. Nezbytné soubory cookie',
-    privacy6Body: `FastSign nepoužívá marketingové ani sledovací soubory cookie. Používáme pouze „nezbytně nutné“ soubory cookie potřebné pro bezpečné fungování platformy (například pro zachování přihlášení) a soubory cookie nastavené naším poskytovatelem plateb Stripe výhradně za účelem prevence podvodů a bezpečného zpracování plateb.`
+    privacy6Title: `6. Cookies a Podobné Technologie`,
+    privacy6Body: `Používáme autentizační a bezpečnostní cookies a úložiště prohlížeče nutné k základním funkcím a volbám. Google reCAPTCHA a Stripe mohou použít podobné technologie proti zneužití, podvodům a při platbě. Nutnost souhlasu závisí na skutečných technologiích a příslušném právu ePrivacy/GDPR. Nepovinné sledovací technologie vyžadující souhlas nesmějí být spuštěny před jeho platným udělením. Potvrzovací banner jej nenahrazuje. Informace a možnosti upravíme po prověření produkčního webu.`
 };

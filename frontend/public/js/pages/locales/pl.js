@@ -55,10 +55,10 @@ window.FastSignLocales.pl = {
     agreementDeclinedMessage: 'Odrzuciłeś tę umowę. Nadawca został powiadomiony.',
 
     documentSigned: 'Dokument podpisany!',
-    allSignersCompleted: 'Wszyscy podpisujący zakończyli podpisywanie tej umowy. Kopia została wysłana na Twój adres e-mail.',
+    allSignersCompleted: 'Wszyscy sygnatariusze podpisali tę umowę.',
     downloadSignedDocument: 'Pobierz podpisany dokument',
     alreadySigned: 'Dokument został już przez Ciebie podpisany',
-    waitingOtherSigners: 'Czekamy, aż pozostali podpisujący zakończą podpisywanie tej umowy. Otrzymasz kopię e-mailem, gdy wszyscy ją podpiszą.',
+    waitingOtherSigners: 'Czekamy na podpisy pozostałych sygnatariuszy.',
 
     checkboxRequired: 'Zaznacz to pole, aby kontynuować.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.pl = {
     declineAgreement: 'Odrzuć umowę',
 
     successTitle: 'Dokument podpisany!',
-    successMessagePrefix: 'Twój podpis został bezpiecznie zarejestrowany i prawnie powiązany z ',
-    successMessageSuffix: '. Kopia została automatycznie wysłana do nadawcy.',
+    successMessagePrefix: 'Twój podpis elektroniczny został zarejestrowany dla dokumentu ',
+    successMessageSuffix: '.',
     yourDocument: 'Twoim dokumentem',
     downloadSignedPdf: 'Pobierz podpisany PDF',
     safeClose: 'Możesz teraz bezpiecznie zamknąć tę kartę przeglądarki.',

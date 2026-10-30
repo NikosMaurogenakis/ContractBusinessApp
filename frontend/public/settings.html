@@ -565,12 +565,38 @@
                 </div>
             </section>
 
+            <!-- Privacy and account data -->
+            <section aria-labelledby="privacy-data-heading">
+                <div class="bg-white rounded-3xl border border-gray-200 p-8">
+                    <h2 id="privacy-data-heading" class="text-lg font-bold mb-2">Privacy &amp; Your Data</h2>
+                    <p class="text-sm text-gray-500 mb-4">
+                        Download account information and document metadata.
+                        This export does not include PDF content or other people's personal data.
+                    </p>
+
+                    <label for="privacy-export-password" class="block text-sm font-semibold mb-2">Current password</label>
+                    <input id="privacy-export-password" type="password"
+                        autocomplete="current-password" maxlength="128"
+                        class="w-full max-w-sm rounded-xl border border-gray-300 px-4 py-3 mb-3" />
+
+                    <div class="flex flex-wrap gap-3 items-center">
+                        <button type="button" id="download-privacy-export"
+                                class="rounded-xl bg-black text-white px-5 py-3 font-semibold">
+                            Download My Account Data
+                        </button>
+                        <a href="support.html" class="text-sm font-semibold underline">
+                            Submit a Privacy Request
+                        </a>
+                    </div>
+                </div>
+            </section>
+
             <!-- Danger Zone -->
             <section aria-labelledby="danger-zone-heading">
                 <div class="bg-red-50 rounded-3xl border border-red-100 p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
                     <div>
                         <h3 class="text-lg font-bold text-red-900 mb-1">Delete Account</h3>
-                        <p class="text-sm text-red-700 font-medium">Permanently delete your account and all documents. This action cannot be undone.</p>
+                        <p class="text-sm text-red-700 font-medium">Permanently delete your FastSign account and stored documents. This action cannot be undone. Stripe-related obligations must be resolved first.</p>
                     </div>
                     <button type="button" id="open-delete-account-modal-btn" class="px-6 py-3 bg-red-600 text-white text-sm font-bold rounded-xl hover:bg-red-700 transition shadow-sm whitespace-nowrap flex-shrink-0">
                         Delete Account
@@ -586,7 +612,8 @@
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
                 </div>
                 <h3 class="text-xl font-bold text-gray-900 mb-2">Delete Entire Account?</h3>
-                <p class="text-sm text-gray-500 mb-4">This action is permanent. Your account and all your uploaded documents will be deleted immediately. You cannot undo this.</p>
+                <p class="text-sm text-gray-500 mb-3">This action permanently removes your FastSign account and documents. File and Stripe cleanup may finish afterward. Active subscriptions, pending payments, and connected Stripe accounts must be resolved first.</p>
+                <p class="text-sm text-gray-500 mb-4">Stripe may retain financial records as required by law. If you have a connected Stripe account, <a href="support.html" class="font-semibold underline">contact support</a> to arrange disconnection before proceeding.</p>
                 <label for="delete-account-password" class="block text-sm font-semibold text-gray-700 mb-2">Confirm your current password</label>
                 <input id="delete-account-password" type="password" autocomplete="current-password" maxlength="128" required
                     class="w-full rounded-xl border border-gray-300 px-4 py-3 mb-5 focus:outline-none focus:ring-2 focus:ring-red-200"

@@ -55,10 +55,10 @@ window.FastSignLocales.no = {
     agreementDeclinedMessage: 'Du har avslått denne avtalen. Avsenderen er varslet.',
 
     documentSigned: 'Dokumentet er signert!',
-    allSignersCompleted: 'Alle signatarer har fullført denne avtalen. En kopi er sendt til e-postadressen din.',
+    allSignersCompleted: 'Alle signatarer har signert denne avtalen.',
     downloadSignedDocument: 'Last ned signert dokument',
     alreadySigned: 'Du har allerede signert',
-    waitingOtherSigners: 'Vi venter på at de andre signatarene skal fullføre avtalen. Du mottar en kopi på e-post når alle har signert.',
+    waitingOtherSigners: 'Vi venter på at de andre signatarene skal signere denne avtalen.',
 
     checkboxRequired: 'Merk av i denne boksen for å fortsette.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.no = {
     declineAgreement: 'Avslå avtale',
 
     successTitle: 'Dokumentet er signert!',
-    successMessagePrefix: 'Signaturen din er sikkert registrert og juridisk knyttet til ',
-    successMessageSuffix: '. En kopi er automatisk sendt til avsenderen.',
+    successMessagePrefix: 'Din elektroniske signatur er registrert for dokumentet ',
+    successMessageSuffix: '.',
     yourDocument: 'dokumentet ditt',
     downloadSignedPdf: 'Last ned signert PDF-kopi',
     safeClose: 'Du kan nå trygt lukke denne nettleserfanen.',

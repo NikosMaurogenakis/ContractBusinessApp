@@ -55,10 +55,10 @@ window.FastSignLocales.fr = {
     agreementDeclinedMessage: 'Vous avez refusé cet accord. L’expéditeur a été informé.',
 
     documentSigned: 'Document signé !',
-    allSignersCompleted: 'Tous les signataires ont finalisé cet accord. Une copie a été envoyée à votre adresse e-mail.',
+    allSignersCompleted: 'Tous les signataires ont signé cet accord.',
     downloadSignedDocument: 'Télécharger le document signé',
     alreadySigned: 'Vous avez déjà signé',
-    waitingOtherSigners: 'Nous attendons que les autres signataires finalisent cet accord. Vous recevrez une copie par e-mail lorsque tout le monde aura signé.',
+    waitingOtherSigners: 'Nous attendons que les autres signataires signent cet accord.',
 
     checkboxRequired: 'Veuillez cocher cette case pour continuer.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.fr = {
     declineAgreement: 'Refuser l’accord',
 
     successTitle: 'Document signé !',
-    successMessagePrefix: 'Votre signature a été enregistrée de manière sécurisée et juridiquement associée à ',
-    successMessageSuffix: '. Une copie a été automatiquement envoyée à l’expéditeur.',
+    successMessagePrefix: 'Votre signature électronique a été enregistrée pour le document ',
+    successMessageSuffix: '.',
     yourDocument: 'votre document',
     downloadSignedPdf: 'Télécharger le PDF signé',
     safeClose: 'Vous pouvez maintenant fermer cet onglet en toute sécurité.',

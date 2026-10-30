@@ -55,10 +55,10 @@ window.FastSignLocales.id = {
     agreementDeclinedMessage: 'Anda telah menolak perjanjian ini. Pengirim telah diberi tahu.',
 
     documentSigned: 'Dokumen Ditandatangani!',
-    allSignersCompleted: 'Semua penandatangan telah menyelesaikan perjanjian ini. Salinan telah dikirim ke email Anda.',
+    allSignersCompleted: 'Semua penanda tangan telah menandatangani perjanjian ini.',
     downloadSignedDocument: 'Unduh Dokumen yang Ditandatangani',
     alreadySigned: 'Anda sudah menandatangani dokumen ini',
-    waitingOtherSigners: 'Kami sedang menunggu penandatangan lain menyelesaikan perjanjian ini. Anda akan menerima salinan melalui email setelah semua orang menandatangani.',
+    waitingOtherSigners: 'Kami menunggu penanda tangan lainnya menyelesaikan penandatanganan perjanjian ini.',
 
     checkboxRequired: 'Centang kotak ini untuk melanjutkan.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.id = {
     declineAgreement: 'Tolak Perjanjian',
 
     successTitle: 'Dokumen Ditandatangani!',
-    successMessagePrefix: 'Tanda tangan Anda telah direkam dengan aman dan secara hukum terikat pada ',
-    successMessageSuffix: '. Salinan telah dikirim secara otomatis kepada pengirim.',
+    successMessagePrefix: 'Tanda tangan elektronik Anda telah dicatat untuk dokumen ',
+    successMessageSuffix: '.',
     yourDocument: 'dokumen Anda',
     downloadSignedPdf: 'Unduh Salinan PDF yang Ditandatangani',
     safeClose: 'Anda sekarang dapat menutup tab browser ini dengan aman.',

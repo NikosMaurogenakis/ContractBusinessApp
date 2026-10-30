@@ -55,10 +55,10 @@ window.FastSignLocales.ro = {
     agreementDeclinedMessage: 'Ați refuzat acest acord. Expeditorul a fost notificat.',
 
     documentSigned: 'Document semnat!',
-    allSignersCompleted: 'Toți semnatarii au finalizat acest acord. O copie a fost trimisă la adresa dvs. de e-mail.',
+    allSignersCompleted: 'Toți semnatarii au semnat acest acord.',
     downloadSignedDocument: 'Descarcă documentul semnat',
     alreadySigned: 'Ați semnat deja',
-    waitingOtherSigners: 'Așteptăm ca ceilalți semnatari să finalizeze acest acord. Veți primi o copie prin e-mail după ce toți au semnat.',
+    waitingOtherSigners: 'Așteptăm ca ceilalți semnatari să semneze acest acord.',
 
     checkboxRequired: 'Bifați această casetă pentru a continua.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.ro = {
     declineAgreement: 'Refuză acordul',
 
     successTitle: 'Document semnat!',
-    successMessagePrefix: 'Semnătura dvs. a fost înregistrată în siguranță și asociată juridic cu ',
-    successMessageSuffix: '. O copie a fost trimisă automat expeditorului.',
+    successMessagePrefix: 'Semnătura dvs. electronică a fost înregistrată pentru documentul ',
+    successMessageSuffix: '.',
     yourDocument: 'documentul dvs.',
     downloadSignedPdf: 'Descarcă copia PDF semnată',
     safeClose: 'Acum puteți închide în siguranță această filă a browserului.',

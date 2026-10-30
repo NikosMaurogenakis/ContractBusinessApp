@@ -55,10 +55,10 @@ window.FastSignLocales.cs = {
     agreementDeclinedMessage: 'Tuto smlouvu jste odmítli. Odesílatel byl informován.',
 
     documentSigned: 'Dokument podepsán!',
-    allSignersCompleted: 'Všichni podepisující tuto smlouvu dokončili. Kopie byla odeslána na váš e-mail.',
+    allSignersCompleted: 'Všichni podepisující dokončili podpis této dohody.',
     downloadSignedDocument: 'Stáhnout podepsaný dokument',
     alreadySigned: 'Tento dokument jste již podepsali',
-    waitingOtherSigners: 'Čekáme, až ostatní podepisující dokončí tuto smlouvu. Jakmile všichni podepíší, obdržíte kopii e-mailem.',
+    waitingOtherSigners: 'Čekáme na podpis ostatních účastníků.',
 
     checkboxRequired: 'Pro pokračování zaškrtněte toto políčko.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.cs = {
     declineAgreement: 'Odmítnout smlouvu',
 
     successTitle: 'Dokument podepsán!',
-    successMessagePrefix: 'Váš podpis byl bezpečně zaznamenán a právně spojen s ',
-    successMessageSuffix: '. Kopie byla automaticky odeslána odesílateli.',
+    successMessagePrefix: 'Elektronický podpis byl zaznamenán pro dokument ',
+    successMessageSuffix: '.',
     yourDocument: 'vaším dokumentem',
     downloadSignedPdf: 'Stáhnout podepsanou kopii PDF',
     safeClose: 'Nyní můžete tuto kartu prohlížeče bezpečně zavřít.',

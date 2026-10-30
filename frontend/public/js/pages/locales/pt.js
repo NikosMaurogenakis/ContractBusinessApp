@@ -55,10 +55,10 @@ window.FastSignLocales.pt = {
     agreementDeclinedMessage: 'Recusou este acordo. O remetente foi notificado.',
 
     documentSigned: 'Documento assinado!',
-    allSignersCompleted: 'Todos os signatários concluíram este acordo. Foi enviada uma cópia para o seu e-mail.',
+    allSignersCompleted: 'Todos os signatários assinaram este acordo.',
     downloadSignedDocument: 'Transferir documento assinado',
     alreadySigned: 'Já assinou',
-    waitingOtherSigners: 'Estamos a aguardar que os restantes signatários concluam este acordo. Receberá uma cópia por e-mail quando todos tiverem assinado.',
+    waitingOtherSigners: 'Estamos a aguardar que os restantes signatários assinem este acordo.',
 
     checkboxRequired: 'Selecione esta caixa para continuar.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.pt = {
     declineAgreement: 'Recusar acordo',
 
     successTitle: 'Documento assinado!',
-    successMessagePrefix: 'A sua assinatura foi registada de forma segura e associada legalmente a ',
-    successMessageSuffix: '. Uma cópia foi enviada automaticamente ao remetente.',
+    successMessagePrefix: 'A sua assinatura eletrónica foi registada para o documento ',
+    successMessageSuffix: '.',
     yourDocument: 'o seu documento',
     downloadSignedPdf: 'Transferir PDF assinado',
     safeClose: 'Pode agora fechar este separador em segurança.',

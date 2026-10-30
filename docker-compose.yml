@@ -71,6 +71,7 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+      - ./backend/.env.seal
     environment:
       REDIS_URL: redis://redis:6379/0
     # No published API port: replicas can share port 8000 on the Docker
@@ -95,7 +96,8 @@ services:
       - ${FASTSIGN_SIGNED_HOST_PATH:-./signed_documents}:/app/signed_documents
       - ${FASTSIGN_TEMPLATES_HOST_PATH:-./templates_storage}:/app/templates_storage
       - ${FASTSIGN_LOGOS_HOST_PATH:-./logos}:/app/logos
-
+      - ${FASTSIGN_CERT_HOST_PATH:-./backend/fastsign.p12}:/run/secrets/fastsign.p12:ro
+      - ./backend/app/fastsign.p12:/run/secrets/fastsign.p12:ro
 
   worker:
     build:
@@ -107,6 +109,8 @@ services:
     environment:
       REDIS_URL: redis://redis:6379/0
     depends_on:
+      backend:
+        condition: service_healthy
       db:
         condition: service_healthy
       redis:

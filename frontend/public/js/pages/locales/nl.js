@@ -55,10 +55,10 @@ window.FastSignLocales.nl = {
     agreementDeclinedMessage: 'U hebt deze overeenkomst geweigerd. De afzender is op de hoogte gebracht.',
 
     documentSigned: 'Document ondertekend!',
-    allSignersCompleted: 'Alle ondertekenaars hebben deze overeenkomst voltooid. Er is een kopie naar uw e-mailadres gestuurd.',
+    allSignersCompleted: 'Alle ondertekenaars hebben deze overeenkomst ondertekend.',
     downloadSignedDocument: 'Ondertekend document downloaden',
     alreadySigned: 'U hebt al ondertekend',
-    waitingOtherSigners: 'We wachten totdat de andere ondertekenaars deze overeenkomst hebben voltooid. U ontvangt een kopie per e-mail zodra iedereen heeft ondertekend.',
+    waitingOtherSigners: 'We wachten tot de overige ondertekenaars deze overeenkomst hebben ondertekend.',
 
     checkboxRequired: 'Vink dit vakje aan om door te gaan.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.nl = {
     declineAgreement: 'Overeenkomst weigeren',
 
     successTitle: 'Document ondertekend!',
-    successMessagePrefix: 'Uw handtekening is veilig geregistreerd en juridisch gekoppeld aan ',
-    successMessageSuffix: '. Er is automatisch een kopie naar de afzender gestuurd.',
+    successMessagePrefix: 'Uw elektronische handtekening is vastgelegd voor het document ',
+    successMessageSuffix: '.',
     yourDocument: 'uw document',
     downloadSignedPdf: 'Ondertekende PDF downloaden',
     safeClose: 'U kunt dit browsertabblad nu veilig sluiten.',

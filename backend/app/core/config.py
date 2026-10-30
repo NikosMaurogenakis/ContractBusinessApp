@@ -37,5 +37,9 @@ class Settings(BaseSettings):
     # reCAPTCHA
     RECAPTCHA_SECRET_KEY: Optional[str] = None
 
+    # PDF cryptographic seal
+    PDF_SEAL_CERT_PATH: Optional[str] = None
+    PDF_SEAL_PASSPHRASE: Optional[str] = None
+
 
 settings = Settings()

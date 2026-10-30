@@ -94,7 +94,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (acceptCookiesBtn) {
-        acceptCookiesBtn.addEventListener('click', () => recordCookieChoice('accepted'));
+        acceptCookiesBtn.addEventListener('click', () => recordCookieChoice('acknowledged'));
     }
 
     if (declineCookiesBtn) {

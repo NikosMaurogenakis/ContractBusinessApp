@@ -17,6 +17,11 @@ from app.routers import auth, documents, templates, billing, admin, support, pay
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if os.getenv("FASTSIGN_ENV", "development").lower() == "production":
+        if not settings.RECAPTCHA_SECRET_KEY:
+            raise RuntimeError("RECAPTCHA_SECRET_KEY is required in production")
+        if urlsplit(settings.FRONTEND_URL).scheme != "https":
+            raise RuntimeError("HTTPS FRONTEND_URL is required in production")
     models.Base.metadata.create_all(
         bind=engine
     )

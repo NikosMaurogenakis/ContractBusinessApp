@@ -55,10 +55,10 @@ window.FastSignLocales.en = {
     agreementDeclinedMessage: 'You declined this agreement. The sender has been notified.',
 
     documentSigned: 'Document Signed!',
-    allSignersCompleted: 'All signers have completed this agreement. A copy has been sent to your email.',
+    allSignersCompleted: 'All signers have completed this agreement.',
     downloadSignedDocument: 'Download Signed Document',
     alreadySigned: "You've already signed",
-    waitingOtherSigners: "We're waiting for the other signer(s) to complete this agreement. You'll receive a copy by email once everyone has signed.",
+    waitingOtherSigners: 'Waiting for the remaining signers to complete this agreement.',
 
     checkboxRequired: 'Please check this box to continue.',
 
@@ -91,8 +91,8 @@ window.FastSignLocales.en = {
     declineAgreement: 'Decline Agreement',
 
     successTitle: 'Document Signed!',
-    successMessagePrefix: 'Your signature has been securely recorded and legally bound to ',
-    successMessageSuffix: '. A copy has been automatically sent to the sender.',
+    successMessagePrefix: 'Your electronic signature has been recorded for ',
+    successMessageSuffix: '.',
     yourDocument: 'your document',
     downloadSignedPdf: 'Download Signed PDF Copy',
     safeClose: 'You can safely close this browser tab now.',
