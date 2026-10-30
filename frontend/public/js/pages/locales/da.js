@@ -24,7 +24,7 @@ window.FastSignLocales.da = {
     clear: 'Ryd',
     drawSignature: 'Tegn din underskrift',
 
-    legalAgreement: 'Jeg accepterer juridisk, at min elektroniske underskrift på dette dokument er lige så gyldig som en håndskrevet underskrift i henhold til eIDAS og globale regler for elektroniske underskrifter. Læs vores <a href="terms.html" class="underline hover:text-black">servicevilkår</a> og <a href="privacy.html" class="underline hover:text-black">privatlivspolitik.</a>',
+    legalAgreement: 'Jeg bekræfter, at jeg ønsker at underskrive dette dokument elektronisk og accepterer at bruge en elektronisk underskrift til det. Læs vores <a href="terms.html" class="underline hover:text-black">servicevilkår</a> og <a href="privacy.html" class="underline hover:text-black">privatlivspolitik.</a>',
 
     signButton: 'Accepter og underskriv dokumentet',
     signAndPayButton: 'Underskriv og betal',

@@ -24,7 +24,7 @@ window.FastSignLocales.id = {
     clear: 'Hapus',
     drawSignature: 'Gambar tanda tangan Anda',
 
-    legalAgreement: 'Saya secara hukum menyetujui bahwa tanda tangan elektronik saya pada dokumen ini memiliki keabsahan yang sama dengan tanda tangan tulisan tangan sesuai dengan eIDAS dan peraturan tanda tangan elektronik global. Baca <a href="terms.html" class="underline hover:text-black">Ketentuan Layanan</a> dan <a href="privacy.html" class="underline hover:text-black">Kebijakan Privasi</a> kami.',
+    legalAgreement: 'Saya mengonfirmasi bahwa saya bermaksud menandatangani dokumen ini secara elektronik dan setuju menggunakan tanda tangan elektronik untuk dokumen ini. Baca <a href="terms.html" class="underline hover:text-black">Ketentuan Layanan</a> dan <a href="privacy.html" class="underline hover:text-black">Kebijakan Privasi</a> kami.',
 
     signButton: 'Setuju & Tandatangani Dokumen',
     signAndPayButton: 'Tanda Tangani & Bayar',

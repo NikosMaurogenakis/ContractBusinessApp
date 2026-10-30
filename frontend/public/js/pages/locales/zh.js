@@ -24,7 +24,7 @@ window.FastSignLocales.zh = {
     clear: '清除',
     drawSignature: '绘制您的签名',
 
-    legalAgreement: '我在此具有法律约束力地同意，我在此文档上的电子签名根据 eIDAS 及全球电子签名法规，与手写签名具有同等效力。请阅读我们的 <a href="terms.html" class="underline hover:text-black">服务条款</a> 和 <a href="privacy.html" class="underline hover:text-black">隐私政策。</a>',
+    legalAgreement: '我确认有意以电子方式签署本文件，并同意为本文件使用电子签名。请阅读我们的 <a href="terms.html" class="underline hover:text-black">服务条款</a> 和 <a href="privacy.html" class="underline hover:text-black">隐私政策。</a>',
 
     signButton: '同意并签署文档',
     signAndPayButton: '签署并付款',

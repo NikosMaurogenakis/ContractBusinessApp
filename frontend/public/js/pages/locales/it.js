@@ -24,7 +24,7 @@ window.FastSignLocales.it = {
     clear: 'Cancella',
     drawSignature: 'Disegna la tua firma',
 
-    legalAgreement: 'Accetto che la mia firma elettronica su questo documento abbia la stessa validità di una firma autografa ai sensi di eIDAS e delle normative applicabili sulle firme elettroniche. Consulta i nostri <a href="terms.html" class="underline hover:text-black">Termini di servizio</a> e la nostra <a href="privacy.html" class="underline hover:text-black">Informativa sulla privacy.</a>',
+    legalAgreement: 'Confermo di voler firmare questo documento elettronicamente e accetto di utilizzare una firma elettronica a tale scopo. Consulta i nostri <a href="terms.html" class="underline hover:text-black">Termini di servizio</a> e la nostra <a href="privacy.html" class="underline hover:text-black">Informativa sulla privacy.</a>',
 
     signButton: 'Accetta e firma il documento',
     signAndPayButton: 'Firma e paga',

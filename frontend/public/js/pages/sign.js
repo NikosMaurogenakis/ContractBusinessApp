@@ -1818,6 +1818,7 @@ if (submitBtn) {
             signature_data: paths,
             signer_name: nameValue,
             signer_email: emailValue,
+            electronic_signature_consent: isChecked,
             signer_timestamp: clientFormattedTimestamp,
             recipient_field_values: recipientFieldsResult.values
         };

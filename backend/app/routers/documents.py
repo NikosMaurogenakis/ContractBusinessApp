@@ -1970,13 +1970,13 @@ def _render_multi_signer_final_pdf(
             y = 150
 
         page.insert_text(fitz.Point(50, y), "Status:", fontsize=10, fontname=font_name_to_use, color=(0.3, 0.3, 0.3))
-        page.insert_text(fitz.Point(170, y), "COMPLETED & LEGALLY BINDING", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
+        page.insert_text(fitz.Point(170, y), "ELECTRONICALLY SIGNED", fontsize=10, fontname=font_name_to_use, color=(0, 0, 0))
 
 
         for audit_index in audit_page_indices:
             pdf_doc[audit_index].insert_text(
                 fitz.Point(50, 780),
-                "This document was electronically signed via FastSign in compliance with eIDAS & global regulations.",
+                "Electronic signatures recorded by FastSign. Legal effect depends on applicable law.",
                 fontsize=8, fontname="hebo", color=(0.5, 0.5, 0.5)
             )
 
@@ -2126,7 +2126,7 @@ def _render_single_signer_pdf(
             ("Signer Email:", signer_email),
             ("Signed At (UTC):", signed_time_display),
             ("IP Address:", client_ip),
-            ("Status:", "COMPLETED & LEGALLY BINDING")
+            ("Status:", "ELECTRONICALLY SIGNED")
         ]
 
         for label, val in details:
@@ -2193,7 +2193,7 @@ def _render_single_signer_pdf(
 
         page.insert_text(
             fitz.Point(50, 780), 
-            "This document was electronically signed via FastSign in compliance with eIDAS & global regulations.", 
+            "Electronic signatures recorded by FastSign. Legal effect depends on applicable law.", 
             fontsize=8, fontname="hebo", color=(0.5, 0.5, 0.5)
         )
 
@@ -2291,6 +2291,11 @@ async def _sign_multi_signer_document_impl(
     current_signer.status = "signed"
     current_signer.name = signer_name
     current_signer.signed_at = datetime.now(timezone.utc)
+    _add_document_activity(
+        db, document, "electronic_signature_consent",
+        current_signer.email,
+        details=f"declaration=e-signing-v1; IP: {client_ip}"
+    )
     _add_document_activity(
         db,
         document,
@@ -2500,10 +2505,9 @@ async def sign_document(
     document.signed_at = datetime.now(timezone.utc)
 
     _add_document_activity(
-        db,
-        document,
-        "signed",
-        signer_email
+        db, document, "electronic_signature_consent",
+        signer_email,
+        details=f"declaration=e-signing-v1; IP: {client_ip}"
     )
 
     cleanup_completed_document_fields(

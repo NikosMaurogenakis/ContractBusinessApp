@@ -24,7 +24,7 @@ window.FastSignLocales.de = {
     clear: 'Löschen',
     drawSignature: 'Unterschrift zeichnen',
 
-    legalAgreement: 'Ich bestätige rechtsverbindlich, dass meine elektronische Unterschrift auf diesem Dokument gemäß eIDAS und den geltenden Vorschriften für elektronische Signaturen einer handschriftlichen Unterschrift gleichgestellt ist. Lesen Sie unsere <a href="terms.html" class="underline hover:text-black">Nutzungsbedingungen</a> und <a href="privacy.html" class="underline hover:text-black">Datenschutzerklärung.</a>',
+    legalAgreement: 'Ich bestätige, dass ich dieses Dokument elektronisch unterzeichnen möchte und der Verwendung einer elektronischen Signatur dafür zustimme. Lesen Sie unsere <a href="terms.html" class="underline hover:text-black">Nutzungsbedingungen</a> und <a href="privacy.html" class="underline hover:text-black">Datenschutzerklärung.</a>',
 
     signButton: 'Zustimmen & Dokument unterschreiben',
     signAndPayButton: 'Unterschreiben & bezahlen',

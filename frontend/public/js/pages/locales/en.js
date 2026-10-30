@@ -24,7 +24,7 @@ window.FastSignLocales.en = {
     clear: 'Clear',
     drawSignature: 'Draw your signature',
 
-    legalAgreement: 'I legally agree that my electronic signature on this document is as valid as a handwritten signature pursuant to eIDAS and global e-signature regulations. Read our <a href="terms.html" class="underline hover:text-black">Terms of Service</a> & <a href="privacy.html" class="underline hover:text-black">Privacy Policy.</a>',
+    legalAgreement: 'I confirm that I intend to sign this document electronically and agree to use an electronic signature for this document. Read our <a href="terms.html" class="underline hover:text-black">Terms of Service</a> & <a href="privacy.html" class="underline hover:text-black">Privacy Policy.</a>',
 
     signButton: 'Agree & Sign Document',
     signAndPayButton: 'Sign & Pay',

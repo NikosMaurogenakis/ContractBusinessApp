@@ -24,7 +24,7 @@ window.FastSignLocales.no = {
     clear: 'Tøm',
     drawSignature: 'Tegn signaturen din',
 
-    legalAgreement: 'Jeg godtar juridisk at min elektroniske signatur på dette dokumentet er like gyldig som en håndskrevet signatur i henhold til eIDAS og globale regler for elektroniske signaturer. Les våre <a href="terms.html" class="underline hover:text-black">tjenestevilkår</a> og vår <a href="privacy.html" class="underline hover:text-black">personvernerklæring.</a>',
+    legalAgreement: 'Jeg bekrefter at jeg ønsker å signere dette dokumentet elektronisk og samtykker til å bruke en elektronisk signatur til dette. Les våre <a href="terms.html" class="underline hover:text-black">tjenestevilkår</a> og vår <a href="privacy.html" class="underline hover:text-black">personvernerklæring.</a>',
 
     signButton: 'Godta og signer dokumentet',
     signAndPayButton: 'Signer og betal',

@@ -24,7 +24,7 @@ window.FastSignLocales.cs = {
     clear: 'Vymazat',
     drawSignature: 'Nakreslete svůj podpis',
 
-    legalAgreement: 'Právně souhlasím s tím, že můj elektronický podpis na tomto dokumentu má stejnou platnost jako vlastnoruční podpis podle nařízení eIDAS a celosvětových předpisů o elektronických podpisech. Přečtěte si naše <a href="terms.html" class="underline hover:text-black">Podmínky služby</a> a <a href="privacy.html" class="underline hover:text-black">Zásady ochrany osobních údajů.</a>',
+    legalAgreement: 'Potvrzuji, že mám v úmyslu podepsat tento dokument elektronicky a souhlasím s použitím elektronického podpisu. Přečtěte si naše <a href="terms.html" class="underline hover:text-black">Podmínky služby</a> a <a href="privacy.html" class="underline hover:text-black">Zásady ochrany osobních údajů.</a>',
 
     signButton: 'Souhlasit a podepsat dokument',
     signAndPayButton: 'Podepsat a zaplatit',

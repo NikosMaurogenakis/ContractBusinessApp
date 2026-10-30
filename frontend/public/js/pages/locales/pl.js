@@ -24,7 +24,7 @@ window.FastSignLocales.pl = {
     clear: 'Wyczyść',
     drawSignature: 'Narysuj swój podpis',
 
-    legalAgreement: 'Zgadzam się, że mój podpis elektroniczny na tym dokumencie ma taką samą moc prawną jak podpis odręczny zgodnie z eIDAS oraz obowiązującymi przepisami dotyczącymi podpisów elektronicznych. Zapoznaj się z naszym <a href="terms.html" class="underline hover:text-black">Regulaminem</a> oraz <a href="privacy.html" class="underline hover:text-black">Polityką prywatności.</a>',
+    legalAgreement: 'Potwierdzam zamiar podpisania tego dokumentu elektronicznie i zgadzam się na użycie podpisu elektronicznego. Zapoznaj się z naszym <a href="terms.html" class="underline hover:text-black">Regulaminem</a> oraz <a href="privacy.html" class="underline hover:text-black">Polityką prywatności.</a>',
 
     signButton: 'Akceptuję i podpisuję dokument',
     signAndPayButton: 'Podpisz i zapłać',

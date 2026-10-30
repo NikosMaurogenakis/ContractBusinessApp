@@ -24,7 +24,7 @@ window.FastSignLocales.tr = {
     clear: 'Temizle',
     drawSignature: 'İmzanızı çizin',
 
-    legalAgreement: 'Bu belgedeki elektronik imzamın eIDAS ve küresel elektronik imza düzenlemeleri uyarınca el yazısıyla atılmış imza kadar geçerli olduğunu yasal olarak kabul ediyorum. <a href="terms.html" class="underline hover:text-black">Hizmet Şartlarımızı</a> ve <a href="privacy.html" class="underline hover:text-black">Gizlilik Politikamızı</a> okuyun.',
+    legalAgreement: 'Bu belgeyi elektronik olarak imzalamak istediğimi ve bunun için elektronik imza kullanmayı kabul ettiğimi onaylıyorum. <a href="terms.html" class="underline hover:text-black">Hizmet Şartlarımızı</a> ve <a href="privacy.html" class="underline hover:text-black">Gizlilik Politikamızı</a> okuyun.',
 
     signButton: 'Kabul Et ve Belgeyi İmzala',
     signAndPayButton: 'İmzala ve Öde',

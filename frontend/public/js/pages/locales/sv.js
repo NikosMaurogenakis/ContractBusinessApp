@@ -24,7 +24,7 @@ window.FastSignLocales.sv = {
     clear: 'Rensa',
     drawSignature: 'Rita din signatur',
 
-    legalAgreement: 'Jag godkänner juridiskt att min elektroniska signatur på detta dokument är lika giltig som en handskriven signatur enligt eIDAS och globala regler för elektroniska signaturer. Läs våra <a href="terms.html" class="underline hover:text-black">användarvillkor</a> och vår <a href="privacy.html" class="underline hover:text-black">integritetspolicy.</a>',
+    legalAgreement: 'Jag bekräftar att jag avser att underteckna detta dokument elektroniskt och samtycker till att använda en elektronisk underskrift för det. Läs våra <a href="terms.html" class="underline hover:text-black">användarvillkor</a> och vår <a href="privacy.html" class="underline hover:text-black">integritetspolicy.</a>',
 
     signButton: 'Godkänn och signera dokumentet',
     signAndPayButton: 'Signera och betala',

@@ -24,7 +24,7 @@ window.FastSignLocales.pt = {
     clear: 'Limpar',
     drawSignature: 'Desenhe a sua assinatura',
 
-    legalAgreement: 'Aceito que a minha assinatura eletrónica neste documento tenha a mesma validade que uma assinatura manuscrita, de acordo com o eIDAS e a legislação aplicável às assinaturas eletrónicas. Consulte os nossos <a href="terms.html" class="underline hover:text-black">Termos de Serviço</a> e a nossa <a href="privacy.html" class="underline hover:text-black">Política de Privacidade.</a>',
+    legalAgreement: 'Confirmo que pretendo assinar este documento eletronicamente e concordo em utilizar uma assinatura eletrónica para o efeito. Consulte os nossos <a href="terms.html" class="underline hover:text-black">Termos de Serviço</a> e a nossa <a href="privacy.html" class="underline hover:text-black">Política de Privacidade.</a>',
 
     signButton: 'Aceitar e assinar documento',
     signAndPayButton: 'Assinar e pagar',

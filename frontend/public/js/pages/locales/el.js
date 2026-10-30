@@ -24,7 +24,7 @@ window.FastSignLocales.el = {
     clear: 'Καθαρισμός',
     drawSignature: 'Σχεδιάστε την υπογραφή σας',
 
-    legalAgreement: 'Συμφωνώ ότι η ηλεκτρονική υπογραφή μου σε αυτό το έγγραφο έχει την ίδια ισχύ με χειρόγραφη υπογραφή σύμφωνα με τον eIDAS και τους ισχύοντες κανονισμούς ηλεκτρονικών υπογραφών. Διαβάστε τους <a href="terms.html" class="underline hover:text-black">Όρους Χρήσης</a> και την <a href="privacy.html" class="underline hover:text-black">Πολιτική Απορρήτου.</a>',
+    legalAgreement: 'Επιβεβαιώνω ότι σκοπεύω να υπογράψω ηλεκτρονικά αυτό το έγγραφο και συμφωνώ να χρησιμοποιήσω ηλεκτρονική υπογραφή για αυτό. Διαβάστε τους <a href="terms.html" class="underline hover:text-black">Όρους Χρήσης</a> και την <a href="privacy.html" class="underline hover:text-black">Πολιτική Απορρήτου.</a>',
 
     signButton: 'Συμφωνώ & Υπογράφω',
     signAndPayButton: 'Υπογραφή & Πληρωμή',

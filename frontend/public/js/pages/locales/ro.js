@@ -24,7 +24,7 @@ window.FastSignLocales.ro = {
     clear: 'Șterge',
     drawSignature: 'Desenați semnătura',
 
-    legalAgreement: 'Sunt de acord din punct de vedere juridic că semnătura mea electronică aplicată pe acest document are aceeași valabilitate ca o semnătură olografă, în conformitate cu eIDAS și reglementările globale privind semnăturile electronice. Citiți <a href="terms.html" class="underline hover:text-black">Termenii și condițiile</a> și <a href="privacy.html" class="underline hover:text-black">Politica de confidențialitate.</a>',
+    legalAgreement: 'Confirm că intenționez să semnez electronic acest document și sunt de acord să folosesc o semnătură electronică în acest scop. Citiți <a href="terms.html" class="underline hover:text-black">Termenii și condițiile</a> și <a href="privacy.html" class="underline hover:text-black">Politica de confidențialitate.</a>',
 
     signButton: 'Acceptă și semnează documentul',
     signAndPayButton: 'Semnează și plătește',

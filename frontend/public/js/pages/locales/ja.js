@@ -24,7 +24,7 @@ window.FastSignLocales.ja = {
     clear: 'クリア',
     drawSignature: '署名を描いてください',
 
-    legalAgreement: '私は、この文書に付す電子署名が、eIDAS および世界各国の電子署名に関する規則に基づき、手書きの署名と同等の効力を有することに法的に同意します。<a href="terms.html" class="underline hover:text-black">利用規約</a>および<a href="privacy.html" class="underline hover:text-black">プライバシーポリシー</a>をご確認ください。',
+    legalAgreement: '私はこの文書に電子署名する意思があり、そのために電子署名を使用することに同意します。<a href="terms.html" class="underline hover:text-black">利用規約</a>および<a href="privacy.html" class="underline hover:text-black">プライバシーポリシー</a>をご確認ください。',
 
     signButton: '同意して文書に署名',
     signAndPayButton: '署名して支払う',

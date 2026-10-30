@@ -34,6 +34,7 @@ class SignDocumentRequest(BaseModel):
     signature_data: List[Any]
     signer_name: str = Field(..., min_length=2, max_length=100)
     signer_email: EmailStr
+    electronic_signature_consent: Literal[True]
     signer_timestamp: Optional[str] = None
     recipient_field_values: List[RecipientFieldValueItem] = Field(
         default_factory=list,

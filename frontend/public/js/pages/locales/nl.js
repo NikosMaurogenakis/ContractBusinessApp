@@ -24,7 +24,7 @@ window.FastSignLocales.nl = {
     clear: 'Wissen',
     drawSignature: 'Teken uw handtekening',
 
-    legalAgreement: 'Ik ga ermee akkoord dat mijn elektronische handtekening op dit document dezelfde rechtsgeldigheid heeft als een handgeschreven handtekening overeenkomstig eIDAS en de toepasselijke regelgeving voor elektronische handtekeningen. Lees onze <a href="terms.html" class="underline hover:text-black">Servicevoorwaarden</a> en ons <a href="privacy.html" class="underline hover:text-black">Privacybeleid.</a>',
+    legalAgreement: 'Ik bevestig dat ik dit document elektronisch wil ondertekenen en akkoord ga met het gebruik van een elektronische handtekening hiervoor. Lees onze <a href="terms.html" class="underline hover:text-black">Servicevoorwaarden</a> en ons <a href="privacy.html" class="underline hover:text-black">Privacybeleid.</a>',
 
     signButton: 'Akkoord en document ondertekenen',
     signAndPayButton: 'Ondertekenen en betalen',

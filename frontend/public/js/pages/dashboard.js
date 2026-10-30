@@ -3573,6 +3573,7 @@ document.addEventListener("DOMContentLoaded", () => {
             declined: 'Declined by',
             reminder_sent: 'Reminder sent to',
             signed: 'Signed by',
+            electronic_signature_consent: 'Electronic signature agreed by',
             payment_received: 'Payment received',
             expiration_updated: 'Expiration updated by',
             expiration_notice_sent: 'Expiration notice sent to',

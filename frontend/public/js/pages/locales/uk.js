@@ -24,7 +24,7 @@ window.FastSignLocales.uk = {
     clear: 'Очистити',
     drawSignature: 'Намалюйте свій підпис',
 
-    legalAgreement: 'Я юридично погоджуюся з тим, що мій електронний підпис на цьому документі має таку саму юридичну силу, як і власноручний підпис, відповідно до eIDAS та глобальних норм щодо електронних підписів. Ознайомтеся з нашими <a href="terms.html" class="underline hover:text-black">Умовами використання</a> та <a href="privacy.html" class="underline hover:text-black">Політикою конфіденційності.</a>',
+    legalAgreement: 'Підтверджую, що маю намір підписати цей документ електронно та погоджуюся використовувати для цього електронний підпис. Ознайомтеся з нашими <a href="terms.html" class="underline hover:text-black">Умовами використання</a> та <a href="privacy.html" class="underline hover:text-black">Політикою конфіденційності.</a>',
 
     signButton: 'Погодитися та підписати документ',
     signAndPayButton: 'Підписати та оплатити',

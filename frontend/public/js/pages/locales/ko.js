@@ -24,7 +24,7 @@ window.FastSignLocales.ko = {
     clear: '지우기',
     drawSignature: '서명을 그려 주세요',
 
-    legalAgreement: '본인은 이 문서에 작성한 전자 서명이 eIDAS 및 전 세계 전자 서명 규정에 따라 자필 서명과 동일한 효력을 가짐에 법적으로 동의합니다. <a href="terms.html" class="underline hover:text-black">서비스 이용약관</a> 및 <a href="privacy.html" class="underline hover:text-black">개인정보 처리방침</a>을 확인해 주세요.',
+    legalAgreement: '본인은 이 문서에 전자적으로 서명할 의사가 있으며, 이 문서에 전자 서명을 사용하는 데 동의합니다. <a href="terms.html" class="underline hover:text-black">서비스 이용약관</a> 및 <a href="privacy.html" class="underline hover:text-black">개인정보 처리방침</a>을 확인해 주세요.',
 
     signButton: '동의하고 문서 서명',
     signAndPayButton: '서명 및 결제',
