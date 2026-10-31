@@ -1,3 +1,14 @@
+function getApiErrorMessage(detail, fallback = 'Something went wrong.') {
+    const value = detail && typeof detail === 'object' && !Array.isArray(detail) ? detail.detail : detail;
+    if (typeof value !== 'string' || !value.trim()) return fallback;
+    const messages = {
+        document_expired: 'Document expired.',
+        document_cancelled: 'Document cancelled.',
+        document_declined: 'Document declined.'
+    };
+    return messages[value.trim()] || value.trim();
+}
+
 function showToast(message, type = "info") {
     const existingToast = document.getElementById('global-toast');
     if (existingToast) {
@@ -27,7 +38,7 @@ function showToast(message, type = "info") {
     toast.innerHTML = icon;
     const messageElement = document.createElement('span');
     messageElement.className = 'font-bold text-sm tracking-wide';
-    messageElement.textContent = String(message ?? '');
+    messageElement.textContent = getApiErrorMessage(message, String(message ?? ''));
     toast.appendChild(messageElement);
 
     document.body.appendChild(toast);

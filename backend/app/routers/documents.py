@@ -2932,8 +2932,9 @@ async def rename_document(
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
 
+    _raise_if_document_expired(document)
     _require_document_editable(document)
-        
+
     document.title = data.new_title.strip()
     db.commit()
     await notify_document_event(

@@ -3622,14 +3622,8 @@ document.addEventListener("DOMContentLoaded", () => {
                         activity.created_at
                     );
 
-                const actorHtml =
-                    activity.actor_email
-                        ? `
-                            <p class="text-sm text-gray-500 mt-1">
-                                ${escapeSecurityHtml(activity.actor_email)}
-                            </p>
-                        `
-                        : '';
+                const actor = activity.actor_email?.trim() || (activity.event_type === 'opened' ? 'Unknown visitor' : '');
+                const actorHtml = actor ? `<p class="text-sm text-gray-500 mt-1">${escapeSecurityHtml(actor)}</p>` : '';
                 
                 const detailsHtml =
                     (activity.event_type === 'declined' ||
@@ -4259,7 +4253,9 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
     const isCancelled = docData.status === 'cancelled';
     const isDeclined = docData.status === 'declined';
     const isInactive = isCancelled || isDeclined;
-    const isExpired = !!docData.expires_on && new Date().toISOString().slice(0, 10) > docData.expires_on;
+    const isExpired = !isSigned && !!docData.expires_on && new Date().toISOString().slice(0, 10) > docData.expires_on;
+    const isActiveAgreement = docData.status === 'pending' && !isExpired;
+    const canEditAgreement = isActiveAgreement && docData.expiration_edit_mode === 'edit';
 
     const expirationHtml = getExpirationHtml(docData.expires_on, isSigned || isInactive);
     const paymentHtml = getPaymentChipHtml(docData, isSigned, isInactive, isExpired);
@@ -4268,8 +4264,8 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
         : `${API_URL}/documents/view/${docData.secure_token}`;
 
     const signUrl = `${window.location.origin}/sign.html?token=${docData.secure_token}`;
-    const canCopyLink = !docData.signer_email && !docData.email_sent_at && !docData.has_signers;
-
+    const canCopyLink = isActiveAgreement && !docData.signer_email && !docData.email_sent_at && !docData.has_signers;
+    
     const statusColor = isSigned
         ? 'bg-green-500'
         : isInactive
@@ -4339,9 +4335,9 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
     );
 
     const visibleActions = `
-        ${!isSigned && !isInactive ? `<button ${fsAction('openSignaturePositionModal', "document", docData.secure_token)} title="Prepare Document" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg></button>` : ''}
-        ${!isSigned && !isInactive && !docData.signer_email ? `<button ${fsAction('openShareModal', docData.secure_token, docData.payment ? formatPaymentAmount(docData.payment) : null)} title="Send via Email" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg></button>` : ''}
-        ${(docData.has_signers || (!isSigned && !isInactive && !docData.signer_email && !docData.email_sent_at)) ? `<button ${multiSignerLocked ? 'disabled aria-disabled="true"' : fsAction('openManageSignersModal', docData.secure_token)} title="${multiSignerLocked ? 'Multi-signer unavailable: a single recipient is assigned' : 'Manage Signers'}" class="p-2 text-gray-400 ${multiSignerLocked ? 'opacity-40 cursor-not-allowed' : 'hover:text-purple-600 hover:bg-purple-50'} rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg></button>` : ''}
+        ${canEditAgreement ? `<button ${fsAction('openSignaturePositionModal', "document", docData.secure_token)} title="Prepare Document" class="p-2 text-gray-400 hover:text-black hover:bg-gray-100 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg></button>` : ''}
+        ${canEditAgreement && !docData.signer_email && !docData.has_signers ? `<button ${fsAction('openShareModal', docData.secure_token, docData.payment ? formatPaymentAmount(docData.payment) : null)} title="Send via Email" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg></button>` : ''}
+        ${(isActiveAgreement && (docData.has_signers || (canEditAgreement && !docData.signer_email && !docData.email_sent_at))) ? `<button ${multiSignerLocked ? 'disabled aria-disabled="true"' : fsAction('openManageSignersModal', docData.secure_token)} title="${multiSignerLocked ? 'Multi-signer unavailable: a single recipient is assigned' : 'Manage Signers'}" class="p-2 text-gray-400 ${multiSignerLocked ? 'opacity-40 cursor-not-allowed' : 'hover:text-purple-600 hover:bg-purple-50'} rounded-xl transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg></button>` : ''}
     `;
 
     const moreMenuId = `more-menu-${docData.secure_token}`;
@@ -4351,10 +4347,10 @@ function generateAgreementHTML(docData, isFirst = false, isLast = false) {
                 <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
             </button>
             <div id="${moreMenuId}" class="hidden absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[200px] py-1">
-                ${!isSigned && !isInactive && ['edit', 'set', 'extend'].includes(docData.expiration_edit_mode) ? `<button ${fsAction('openExpirationModalMenu', moreMenuId, docData.secure_token, docData.expires_on || "", docData.expiration_edit_mode)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3M5 11h14M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z"></path></svg> ${docData.expiration_edit_mode === 'extend' ? 'Extend Expiration' : 'Set Expiration'} </button>` : ''}
-                ${!isSigned && !isInactive ? `<button ${fsAction('sendReminderNowMenu', moreMenuId, docData.secure_token)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>Send Reminder Now</button>` : ''}
-                ${!isSigned && !isInactive && !!docData.signer_email && !docData.has_signers ? `<button ${fsAction('resendInvitationEmailMenu', moreMenuId, docData.secure_token)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 whitespace-nowrap"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>Resend Invitation Email</button>` : ''}
-                <button ${fsAction('renameDocumentMenu', moreMenuId, docData.secure_token, docData.title)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>Rename</button>
+                ${isActiveAgreement && ['edit', 'set', 'extend'].includes(docData.expiration_edit_mode) ? `<button ${fsAction('openExpirationModalMenu', moreMenuId, docData.secure_token, docData.expires_on || "", docData.expiration_edit_mode)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3M5 11h14M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z"></path></svg> ${docData.expiration_edit_mode === 'extend' ? 'Extend Expiration' : 'Set Expiration'} </button>` : ''}
+                ${isActiveAgreement && (docData.signer_email || docData.multi_signers_sent) ? `<button ${fsAction('sendReminderNowMenu', moreMenuId, docData.secure_token)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>Send Reminder Now</button>` : ''}
+                ${isActiveAgreement && !!docData.signer_email && !docData.has_signers ? `<button ${fsAction('resendInvitationEmailMenu', moreMenuId, docData.secure_token)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 whitespace-nowrap"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>Resend Invitation Email</button>` : ''}
+                ${canEditAgreement ? `<button ${fsAction('renameDocumentMenu', moreMenuId, docData.secure_token, docData.title)} class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>Rename</button>` : ''}
                 ${!isSigned && !isInactive ? `<button ${fsAction('openCancelAgreementModalMenu', moreMenuId, docData.secure_token)} class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 whitespace-nowrap"><svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg><span>Cancel Agreement</span></button>` : ''}
                 <div class="border-t border-gray-100 my-1"></div>
                 <button ${fsAction('deleteDocumentMenu', moreMenuId, docData.secure_token)} class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>Delete</button>
@@ -5613,7 +5609,8 @@ document.getElementById('confirm-rename-btn').addEventListener('click', async fu
                 loadTemplates();
             }
         } else {
-            showToast("Failed to rename document.", "error");
+            const data = await res.json().catch(() => ({}));
+            showToast(getApiErrorMessage(data.detail, "Failed to rename document."), "error");
         }
     } catch (err) {
         console.error(err);

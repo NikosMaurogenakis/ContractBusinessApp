@@ -133,13 +133,13 @@ async function checkAuthOptional() {
             }, 0);
 
             return user;                           
+        } else if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+            return null;
         } else {
-            const errData = await response.json().catch(() => ({}));
-            const reason = errData.detail === "session_max_age_exceeded" ? "max_age" : "inactive";
-            localStorage.removeItem('fastsign_logged_in');
-            localStorage.removeItem('fastsign_user_name');
-            window.location.replace(window.location.pathname + '?expired=' + reason);
-            return null;                               
+            console.warn('Authentication check temporarily failed:', response.status);
+            document.documentElement.classList.remove('auth-pending');
+            return null;
         }
     } catch (error) {
         console.error("Auth check failed:", error);
@@ -155,12 +155,16 @@ async function requireAuth() {
             const data = await response.json();
             localStorage.setItem('fastsign_user_name', data.full_name);
             return data;
-        } else {
-            await redirectToExpiredLogin(response);
-            return null;
         }
-    } catch (e) {
-        console.error(e);
+
+        if (response.status === 401) {
+            await redirectToExpiredLogin(response);
+        } else {
+            console.warn('Authentication check temporarily failed:', response.status);
+        }
+        return null;
+    } catch (error) {
+        console.error('Authentication check failed:', error);
         return null;
     }
 }

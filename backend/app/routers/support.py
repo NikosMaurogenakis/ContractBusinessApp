@@ -1,5 +1,4 @@
 from fastapi import APIRouter, HTTPException, Request, Depends
-from html import escape
 import httpx, re
 from app.schemas import support as schemas
 from app.core.config import settings
@@ -9,6 +8,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.db import models
+from app.services.support_email import print_support_email_preview
 
 router = APIRouter(prefix="/api", tags=["Support"])
 
@@ -70,9 +70,20 @@ async def receive_support_ticket(request: Request, ticket: schemas.SupportTicket
     email=str(ticket.email).strip().lower(),
     message=_redact_support_message(ticket.message.strip())
     )
+    
     db.add(case)
     db.commit()
     db.refresh(case)
+
+    try:
+        print_support_email_preview(
+            to=settings.SUPER_ADMIN_EMAIL,
+            reply_to=case.email,
+            ticket_id=case.id,
+            message=case.message,
+        )
+    except Exception:
+        print(f"Support email preview failed for case {case.id}", flush=True)
 
     if settings.TELEGRAM_BOT_TOKEN and settings.TELEGRAM_CHAT_ID:
         try:

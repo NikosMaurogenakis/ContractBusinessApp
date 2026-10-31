@@ -43,7 +43,9 @@ if (supportForm) {
                 responseMsg.className = "text-center text-sm font-semibold mt-4 text-green-600";
                 responseMsg.classList.remove('hidden');
             } else {
-                responseMsg.textContent = "Failed to send message. Please try again.";
+                responseMsg.textContent = response.status === 429
+                    ? "You've reached the limit of 3 support requests per hour. Please try again later."
+                    : "Failed to send message. Please try again.";
                 responseMsg.className = "text-center text-sm font-semibold mt-4 text-red-500";
                 responseMsg.classList.remove('hidden');
             }
