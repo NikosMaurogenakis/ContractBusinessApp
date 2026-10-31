@@ -52,7 +52,18 @@ class AccountSecurityEvent(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     __table_args__ = (Index("ix_security_event_user_date", "user_id", "created_at"),)
 
+class AdminAuditEvent(Base):
+    __tablename__ = "admin_audit_events"
 
+    id = Column(Integer, primary_key=True)
+    admin_user_id = Column(String, nullable=False)
+    event_type = Column(String(48), nullable=False)
+    details = Column(String(255), nullable=False)
+    ip_address = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (Index("ix_admin_audit_events_created", "created_at"),)
+    
 class KnownLoginDevice(Base):
     __tablename__ = "known_login_devices"
 

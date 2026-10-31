@@ -96,8 +96,7 @@ services:
       - ${FASTSIGN_SIGNED_HOST_PATH:-./signed_documents}:/app/signed_documents
       - ${FASTSIGN_TEMPLATES_HOST_PATH:-./templates_storage}:/app/templates_storage
       - ${FASTSIGN_LOGOS_HOST_PATH:-./logos}:/app/logos
-      - ${FASTSIGN_CERT_HOST_PATH:-./backend/fastsign.p12}:/run/secrets/fastsign.p12:ro
-      - ./backend/app/fastsign.p12:/run/secrets/fastsign.p12:ro
+      - ${FASTSIGN_CERT_HOST_PATH:-./backend/app/fastsign.p12}:/run/secrets/fastsign.p12:ro
 
   worker:
     build:

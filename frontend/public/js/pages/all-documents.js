@@ -134,7 +134,7 @@ async function initAuth() {
             <div id="admin-menu-added">
                 <div class="border-t border-[#E8E4D9]"></div>
                 <div class="py-1">
-                    <a href="admin.html" class="block px-4 py-2 text-sm font-bold text-blue-600 hover:bg-blue-50 transition">Admin Panel</a>
+                    <a href="admin-unlock.html" class="block px-4 py-2 text-sm font-bold text-blue-600 hover:bg-blue-50 transition">Admin Panel</a>
                 </div>
             </div>
         `;
@@ -5800,6 +5800,7 @@ function generateAgreementRow(docData, isFirst = false) {
         : `${API_URL}/documents/view/${docData.secure_token}`;
 
     const signUrl = `${window.location.origin}/sign.html?token=${docData.secure_token}`;
+    const canCopyLink = !docData.signer_email && !docData.email_sent_at && !docData.has_signers;
 
     const statusColor = isSigned
         ? 'bg-green-500'
@@ -5856,12 +5857,14 @@ function generateAgreementRow(docData, isFirst = false) {
             Preview
         </button>
 
+        ${canCopyLink ? `
         <button ${fsAction('copyToClipboard', signUrl)} class="px-4 py-2 bg-black text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-800 transition-colors">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path>
             </svg>
             Copy Link
         </button>
+        ` : ''}
     `;
 
     const multiSignerLocked = Boolean(

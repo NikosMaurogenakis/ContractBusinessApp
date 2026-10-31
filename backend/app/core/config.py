@@ -25,6 +25,8 @@ class Settings(BaseSettings):
 
     # Admin / Email
     SUPER_ADMIN_EMAIL: Optional[str] = None
+    SUPER_ADMIN_USER_ID: Optional[str] = None
+    SUPER_ADMIN_TOTP_SECRET: Optional[str] = None
     SUPER_SENDER_PASSWORD: Optional[str] = None
 
     # Stripe

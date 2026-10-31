@@ -63,7 +63,7 @@ function translateLegalAuthNavigation() {
 
     const adminLink =
         nav.querySelector(
-            'a[href="admin.html"]'
+            'a[href="admin-unlock.html"], a[href="admin.html"]'
         );
 
     if (loginLink) {

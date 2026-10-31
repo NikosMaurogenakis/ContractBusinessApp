@@ -2399,6 +2399,7 @@ async def sign_document(
     secure_token: str, 
     data: schemas.SignDocumentRequest, 
     request: Request,
+    response: Response,
     signer: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
@@ -2466,6 +2467,7 @@ async def sign_document(
     )
 
     client_ip = _client_ip(request)
+    is_copy_link_signature = not bool(document.signer_email)
 
     signer_email = (document.signer_email or data.signer_email)
     signer_name = data.signer_name
@@ -2509,6 +2511,9 @@ async def sign_document(
         signer_email,
         details=f"declaration=e-signing-v1; IP: {client_ip}"
     )
+    _add_document_activity(
+        db, document, "signed", signer_email, details=f"IP: {client_ip}"
+    )
 
     cleanup_completed_document_fields(
         db,
@@ -2523,6 +2528,18 @@ async def sign_document(
             os.remove(signed_file_path)
         raise
 
+    if is_copy_link_signature:
+        now = datetime.now(timezone.utc)
+        session_token = jwt.encode({
+            "type": "signing_session", "doc": secure_token,
+            "sub": signer_email.lower().strip(), "signer": None,
+            "iat": now, "exp": now + timedelta(hours=12)
+        }, SECRET_KEY, algorithm=ALGORITHM)
+        response.set_cookie(
+            key=_signing_session_cookie_name(secure_token), value=session_token,
+            httponly=True, secure=True, samesite="strict", path="/", max_age=12 * 60 * 60
+        )
+    
     await notify_document_event(
         document.owner_id,
         document.secure_token,

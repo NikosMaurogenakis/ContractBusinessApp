@@ -110,7 +110,7 @@ async function checkAuthOptional() {
                     <div id="admin-menu-added">
                         <div class="border-t border-[#E8E4D9]"></div>
                         <div class="py-1">
-                            <a href="admin.html" class="block px-4 py-2 text-sm font-bold text-blue-600 hover:bg-blue-50 transition">Admin Panel</a>
+                            <a href="admin-unlock.html" class="block px-4 py-2 text-sm font-bold text-blue-600 hover:bg-blue-50 transition">Admin Panel</a>
                         </div>
                     </div>
                 `;

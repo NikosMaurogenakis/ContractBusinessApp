@@ -20,3 +20,4 @@ disposable-email-domains
 pyhanko
 cryptography
 redis==8.1.0
+pyotp==2.9.0

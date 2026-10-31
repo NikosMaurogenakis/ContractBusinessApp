@@ -357,11 +357,15 @@ async def cleanup_deleted_documents():
             deleted_security_events = db.query(models.AccountSecurityEvent).filter(
                 models.AccountSecurityEvent.created_at < ninety_days_ago
             ).delete(synchronize_session=False)
+            admin_audit_cutoff = datetime.now(timezone.utc) - timedelta(days=180)
+            deleted_admin_audit = db.query(models.AdminAuditEvent).filter(
+                models.AdminAuditEvent.created_at < admin_audit_cutoff
+            ).delete(synchronize_session=False)
             old_devices = db.query(models.KnownLoginDevice).filter(
                 models.KnownLoginDevice.last_seen_at < datetime.now(timezone.utc) - timedelta(days=180)
             ).delete(synchronize_session=False)
 
-            if (expired_docs or deleted_email_events or deleted_creation_events or deleted_auth_events or deleted_activity_logs or deleted_security_events or deleted_privacy_requests or old_devices):
+            if (expired_docs or deleted_email_events or deleted_creation_events or deleted_auth_events or deleted_activity_logs or deleted_security_events or deleted_privacy_requests or old_devices or deleted_admin_audit):
                 db.commit()
                 remove_files_best_effort(file_paths_to_delete)
 

@@ -66,6 +66,10 @@ AUTH_LIMITS = {
             "Daily verification safety limit reached. Please try again later."
         ),
     ],
+    "admin_unlock_attempt": [
+        (5, timedelta(minutes=15), "Too many admin verification attempts."),
+        (20, timedelta(hours=24), "Daily admin verification limit reached.")
+    ],
 }
 
 

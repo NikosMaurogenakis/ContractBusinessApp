@@ -2,7 +2,7 @@ from datetime import timedelta, datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Response, File, UploadFile
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, and_, or_
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from urllib.parse import urlsplit
 from app.services.file_storage import enqueue_file_deletions
 from app.services.security_alerts import (record_event, warn_repeated_failures, recognize_login_device, DEVICE_COOKIE)
@@ -23,6 +23,7 @@ from app.core.security import (
     create_access_token, get_current_user,normalize_email,
     DUMMY_PASSWORD_HASH
 )
+from app.core.admin_security import is_admin_user, verify_totp_once, issue_admin_session
 from app.services.auth_abuse import (
     AuthLimitExceeded,
     reserve_auth_action,
@@ -233,10 +234,45 @@ def login(request: Request, response: Response, user_credentials: schemas.UserLo
 
     return {"message": "Login successful", "full_name": user.full_name}
 
+class AdminUnlockRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+    code: str = Field(pattern=r"^\d{6}$")
+
+@router.post("/admin-unlock")
+@limiter.limit("5/minute")
+def admin_unlock(request: Request, response: Response, body: AdminUnlockRequest,
+                 db: Session = Depends(get_db),
+                 current_user: models.User = Depends(get_current_user)):
+    if not is_admin_user(current_user):
+        raise HTTPException(status_code=403, detail="Admins only")
+
+    if not settings.SUPER_ADMIN_TOTP_SECRET:
+        raise HTTPException(status_code=503, detail="Administrator MFA is not configured")
+
+    _reserve_auth_or_429(db, current_user.email, "admin_unlock_attempt")
+
+    if not verify_password(body.password, current_user.hashed_password) or not verify_totp_once(current_user, body.code):
+        db.add(models.AdminAuditEvent(
+            admin_user_id=current_user.id, event_type="admin_unlock_failed",
+            details="Administrator verification rejected",
+            ip_address=request.client.host if request.client else None
+        ))
+        db.commit()
+        raise HTTPException(status_code=401, detail="Invalid administrator verification")
+
+    issue_admin_session(request, response, current_user)
+    db.add(models.AdminAuditEvent(
+        admin_user_id=current_user.id, event_type="admin_unlock_success",
+        details="Administrator MFA verification succeeded",
+        ip_address=request.client.host if request.client else None
+    ))
+    db.commit()
+    return {"ok": True}
 
 @router.post("/logout")
 def logout(response: Response):
     response.delete_cookie("fastsign_token", httponly=True, secure=True, samesite="strict")
+    response.delete_cookie("fastsign_admin_stepup", path="/", httponly=True, secure=True, samesite="strict")
     return {"message": "Logged out successfully"}
 
 
@@ -260,7 +296,7 @@ def get_current_user_info(current_user: models.User = Depends(get_current_user))
         "full_name": current_user.full_name,
         "email": current_user.email,
         "is_verified": current_user.is_verified,
-        "is_admin": current_user.email == settings.SUPER_ADMIN_EMAIL,
+        "is_admin": is_admin_user(current_user),
         "subscription_plan": current_user.subscription_plan,
         "billing_cycle": current_user.billing_cycle,
         "cancel_at": cancel_at,
