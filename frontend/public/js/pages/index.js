@@ -101,3 +101,25 @@ document.addEventListener('DOMContentLoaded', () => {
         declineCookiesBtn.addEventListener('click', () => recordCookieChoice('declined'));
     }
 });
+
+const menuToggle = document.getElementById('mobile-menu-toggle');
+const mainNav = document.getElementById('main-nav');
+const menuIcon = document.getElementById('mobile-menu-icon');
+
+if (menuToggle && mainNav) {
+    const setMenu = (open) => {
+        mainNav.classList.toggle('hidden', !open);
+        mainNav.classList.toggle('flex', open);
+        menuToggle.setAttribute('aria-expanded', String(open));
+        menuToggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+        menuIcon.textContent = open ? '×' : '☰';
+    };
+
+    menuToggle.addEventListener('click', () => setMenu(menuToggle.getAttribute('aria-expanded') !== 'true'));
+    mainNav.addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
+    document.addEventListener('click', (e) => {
+        if (!mainNav.contains(e.target) && !menuToggle.contains(e.target)) setMenu(false);
+    });
+    window.addEventListener('resize', () => { if (window.innerWidth >= 768) setMenu(false); });
+}

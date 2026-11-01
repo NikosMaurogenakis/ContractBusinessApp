@@ -10,7 +10,7 @@ window.addEventListener('pageshow', (event) => {
 const topButton = document.getElementById('back-to-top');
 if (topButton) {
     const updateTopButton = () => {
-        const visible = window.scrollY > 400;
+        const visible = window.scrollY > 300;
         topButton.classList.toggle('opacity-0', !visible);
         topButton.classList.toggle('pointer-events-none', !visible);
         topButton.classList.toggle('opacity-100', visible);
@@ -53,4 +53,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     acceptButton?.addEventListener('click', () => saveChoice('acknowledged'));
     declineButton?.addEventListener('click', () => saveChoice('declined'));
+});
+
+
+// Lightweight, accessible walkthroughs on the public Features page.
+// All visual examples are static illustrations; these buttons never change account data.
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('[data-walkthrough]').forEach((chapter) => {
+        const steps = [...chapter.querySelectorAll('.fs-step')];
+        const scenes = [...chapter.querySelectorAll('[data-scene]')];
+        const description = chapter.querySelector('[data-step-detail]');
+        steps.forEach((button, index) => button.addEventListener('click', () => {
+            steps.forEach((step, i) => step.setAttribute('aria-pressed', String(i === index)));
+            scenes.forEach((scene, i) => { scene.hidden = i !== index; });
+            if (description) description.textContent = button.dataset.detail || '';
+        }));
+    });
 });

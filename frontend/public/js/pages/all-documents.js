@@ -5829,16 +5829,13 @@ function generateAgreementRow(docData, isFirst = false) {
     const safeTitle = escapeSecurityHtml(JSON.stringify(docData.title));
 
     const mainActionButtons = isSigned ? `
-        <button ${fsAction('openPreviewModal', previewUrl, docData.title, docData.secure_token)} class="px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-black hover:bg-gray-50 transition-colors hidden sm:inline-block">
+        <button type="button" ${fsAction('openPreviewModal', previewUrl, docData.title, docData.secure_token)} class="px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-bold hover:bg-green-700 transition-colors">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:inline-block;vertical-align:-3px;margin-right:6px;" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                <circle cx="12" cy="12" r="3"/>
+            </svg>
             Preview Signed
         </button>
-
-        <a href="${previewUrl}" target="_blank" class="px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-green-700 transition-colors">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
-            </svg>
-            Download PDF
-        </a>
 
     ` : isInactive ? `
 

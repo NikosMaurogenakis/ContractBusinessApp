@@ -71,8 +71,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             downloadBtn.href =
                 `${API_URL}/documents/view-signed/${encodeURIComponent(token)}?signer=${encodeURIComponent(signerId)}`;
         } else {
-            // Don't display a button that doesn't work
-            downloadBtn.classList.add('hidden');
+            downloadBtn.href = `${API_URL}/documents/view-signed/${encodeURIComponent(token)}`;
         }
     }
 

@@ -1311,8 +1311,14 @@ async function loadSecurityActivity() {
             details.textContent = event.details;
             const meta = document.createElement('p');
             meta.className = 'text-xs text-gray-400 mt-2';
-            const date = event.created_at ? new Date(event.created_at).toLocaleString() : '';
-            meta.textContent = [date, event.device, event.ip].filter(Boolean).join(' · ');
+            const date = event.created_at ? new Date(event.created_at) : null;
+            const formattedDate = date && !Number.isNaN(date.getTime())
+                ? new Intl.DateTimeFormat('en-US', {
+                    month: 'numeric', day: 'numeric', year: 'numeric',
+                    hour: 'numeric', minute: '2-digit', hour12: true
+                }).format(date).replace(/\b(AM|PM)\b/g, value => value.toLowerCase())
+                : '';
+            meta.textContent = [formattedDate, event.device, event.ip].filter(Boolean).join(' · ');
             item.append(heading, details, meta);
             area.appendChild(item);
         }
