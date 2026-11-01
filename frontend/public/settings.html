@@ -349,9 +349,20 @@
                                     Payment received
                                 </label>
 
-                                <span class="text-xs text-gray-400">
-                                    When a client's payment is confirmed.
-                                </span>
+                                <div class="relative group">
+                                    <button type="button"
+                                        class="w-5 h-5 flex items-center justify-center text-gray-400 hover:text-gray-700 transition"
+                                        aria-label="About payment received notifications">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <circle cx="12" cy="12" r="9" stroke-width="2"></circle>
+                                            <path stroke-linecap="round" stroke-width="2" d="M12 11v5"></path>
+                                            <circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"></circle>
+                                        </svg>
+                                    </button>
+                                    <div class="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-64 bg-gray-900 text-white text-xs leading-relaxed rounded-lg px-3 py-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition z-50 shadow-lg">
+                                        When a client's payment is confirmed.
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -565,8 +576,11 @@
 
             <!-- Privacy and account data -->
             <section aria-labelledby="privacy-data-heading">
+                <h2 id="privacy-data-heading" class="text-xs font-extrabold uppercase tracking-[0.18em] text-gray-400 mb-3 ml-1">
+                    Privacy
+                </h2>
                 <div class="bg-white rounded-3xl border border-gray-200 p-8">
-                    <h2 id="privacy-data-heading" class="text-lg font-bold mb-2">Privacy &amp; Your Data</h2>
+                    <h3 class="text-lg font-bold mb-2">Privacy &amp; Your Data</h3>
                     <p class="text-sm text-gray-500 mb-4">
                         Download account information and document metadata.
                         This export does not include PDF content or other people's personal data.

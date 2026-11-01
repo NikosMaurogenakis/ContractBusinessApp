@@ -101,3 +101,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('accept-cookies')?.addEventListener('click', () => choose('acknowledged'));
     document.getElementById('decline-cookies')?.addEventListener('click', () => choose('declined'));
 });
+
+document.querySelector('nav[aria-label="Main navigation"] a[aria-current="page"]')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+});

@@ -158,24 +158,37 @@
         }
         @media(max-width:480px) { .fs-index,.fs-small-grid {grid-template-columns:1fr;} .fs-index a {padding:16px 18px;} .fs-mock-grid {gap:7px;} .fs-mock-stat {padding:12px;} .fs-scene {padding:16px;} .fs-cta-links {gap:12px;} }
         @media(prefers-reduced-motion:reduce) { .fs-scene {animation:none;} .fs-index a,.fs-button {transition:none;} }
+        @media (prefers-reduced-motion: no-preference) {
+            @view-transition { navigation: auto; }
+            ::view-transition-old(root),
+            ::view-transition-new(root) { animation-duration: 120ms; }
+        }
     </style>
 </head>
 <body class="bg-[#F5F2EB] text-[#1A1A1A] antialiased selection:bg-black selection:text-white">
-    <header class="sticky top-0 z-50 border-b border-[#E8E4D9] bg-[#F5F2EB]">
-        <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center gap-4">
-            <a href="index.html" class="font-extrabold text-2xl tracking-tight hover:opacity-70 transition shrink-0" aria-label="FastSign homepage">FastSign<span class="text-blue-600">.</span></a>
-            <nav class="flex items-center gap-4 md:gap-8 text-sm font-medium text-[#5C5952]" aria-label="Main navigation">
-                <a href="index.html" class="hidden sm:inline hover:text-black transition">Home</a>
-                <a href="features.html" aria-current="page" class="text-black font-bold hidden sm:inline border-b-2 border-blue-600 pb-1">Features</a>
-                <a href="pricing.html" class="hover:text-black transition">Pricing</a>
-                <div id="nav-auth-section" class="flex items-center gap-3 md:gap-4">
-                    <a href="login.html" class="hover:text-black transition font-semibold">Log in</a>
-                </div>
-            </nav>
-        </div>
-    </header>
+    <header class="sticky top-0 z-50 relative border-b border-[#E8E4D9] bg-[#F5F2EB]">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center gap-4">
+        <a href="index.html" class="font-extrabold text-2xl tracking-tight hover:opacity-70 transition shrink-0">
+            FastSign<span class="text-blue-600">.</span>
+        </a>
 
+        <button id="mobile-menu-toggle" type="button"
+            class="md:hidden w-11 h-11 flex items-center justify-center rounded-xl border border-[#E8E4D9] text-black"
+            aria-label="Open menu" aria-expanded="false" aria-controls="main-nav">
+            <span id="mobile-menu-icon" aria-hidden="true" class="text-2xl leading-none">☰</span>
+        </button>
 
+        <nav id="main-nav" aria-label="Main navigation"
+            class="hidden absolute top-full inset-x-0 z-50 flex-col gap-5 border-b border-[#E8E4D9] bg-[#F5F2EB] px-6 py-6 shadow-lg md:static md:flex md:flex-row md:items-center md:gap-8 md:border-0 md:p-0 md:shadow-none text-sm font-medium text-gray-600">
+            <a href="index.html" class="hover:text-black transition">Home</a>
+            <a href="features.html" aria-current="page" class="text-black font-bold border-b-2 border-blue-600 pb-1">Features</a>
+            <a href="pricing.html" class="hover:text-black transition">Pricing</a>
+            <div id="nav-auth-section" class="flex items-center gap-4 transition-opacity duration-150">
+                <a href="login.html" class="hover:text-black transition font-semibold">Log in</a>
+            </div>
+        </nav>
+    </div>
+</header>
  <main class="fs-main">
 <section aria-labelledby="features-heading" class="fs-hero">
 <div class="fs-container fs-hero-grid">

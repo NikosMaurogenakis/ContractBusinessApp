@@ -123,3 +123,8 @@ if (menuToggle && mainNav) {
     });
     window.addEventListener('resize', () => { if (window.innerWidth >= 768) setMenu(false); });
 }
+
+document.querySelector('nav[aria-label="Main navigation"] a[aria-current="page"]')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+});
