@@ -5,6 +5,7 @@ window.FastSignLegalLocales.uk = {
     privacyPageTitle: 'Політика конфіденційності | FastSign.',
 
     languageSelector: 'Мова',
+    home: 'Головна',
     features: 'Функції',
     pricing: 'Ціни',
     login: 'Увійти',

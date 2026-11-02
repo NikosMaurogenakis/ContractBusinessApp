@@ -5,6 +5,7 @@ window.FastSignLegalLocales.id = {
     privacyPageTitle: 'Kebijakan Privasi | FastSign.',
 
     languageSelector: 'Bahasa',
+    home: 'Beranda',
     features: 'Fitur',
     pricing: 'Harga',
     login: 'Masuk',

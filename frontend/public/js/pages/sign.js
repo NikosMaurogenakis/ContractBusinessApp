@@ -175,6 +175,13 @@ function translateSignValidationResponse(errData) {
     return signT('failedToSign');
 }
 
+function showFastSignBrand() {
+    const brand = document.getElementById('sign-brand');
+    if (!brand) return;
+    brand.innerHTML = 'FastSign<span class="text-blue-600">.</span>';
+    brand.style.opacity = '1';
+}
+
 function showUnavailableState(reason = null) {
     const unavailableScreen = document.getElementById('unavailable-screen');
     const unavailableTitle = document.getElementById('unavailable-title');
@@ -183,6 +190,8 @@ function showUnavailableState(reason = null) {
     const mainContent = document.getElementById('main-signing-content');
 
     if (!unavailableScreen) return;
+
+    showFastSignBrand();
 
     let titleKey;
     let messageKey;
@@ -342,6 +351,7 @@ function showPaymentPendingState(
         );
 
     if (!mainContent) return;
+    showFastSignBrand();
 
     mainContent.classList.remove(
         'hidden'
@@ -1089,6 +1099,7 @@ confirmDeclineBtn?.addEventListener('click', async () => {
             }
 
             closeDeclineSignModal();
+            showFastSignBrand();
 
             canDeclineAgreement = false;
 
@@ -1205,6 +1216,7 @@ function goToSuccessPage(token, signerId = null, downloadUrl = null) {
 }
 
 function showPostSignState(allSigned, token, signerId) {
+    showFastSignBrand();
     const mainContentEl =
         document.getElementById('main-signing-content');
 

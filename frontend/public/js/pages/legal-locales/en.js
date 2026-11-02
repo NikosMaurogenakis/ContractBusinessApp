@@ -6,6 +6,7 @@ window.FastSignLegalLocales.en = {
     privacyPageTitle: 'Privacy Policy | FastSign.',
 
     languageSelector: 'Language',
+    home: 'Home',
     features: 'Features',
     pricing: 'Pricing',
     login: 'Log in',

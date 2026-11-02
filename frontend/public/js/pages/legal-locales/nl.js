@@ -6,6 +6,7 @@ window.FastSignLegalLocales.nl = {
     privacyPageTitle: 'Privacybeleid | FastSign.',
 
     languageSelector: 'Taal',
+    home: 'Startpagina',
     features: 'Functies',
     pricing: 'Prijzen',
     login: 'Inloggen',

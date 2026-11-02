@@ -5,6 +5,7 @@ window.FastSignLegalLocales.ro = {
     privacyPageTitle: 'Politica de confidențialitate | FastSign.',
 
     languageSelector: 'Limbă',
+    home: 'Acasă',
     features: 'Funcționalități',
     pricing: 'Prețuri',
     login: 'Autentificare',

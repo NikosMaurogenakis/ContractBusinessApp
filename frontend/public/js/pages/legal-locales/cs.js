@@ -5,6 +5,7 @@ window.FastSignLegalLocales.cs = {
     privacyPageTitle: 'Zásady ochrany osobních údajů | FastSign.',
 
     languageSelector: 'Jazyk',
+    home: 'Domů',
     features: 'Funkce',
     pricing: 'Ceny',
     login: 'Přihlásit se',

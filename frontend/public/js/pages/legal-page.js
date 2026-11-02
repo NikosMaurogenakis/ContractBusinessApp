@@ -34,6 +34,7 @@ window.addEventListener(
 );
 
 function translateLegalAuthNavigation() {
+    if (typeof legalT !== 'function') return;
     const nav =
         document.getElementById(
             'nav-auth-section'
@@ -95,8 +96,10 @@ function translateLegalAuthNavigation() {
 document.addEventListener(
     'DOMContentLoaded',
     async () => {
-        await window.FastSignLegalI18n
-            ?.ready;
+        const authPromise = checkAuthOptional();
+        document.documentElement.classList.remove('auth-pending');
+        await window.FastSignLegalI18n?.ready;
+        translateLegalAuthNavigation();
 
         const urlParams =
             new URLSearchParams(
@@ -107,32 +110,41 @@ document.addEventListener(
             urlParams.get('expired');
 
         if (expiredReason) {
-            window.history.replaceState(
-                {},
-                document.title,
-                window.location.pathname
-            );
+            window.history.replaceState({}, document.title, window.location.pathname);
 
-            if (
-                expiredReason ===
-                'max_age'
-            ) {
-                showToast(
-                    legalT(
-                        'sessionExpiredMaxAge'
-                    )
-                );
-            } else {
-                showToast(
-                    legalT(
-                        'sessionExpiredInactive'
-                    )
-                );
-            }
+            const maxAge = expiredReason === 'max_age';
+            const fallback = maxAge
+                ? "For your security, you've been logged out after 60 days. Please log in again."
+                : "For your security, you've been logged out due to inactivity. Please log in again.";
+
+            showToast(typeof legalT === 'function'
+                ? legalT(maxAge ? 'sessionExpiredMaxAge' : 'sessionExpiredInactive')
+                : fallback);
         }
 
-        await checkAuthOptional();
-
+        await authPromise;
         translateLegalAuthNavigation();
     }
 );
+
+const legalMenuToggle = document.getElementById('mobile-menu-toggle');
+const legalMainNav = document.getElementById('main-nav');
+const legalMenuIcon = document.getElementById('mobile-menu-icon');
+
+if (legalMenuToggle && legalMainNav && legalMenuIcon) {
+    const setLegalMenu = (open) => {
+        legalMainNav.classList.toggle('hidden', !open);
+        legalMainNav.classList.toggle('flex', open);
+        legalMenuToggle.setAttribute('aria-expanded', String(open));
+        legalMenuToggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+        legalMenuIcon.textContent = open ? '×' : '☰';
+    };
+
+    legalMenuToggle.addEventListener('click', () => setLegalMenu(legalMenuToggle.getAttribute('aria-expanded') !== 'true'));
+    legalMainNav.addEventListener('click', e => { if (e.target.closest('a')) setLegalMenu(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') setLegalMenu(false); });
+    document.addEventListener('click', e => {
+        if (!legalMainNav.contains(e.target) && !legalMenuToggle.contains(e.target)) setLegalMenu(false);
+    });
+    window.addEventListener('resize', () => { if (window.innerWidth >= 1024) setLegalMenu(false); });
+}

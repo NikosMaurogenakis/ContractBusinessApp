@@ -158,11 +158,6 @@
         }
         @media(max-width:480px) { .fs-index,.fs-small-grid {grid-template-columns:1fr;} .fs-index a {padding:16px 18px;} .fs-mock-grid {gap:7px;} .fs-mock-stat {padding:12px;} .fs-scene {padding:16px;} .fs-cta-links {gap:12px;} }
         @media(prefers-reduced-motion:reduce) { .fs-scene {animation:none;} .fs-index a,.fs-button {transition:none;} }
-        @media (prefers-reduced-motion: no-preference) {
-            @view-transition { navigation: auto; }
-            ::view-transition-old(root),
-            ::view-transition-new(root) { animation-duration: 120ms; }
-        }
     </style>
 </head>
 <body class="bg-[#F5F2EB] text-[#1A1A1A] antialiased selection:bg-black selection:text-white">

@@ -1,4 +1,25 @@
 (() => {
+    if (localStorage.getItem('fastsign_logged_in') !== 'true') return;
+
+    const name = localStorage.getItem('fastsign_user_name')?.trim();
+    if (!name) return;
+
+    const clean = name.replace(/[^a-zA-Zα-ωΑ-ΩάέήίόύώΆΈΉΊΌΎΏ\s]/g, '').trim();
+    const parts = clean.split(/\s+/);
+    const capitals = clean.match(/[A-ZΆΈΉΊΌΎΏΑ-Ω]/g);
+    const initials = parts.length > 1 ? (parts[0][0] + parts[1][0]).toUpperCase()
+        : capitals?.length >= 2 ? (capitals[0] + capitals[1]).toUpperCase()
+        : clean.slice(0, 2).toUpperCase() || 'U';
+
+    document.getElementById('welcome-message').textContent = `Welcome, ${name}`;
+    document.getElementById('dropdown-name').textContent = name;
+
+    const avatar = document.getElementById('avatar-btn');
+    avatar.textContent = initials;
+    avatar.style.pointerEvents = '';
+})();
+
+(() => {
                         const params = new URLSearchParams(window.location.search);
 
                         const tab =

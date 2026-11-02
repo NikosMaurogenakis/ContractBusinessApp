@@ -5,6 +5,7 @@ window.FastSignLegalLocales.sv = {
     privacyPageTitle: 'Integritetspolicy | FastSign.',
 
     languageSelector: 'Språk',
+    home: 'Hem',
     features: 'Funktioner',
     pricing: 'Priser',
     login: 'Logga in',

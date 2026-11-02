@@ -5,6 +5,7 @@ window.FastSignLegalLocales.ja = {
     privacyPageTitle: 'プライバシーポリシー | FastSign.',
 
     languageSelector: '言語',
+    home: 'ホーム',
     features: '機能',
     pricing: '料金',
     login: 'ログイン',

@@ -5,6 +5,7 @@ window.FastSignLegalLocales.da = {
     privacyPageTitle: 'Privatlivspolitik | FastSign.',
 
     languageSelector: 'Sprog',
+    home: 'Forside',
     features: 'Funktioner',
     pricing: 'Priser',
     login: 'Log ind',

@@ -279,14 +279,22 @@ function openExpirationModal(token, expiresOn = null, mode = 'edit') {
     noExpiryLabel?.classList.toggle('hidden', afterSending);
 
     presetRadios.forEach(radio => {
-        const tooSoon = extending &&
-            getExpirationDateFromDays(radio.value) <= expiresOn;
+        const tooSoon = extending && getExpirationDateFromDays(radio.value) <= expiresOn;
+        const label = radio.closest('label');
 
         radio.disabled = tooSoon;
-        radio.closest('label')?.classList.toggle('hidden', tooSoon);
+        label?.classList.remove('hidden');
+        label?.classList.toggle('opacity-50', tooSoon);
+        label?.classList.toggle('cursor-not-allowed', tooSoon);
+        label?.classList.toggle('cursor-pointer', !tooSoon);
+        label?.classList.toggle('hover:bg-gray-50', !tooSoon);
     });
 
-    modeNote?.classList.toggle('hidden', !afterSending);
+    const modeHelp = document.getElementById('expiration-mode-help');
+    if (modeHelp) {
+        modeHelp.classList.toggle('hidden', !afterSending);
+        modeHelp.open = false;
+    }
 
     if (extending) {
         const next = new Date(`${expiresOn}T00:00:00Z`);
@@ -304,8 +312,7 @@ function openExpirationModal(token, expiresOn = null, mode = 'edit') {
         dateInput.value = '';
 
         if (modeNote) {
-            modeNote.textContent =
-                `Current expiration: ${expiresOn}. You can only choose a later date.`;
+            modeNote.textContent = 'Each option sets the expiration date from today. As time passes, shorter options may become available again.';
         }
     }
 

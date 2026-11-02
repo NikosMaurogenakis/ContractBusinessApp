@@ -250,12 +250,32 @@
 
         <div class="bg-white rounded-3xl p-6 md:p-8 w-[90%] max-w-md shadow-2xl">
 
-            <h3 class="text-xl font-bold text-gray-900 mb-2">
-                Set expiration
-            </h3>
+            <div class="flex items-center gap-2 mb-2">
+                <h3 class="text-xl font-bold text-gray-900">Set expiration</h3>
 
-            <p class="text-sm text-gray-500 mb-6">
+                <details id="expiration-mode-help" class="relative hidden">
+                    <summary aria-label="Expiration information"
+                        class="flex items-center justify-center w-5 h-5 text-gray-400 hover:text-gray-700 cursor-pointer rounded-full focus-visible:ring-2 focus-visible:ring-black"
+                        style="list-style:none;">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                            <circle cx="12" cy="12" r="9"></circle>
+                            <path stroke-linecap="round" d="M12 11v5M12 8h.01"></path>
+                        </svg>
+                    </summary>
+
+                    <p id="expiration-mode-note" role="note"
+                        class="absolute top-full z-30 mt-2 w-64 max-w-[80vw] rounded-xl border border-gray-200 bg-white p-3 text-xs leading-relaxed text-gray-600 shadow-lg"
+                        style="left:50%;transform:translateX(-50%);"></p>
+                </details>
+            </div>
+
+            <p class="text-sm text-gray-500 mb-4">
                 Choose when this signing request should expire.
+            </p>
+
+            <p id="expiration-mode-note"
+                class="hidden text-xs text-gray-500 mt-3"
+                role="note">
             </p>
 
             <div class="space-y-3">
@@ -355,10 +375,6 @@
             <p class="text-xs text-gray-400 mt-4">
                 After this date, recipients will no longer be able to sign this document.
             </p>
-
-            <p id="expiration-mode-note"
-                class="hidden text-xs text-gray-500 mt-3"
-                role="note"></p>
 
             <p id="expiration-error"
                 class="hidden text-sm text-red-500 font-medium mt-3">

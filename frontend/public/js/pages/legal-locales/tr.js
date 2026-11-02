@@ -5,6 +5,7 @@ window.FastSignLegalLocales.tr = {
     privacyPageTitle: 'Gizlilik Politikası | FastSign.',
 
     languageSelector: 'Dil',
+    home: 'Ana Sayfa',
     features: 'Özellikler',
     pricing: 'Fiyatlandırma',
     login: 'Giriş yap',

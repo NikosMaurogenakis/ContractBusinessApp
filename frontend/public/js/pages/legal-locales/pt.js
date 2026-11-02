@@ -6,6 +6,7 @@ window.FastSignLegalLocales.pt = {
     privacyPageTitle: 'Política de Privacidade | FastSign.',
 
     languageSelector: 'Idioma',
+    home: 'Início',
     features: 'Funcionalidades',
     pricing: 'Preços',
     login: 'Iniciar sessão',

@@ -44,7 +44,15 @@ async function updateHomepageForLoggedInUser() {
     if (loggedOutTexts) loggedOutTexts.classList.add('hidden');
     if (loggedInText) loggedInText.classList.remove('hidden');
 
-    const user = await checkAuthOptional();
+    const cachedName = localStorage.getItem('fastsign_user_name')?.trim();
+    if (loggedInText) {
+        const firstName = cachedName?.split(/\s+/)[0];
+        loggedInText.textContent = `Welcome back${firstName ? ', ' + firstName : ''}! Ready to send your next agreement?`;
+    }
+
+    const authCheck = checkAuthOptional();
+    document.documentElement.classList.remove('auth-pending');
+    const user = await authCheck;
 
     if (user && loggedInText) {
         const firstName = user.full_name.split(' ')[0];

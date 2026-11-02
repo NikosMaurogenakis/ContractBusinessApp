@@ -6,6 +6,7 @@ window.FastSignLegalLocales.el = {
     privacyPageTitle: 'Πολιτική Απορρήτου | FastSign.',
 
     languageSelector: 'Γλώσσα',
+    home: 'Αρχική',
     features: 'Δυνατότητες',
     pricing: 'Τιμολόγηση',
     login: 'Σύνδεση',

@@ -5,6 +5,7 @@ window.FastSignLegalLocales.no = {
     privacyPageTitle: 'Personvernerklæring | FastSign.',
 
     languageSelector: 'Språk',
+    home: 'Hjem',
     features: 'Funksjoner',
     pricing: 'Priser',
     login: 'Logg inn',

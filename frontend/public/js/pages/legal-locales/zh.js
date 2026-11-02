@@ -5,6 +5,7 @@ window.FastSignLegalLocales.zh = {
     privacyPageTitle: '隐私政策 | FastSign.',
 
     languageSelector: '语言',
+    home: '首页',
     features: '功能',
     pricing: '价格',
     login: '登录',

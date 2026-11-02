@@ -123,6 +123,13 @@ async function loadUserData() {
     const cachedName = localStorage.getItem('fastsign_user_name');
     if (cachedName) {
         updateDashboardUI(cachedName);
+    } else {
+        const welcome = document.getElementById('welcome-message');
+        const avatar = document.getElementById('avatar-btn');
+        welcome.textContent = 'Loading your account...';
+        welcome.style.opacity = '1';
+        avatar.textContent = '…';
+        avatar.style.opacity = '1';
     }
 
     const userData = await requireAuth();
@@ -130,10 +137,6 @@ async function loadUserData() {
 
     userPlan = userData.subscription_plan;
     userDocCount = userData.documents_count || 0;
-
-    if (typeof currentTab !== 'undefined' && currentTab === 'agreements') {
-        loadRecentAgreements();
-    }
 
     if (userPlan !== 'pro' && userDocCount >= 5) {
         activateUploadLimit();
@@ -156,7 +159,6 @@ async function loadUserData() {
 }
 
 const uploadShareModal = document.getElementById('upload-share-modal');
-const uploadShareModalContent = document.getElementById('upload-share-modal-content');
 const closeUploadModalBtn = document.getElementById('close-upload-modal-btn');
 const uploadSendEmailBtn = document.getElementById('upload-send-email-btn');
 
@@ -168,16 +170,12 @@ function openUploadShareModal(secureToken) {
     document.getElementById('upload-email-success-msg').classList.add('hidden');
     document.getElementById('upload-payment-note').classList.toggle('hidden', userPlan !== 'pro');
 
-    uploadShareModal.classList.remove('pointer-events-none', 'opacity-0');
-    uploadShareModalContent.classList.remove('scale-95');
-    uploadShareModalContent.classList.add('scale-100');
+    uploadShareModal.classList.remove('hidden');
 }
 
 function closeUploadShareModal() {
     if (!checkTokenExp()) return;
-    uploadShareModal.classList.add('pointer-events-none', 'opacity-0');
-    uploadShareModalContent.classList.remove('scale-100');
-    uploadShareModalContent.classList.add('scale-95');
+    uploadShareModal.classList.add('hidden');
 }
 
 closeUploadModalBtn.addEventListener('click', closeUploadShareModal);
@@ -302,7 +300,6 @@ document.addEventListener('click', (e) => {
 document.getElementById('logout-btn').addEventListener('click', () => logout('login.html'));
 
 const shareModal = document.getElementById('share-modal');
-const shareModalContent = document.getElementById('share-modal-content');
 const closeModalBtn = document.getElementById('close-modal-btn');
 const sendEmailBtn = document.getElementById('send-email-btn');
 const upgradeAfterReachBtn = document.getElementById('upgrade-after-reached');
@@ -315,9 +312,7 @@ function openShareModal(secureToken, paymentAmount = null) {
     currentDocumentUrl = `${window.location.origin}/sign.html?token=${secureToken}`;
     document.getElementById('client-email-input').value = "";
 
-    shareModal.classList.remove('pointer-events-none', 'opacity-0');
-    shareModalContent.classList.remove('scale-95');
-    shareModalContent.classList.add('scale-100');
+    shareModal.classList.remove('hidden');
 
     const paymentNote = document.getElementById('share-payment-note');
     const paymentNoteText = document.getElementById('share-payment-note-text');
@@ -338,9 +333,7 @@ function openShareModal(secureToken, paymentAmount = null) {
 
 function closeShareModal() {
     if (!checkTokenExp()) return;
-    shareModal.classList.add('pointer-events-none', 'opacity-0');
-    shareModalContent.classList.remove('scale-100');
-    shareModalContent.classList.add('scale-95');
+    shareModal.classList.add('hidden');
 }
 
 closeModalBtn.addEventListener('click', closeShareModal);
@@ -4455,21 +4448,14 @@ function finishDashboardListLoad(container, state, html, centered = false) {
     if (state.id !== dashboardListLoadId) return;
 
     if (state.isInitial) {
-        if (centered) container.classList.add("flex", "flex-col", "items-center", "justify-center");
-        else container.classList.remove("flex", "flex-col", "items-center", "justify-center");
-
-        container.style.transition = 'opacity 150ms ease';
-        container.style.opacity = '0';
+        container.classList.toggle('flex', centered);
+        container.classList.toggle('flex-col', centered);
+        container.classList.toggle('items-center', centered);
+        container.classList.toggle('justify-center', centered);
+        container.style.transition = 'none';
         container.innerHTML = html;
-
-        requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-                if (state.id !== dashboardListLoadId) return;
-                container.style.opacity = '1';
-                container.style.pointerEvents = '';
-            });
-        });
-
+        container.style.opacity = '1';
+        container.style.pointerEvents = '';
         return;
     }
 
@@ -5270,14 +5256,22 @@ function openExpirationModal(token, expiresOn = null, mode = 'edit') {
     noExpiryLabel?.classList.toggle('hidden', afterSending);
 
     presetRadios.forEach(radio => {
-        const tooSoon = extending &&
-            getExpirationDateFromDays(radio.value) <= expiresOn;
+        const tooSoon = extending && getExpirationDateFromDays(radio.value) <= expiresOn;
+        const label = radio.closest('label');
 
         radio.disabled = tooSoon;
-        radio.closest('label')?.classList.toggle('hidden', tooSoon);
+        label?.classList.remove('hidden');
+        label?.classList.toggle('opacity-50', tooSoon);
+        label?.classList.toggle('cursor-not-allowed', tooSoon);
+        label?.classList.toggle('cursor-pointer', !tooSoon);
+        label?.classList.toggle('hover:bg-gray-50', !tooSoon);
     });
 
-    modeNote?.classList.toggle('hidden', !afterSending);
+    const modeHelp = document.getElementById('expiration-mode-help');
+    if (modeHelp) {
+        modeHelp.classList.toggle('hidden', !afterSending);
+        modeHelp.open = false;
+    }
 
     if (extending) {
         const next = new Date(`${expiresOn}T00:00:00Z`);
@@ -5295,8 +5289,7 @@ function openExpirationModal(token, expiresOn = null, mode = 'edit') {
         dateInput.value = '';
 
         if (modeNote) {
-            modeNote.textContent =
-                `Current expiration: ${expiresOn}. You can only choose a later date.`;
+            modeNote.textContent = 'Each option sets the expiration date from today. As time passes, shorter options may become available again.';
         }
     }
 

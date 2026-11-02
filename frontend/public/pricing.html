@@ -19,11 +19,6 @@
         details > summary::-webkit-details-marker { display: none; }
         details[open] .faq-plus { transform: rotate(45deg); }
         @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-        @media (prefers-reduced-motion: no-preference) {
-            @view-transition { navigation: auto; }
-            ::view-transition-old(root),
-            ::view-transition-new(root) { animation-duration: 120ms; }
-        }
     </style>
 </head>
 <body class="bg-[#F5F2EB] text-[#1A1A1A] antialiased selection:bg-black selection:text-white min-h-screen flex flex-col">

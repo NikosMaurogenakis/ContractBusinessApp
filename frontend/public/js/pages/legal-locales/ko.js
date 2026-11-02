@@ -5,6 +5,7 @@ window.FastSignLegalLocales.ko = {
     privacyPageTitle: '개인정보 처리방침 | FastSign.',
 
     languageSelector: '언어',
+    home: '홈',
     features: '기능',
     pricing: '요금',
     login: '로그인',
