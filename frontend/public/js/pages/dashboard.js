@@ -12,7 +12,7 @@ function checkTokenExp() {
     if (loggedIn !== 'true') {
         localStorage.removeItem('fastsign_logged_in');
         localStorage.removeItem('fastsign_user_name');
-        window.location.replace('login.html?expired=true');
+        window.location.replace('login.html');
         return false;
     }
     return true;

@@ -1,3 +1,12 @@
+const signHashParams = new URLSearchParams(window.location.hash.slice(1));
+const signMagicToken = signHashParams.get('magic');
+
+if (signMagicToken) {
+    signHashParams.delete('magic');
+    const remainingHash = signHashParams.toString();
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + (remainingHash ? `#${remainingHash}` : ''));
+}
+
 const EXPIRES_ON_LABELS = {
     en: 'Expires on',
     el: 'Λήγει στις',
@@ -627,20 +636,6 @@ async function establishSigningSession(
         };
     }
 
-    const cleanParams = new URLSearchParams();
-
-    cleanParams.set('token', token);
-
-    if (signerId) {
-        cleanParams.set('signer', signerId);
-    }
-
-    window.history.replaceState(
-        {},
-        '',
-        `${window.location.pathname}?${cleanParams.toString()}`
-    );
-
     return {
         ok: true,
         detail: null
@@ -664,12 +659,8 @@ window.addEventListener('pageshow', function (event) {
 document.addEventListener('DOMContentLoaded', async () => {
     await window.FastSignI18n?.ready;
     const urlParams = new URLSearchParams(window.location.search);
-    const hashParams = new URLSearchParams(
-        window.location.hash.substring(1)
-    );
-
     const token = urlParams.get('token');
-    const magicToken = hashParams.get('magic');
+    const magicToken = signMagicToken;
     const signerId = urlParams.get('signer');
 
     const gate = document.getElementById('security-gate');

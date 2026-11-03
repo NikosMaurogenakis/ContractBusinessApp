@@ -10,7 +10,7 @@ const adminSync = document.getElementById('sync-btn');
 function adminAccessDenied(response) {
     if (response.status === 401 || response.status === 403) {
         document.getElementById('admin-content').classList.add('hidden');
-        location.replace(response.status === 401 ? 'login.html?expired=true' : 'dashboard.html');
+        location.replace(response.status === 401 ? 'admin-unlock.html' : 'dashboard.html');
         return true;
     }
     return false;

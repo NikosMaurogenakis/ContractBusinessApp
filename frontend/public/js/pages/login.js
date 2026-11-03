@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
         form.parentElement.insertBefore(successBox, form);
     }
-    else if (urlParams.get('expired')) {
+    else if (['inactive', 'max_age'].includes(urlParams.get('expired'))) {
         window.history.replaceState({}, document.title, window.location.pathname);
 
         const expiredReason = urlParams.get('expired');

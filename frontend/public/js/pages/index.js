@@ -70,7 +70,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const urlParams = new URLSearchParams(window.location.search);
 
     const expiredReason = urlParams.get('expired');
-    if (expiredReason) {
+    if (expiredReason === 'inactive' || expiredReason === 'max_age') {
         window.history.replaceState({}, document.title, window.location.pathname);
         if (expiredReason === 'max_age') {
             showToast("For your security, you've been logged out after 60 days. Please log in again.");

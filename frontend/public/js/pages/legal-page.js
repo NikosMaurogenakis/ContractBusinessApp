@@ -109,7 +109,7 @@ document.addEventListener(
         const expiredReason =
             urlParams.get('expired');
 
-        if (expiredReason) {
+        if (expiredReason === 'inactive' || expiredReason === 'max_age') {
             window.history.replaceState({}, document.title, window.location.pathname);
 
             const maxAge = expiredReason === 'max_age';

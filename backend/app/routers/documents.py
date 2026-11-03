@@ -18,7 +18,7 @@ from app.services.pdf_service import (
 from app.services.pdf_constraints import validated_pdf_filename, require_existing_pdf_pages, pdf_page_count
 from app.services.pdf_preview_cache import render_pdf_preview
 from app.services.file_storage import atomic_write_bytes, atomic_copy_file, remove_files_best_effort, enqueue_file_deletions
-from app.services.email_service import send_multi_signer_reminder_email, send_reminder_email, create_signing_magic_token
+from app.services.email_service import send_multi_signer_reminder_email, send_reminder_email, create_signing_magic_token, log_dev_link
 from app.services.email_abuse import (OutboundEmailLimitExceeded, reserve_outbound_emails)
 from app.services.account_abuse import (AccountCreationLimitExceeded, reserve_account_creations)
 from app.schemas import documents as schemas
@@ -1075,7 +1075,7 @@ async def set_signer_email(
     print(f"\n{'='*60}")
     print(f"📧 [SIMULATED EMAIL] SENT TO: {document.signer_email}")
     print(f"Subject: {current_user.full_name} sent you a document to sign")
-    print(f"Link: {magic_link}")
+    log_dev_link(magic_link)
     if document.expires_on:
         print(
             f"Signing deadline: {document.expires_on.isoformat()} "
@@ -2382,14 +2382,14 @@ async def _sign_multi_signer_document_impl(
         print(f"📧 [SIMULATED EMAIL] SENT TO: {document.owner.email}")
         print(f"Subject: Agreement fully signed: {document.title}")
         print(f"Agreement: {document.title}")
-        print(f"Link: {download_url}")
+        log_dev_link(download_url)
         print(f"{'='*60}\n")
 
     print(f"\n{'='*60}")
     print(f"🎉 [MULTI-SIGNER DOCUMENT FULLY SIGNED]")
     for idx, signer in enumerate(sorted(document.signers, key=lambda s: s.order_index), start=1):
         print(f"Signer {idx} ({signer.email}) IP: {signer_ips.get(signer.email.lower().strip(), 'Not recorded')}")
-    print(f"🔗 Download Link: {download_url}")
+    log_dev_link(download_url, "Download Link")
     print(f"{'='*60}\n")
 
     return {"message": "Document fully signed!", "download_url": download_url, "all_signed": True}
@@ -2556,14 +2556,14 @@ async def sign_document(
         print(f"📧 [SIMULATED EMAIL] SENT TO: {document.owner.email}")
         print(f"Subject: Agreement fully signed: {document.title}")
         print(f"Agreement: {document.title}")
-        print(f"Link: {download_url}")
+        log_dev_link(download_url)
         print(f"{'='*60}\n")
 
     print(f"\n{'='*60}")
     print(f"🎉 [DOCUMENT SIGNED SUCCESS]")
     print(f"📍 Client IP: {client_ip}")
     print(f"🕒 Signed Local Time: {signed_time_display}")
-    print(f"🔗 Download Link: {download_url}")
+    log_dev_link(download_url, "Download Link")
     print(f"{'='*60}\n")
 
     return {"message": "Document signed successfully!", "download_url": download_url}
@@ -2725,7 +2725,7 @@ async def get_document_status(secure_token: str, request: Request, signer: Optio
                 print(f"Subject: Agreement opened: {document.title}")
                 print(f"Recipient: {current_signer.email}")
                 print(f"Agreement: {document.title}")
-                print(f"Link: {document_url}")
+                log_dev_link(document_url)
                 print(f"{'='*60}\n")
 
         recipient_fields = [
@@ -2815,7 +2815,7 @@ async def get_document_status(secure_token: str, request: Request, signer: Optio
             print(f"Subject: Agreement opened: {document.title}")
             print(f"Recipient: {document.signer_email}")
             print(f"Agreement: {document.title}")
-            print(f"Link: {document_url}")
+            log_dev_link(document_url)
             print(f"{'='*60}\n")
 
     recipient_fields = [
@@ -3596,7 +3596,7 @@ async def resend_invitation_email(
     print(f"\n{'='*60}")
     print(f"📧 [SIMULATED EMAIL - RESEND] SENT TO: {document.signer_email}")
     print(f"Subject: {current_user.full_name} sent you a document to sign")
-    print(f"Link: {magic_link}")
+    log_dev_link(magic_link)
     if document.expires_on:
         print(
             f"Signing deadline: {document.expires_on.isoformat()} "
@@ -4301,7 +4301,7 @@ async def send_to_signers(secure_token: str, db: Session = Depends(get_db), curr
         print(f"\n--- MOCK EMAIL (MULTI-SIGNER INVITE) ---", flush=True)
         print(f"To: {signer.email}", flush=True)
         print(f"Subject: Please sign: {document.title}", flush=True)
-        print(f"Link: {sign_url}", flush=True)
+        log_dev_link(sign_url)
         if document.expires_on:
             print(
                 f"Signing deadline: {document.expires_on.isoformat()} "

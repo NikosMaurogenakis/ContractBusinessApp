@@ -22,16 +22,16 @@ async function logout(redirectUrl = null) {
 }
 
 async function redirectToExpiredLogin(response) {
-    let reason = 'inactive';
+    let reason = null;
     try {
         const data = await response.json();
-        if (data && data.detail === 'session_max_age_exceeded') {
-            reason = 'max_age';
-        }
-    } catch (e) {}
+        if (data?.detail === 'session_max_age_exceeded') reason = 'max_age';
+        else if (data?.detail === 'session_inactive_expired') reason = 'inactive';
+    } catch (_) {}
+
     localStorage.removeItem('fastsign_logged_in');
     localStorage.removeItem('fastsign_user_name');
-    window.location.replace('login.html?expired=' + reason);
+    window.location.replace(reason ? `login.html?expired=${reason}` : 'login.html');
 }
 
 async function checkAuthOptional() {

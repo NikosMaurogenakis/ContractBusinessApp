@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
-from jose import jwt, JWTError
+from jose import jwt, JWTError, ExpiredSignatureError
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 import os
@@ -146,6 +146,13 @@ def get_current_user(request: Request, response: Response, db: Session = Depends
             raise HTTPException(status_code=401, detail="Invalid token")
         if payload.get("type") != "session":
             raise HTTPException(status_code=401, detail="Invalid token type")
+    except ExpiredSignatureError:
+        response.delete_cookie("fastsign_token", path="/", httponly=True, secure=True, samesite="strict")
+        raise HTTPException(
+            status_code=401,
+            detail="session_inactive_expired",
+            headers={"Set-Cookie": response.headers["set-cookie"]}
+        )
     except (JWTError, Exception):
         raise HTTPException(status_code=401, detail="Could not validate credentials")
 
@@ -228,7 +235,7 @@ def get_current_user(request: Request, response: Response, db: Session = Depends
         httponly=True,
         secure=True,
         samesite="strict",
-        max_age=7 * 24 * 60 * 60
+        max_age=SESSION_ABSOLUTE_CAP_DAYS * 24 * 60 * 60
     )
 
     return user

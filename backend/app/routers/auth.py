@@ -21,7 +21,7 @@ from app.core.config import settings
 from app.core.security import (
     limiter, verify_password, hash_password,
     create_access_token, get_current_user,normalize_email,
-    DUMMY_PASSWORD_HASH
+    DUMMY_PASSWORD_HASH, SESSION_ABSOLUTE_CAP_DAYS
 )
 from app.core.admin_security import is_admin_user, verify_totp_once, issue_admin_session
 from app.services.auth_abuse import (
@@ -229,7 +229,7 @@ def login(request: Request, response: Response, user_credentials: schemas.UserLo
     user.last_login = datetime.now(timezone.utc)
     db.commit()
 
-    response.set_cookie(key="fastsign_token", value=access_token, httponly=True, secure=True, samesite="strict", max_age=7 * 24 * 60 * 60)
+    response.set_cookie(key="fastsign_token", value=access_token, httponly=True, secure=True, samesite="strict", max_age=SESSION_ABSOLUTE_CAP_DAYS * 24 * 60 * 60)
     recognize_login_device(db, user, request, response)
 
     return {"message": "Login successful", "full_name": user.full_name}

@@ -1,4 +1,4 @@
-import smtplib
+import smtplib, os
 from datetime import datetime, timedelta, timezone
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
@@ -7,6 +7,10 @@ from app.core.config import settings
 
 sender_email = settings.SUPER_ADMIN_EMAIL
 sender_password = settings.SUPER_SENDER_PASSWORD
+
+def log_dev_link(url: str, label: str = "Link") -> None:
+    if os.getenv("FASTSIGN_ENV", "").strip().lower() == "development":
+        print(f"{label}: {url}", flush=True)
 
 def send_payment_received_email_mock(
     receiver_email: str,
@@ -118,7 +122,7 @@ def send_multi_signer_reminder_email(
     print(f"\n--- MOCK EMAIL (MULTI-SIGNER REMINDER) ---", flush=True)
     print(f"To: {receiver_email}", flush=True)
     print(f"Subject: Action Required: Please sign {doc_title}", flush=True)
-    print(f"Link: {sign_url}", flush=True)
+    log_dev_link(sign_url)
     print(f"-------------------------------------------\n", flush=True)
 
 def send_reminder_email(
@@ -140,7 +144,7 @@ def send_reminder_email(
     print(f"\n--- MOCK EMAIL (REMINDER) ---", flush=True)
     print(f"To: {receiver_email}", flush=True)
     print(f"Subject: Action Required: Please sign {doc_title}", flush=True)
-    print(f"Link: {sign_url}", flush=True)
+    log_dev_link(sign_url)
     print(f"-----------------------------\n", flush=True)
 
 def send_reminder_email_real(receiver_email: str, doc_title: str, secure_token: str):
